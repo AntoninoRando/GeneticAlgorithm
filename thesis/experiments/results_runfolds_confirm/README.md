@@ -531,6 +531,13 @@ or the decision table.
      rule reads.
    - The result does not speak for today's default (`noprofile`). That
      would need the same design with `noprofile` in both arms, not run.
+9. **`analysis.py` generalised for a second experiment** (2026-12-11, after
+   these results). One line now names the folds-over-runs arm as `ARMS[0]`
+   instead of the literal `noleak`, and the docstring says so, so that
+   `../results_runfolds_confirm_noprofile/` can reuse the module. With this
+   experiment's `ARMS` the line is equivalent: rerun on a copy of these
+   results, the output was byte-identical to `analysis_output.txt` (checked
+   by the referee).
 
 ## Results (run 2026-12-11, generated data)
 

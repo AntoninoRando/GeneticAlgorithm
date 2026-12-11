@@ -43,8 +43,10 @@ and tie rules below would never apply.
 
 load() refuses rows that do not come from the planned problem: the dataset's
 own world files and the run's module, as recorded by the WORKER that trained
-it; one commit for all rows, equal to provenance.json; the noleak terminal set,
-the default decoder and weights, no real units.
+it; one commit for all rows, equal to provenance.json; the planned terminal set
+(EXCLUDED: noleak here; ../results_runfolds_confirm_noprofile/analysis_noprofile.py
+points this module at the noprofile arms), the default decoder and weights, no
+real units.
 """
 import json
 import math
@@ -222,7 +224,7 @@ def load(here=None):
             assert SEED_START + 5 * b <= s < SEED_START + 5 * b + 5, (b, s)
             f = s % RUNS
             assert r["fold"] == f and r["n_test"] == 30, (b, s)
-            if r["config"] == "noleak":
+            if r["config"] == ARMS[0]:                  # the folds-over-runs arm
                 assert r["train_runs"] == [x for x in range(RUNS) if x != f], (b, s)
             else:
                 assert r["train_runs"] == [(f + offset(f, b)) % RUNS], (b, s)
