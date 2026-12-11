@@ -23,16 +23,27 @@ class GenerationMetrics:
 
 class MetricsCollector:
     def __init__(self, output_dir: str, prefix: str, flush_every: int = 1):
+        # The CSV is the record of a run and needs only the standard library.
+        # The NumPy dump and the PNG are extras: without numpy or matplotlib
+        # they are skipped with a warning instead of stopping the run (the app
+        # in app/ draws its charts from the CSV).
         try:
             import numpy as np
-            import matplotlib
-            matplotlib.use("Agg")
-            import matplotlib.pyplot as plt
-        except ImportError as exc:
-            raise RuntimeError(
-                "Metrics collection requires numpy and matplotlib. "
-                "Install dependencies with `pip install numpy matplotlib` or run with --disable-metrics."
-            ) from exc
+        except ImportError:
+            np = None
+        plt = None
+        if np is not None:
+            try:
+                import matplotlib
+                matplotlib.use("Agg")
+                import matplotlib.pyplot as plt
+            except ImportError:
+                plt = None
+        missing = [name for name, mod in (("numpy", np), ("matplotlib", plt)) if mod is None]
+        if missing:
+            print(f"Metrics: {' and '.join(missing)} not installed, so only the CSV is written "
+                  f"(no {'.npz and ' if np is None else ''}.png). `pip install numpy matplotlib` "
+                  "adds them; `python3 -m app` plots the CSV without them.")
 
         self.np = np
         self.plt = plt
@@ -66,9 +77,13 @@ class MetricsCollector:
             self.flush_numpy()
 
     def flush_numpy(self) -> None:
+        if self.np is None:
+            return
         self.np.savez(self.npz_path, **self._to_numpy())
 
     def build_graphs(self) -> None:
+        if self.plt is None:
+            return
         arrays = self._to_numpy()
         generations = arrays["generation"]
         if generations.size == 0:

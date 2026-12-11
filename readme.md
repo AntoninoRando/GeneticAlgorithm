@@ -68,6 +68,17 @@ _More information specified in the [documentation](/docs/build/latex/schedulerli
 
 It only builds a command, prints it and runs it, so anything done through the menu can be repeated by hand. The training screen starts from the built-in defaults or a file in `runConfigurations/`, lets you change any setting and the data, and can save the result as a new named configuration. It uses the Python standard library only.
 
+### Desktop app
+
+The same commands, plus live monitoring and analysis, in a window:
+
+```shell
+bash scripts/app.sh            # Linux, WSL, macOS: python3 -m app, opens http://127.0.0.1:8765/app/
+app.cmd                        # Windows: starts the server in WSL, opens an Edge/Chrome app window
+```
+
+It holds the onboarding guide, a form for every setting of `main.py` (built from `menu.SETTINGS`), a live view of a running training (charts, best formula, output, Stop), the analysis of every metrics CSV, a world-by-world comparison of runs, the thesis experiments with Mann-Whitney U and A12, snapshot timelines, and buttons for data, build and tests. Standard library only; it listens on 127.0.0.1 only. Machine-specific settings (venv, `PYTHONPATH`) go in `~/.config/ga-scheduler/app.env`. See `docs/onboarding/app.html`.
+
 ### Requirements
 
 - python
@@ -230,6 +241,8 @@ The main loop now records per-generation metrics and writes three artifacts:
 - `<prefix>_metrics.csv`: append-only generation logs.
 - `<prefix>_metrics.npz`: NumPy arrays for post-processing.
 - `<prefix>_metrics.png`: graph built from NumPy data.
+
+The CSV needs only the standard library. The NPZ and the PNG need numpy and matplotlib; without them they are skipped with a warning and the run goes on (the desktop app draws the same charts from the CSV).
 
 Run with metrics enabled (default):
 

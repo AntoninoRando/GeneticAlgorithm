@@ -32,6 +32,9 @@
   <li><a href="#debug">Debug the C++ from Python</a></li>
 </ol></div>
 
+<div class="callout try"><span class="callout-title">Prefer a window? The desktop app</span>
+<p><code>app.cmd</code> (Windows) or <code>bash scripts/app.sh</code> (Linux, WSL) opens an app with this guide, a form for every setting, a live view of a running training and the analysis of every result. It runs the same commands as this page and shows each one. See <a href="app.html">The desktop app</a>.</p></div>
+
 <h2 id="menu">Prefer a menu? <code>./menu.py</code></h2>
 <p>Everything on this page can also be done from one interactive menu, without remembering a command:</p>
 <pre>./menu.py              <span class="c"># arrow keys and Enter, or the number of an entry; q goes back</span>
@@ -190,8 +193,8 @@ cmake --build build --target scheduler</pre>
 
 <h2 id="outputs">6. Read the outputs</h2>
 <ul>
-  <li><strong>Metrics</strong> (on by default) go to <code>metrics/</code>: <code>&lt;prefix&gt;_metrics.csv</code> (one row per generation), <code>.npz</code> (the same as NumPy arrays) and <code>.png</code> (plots). Written by <a href="../../metrics_tracker.py"><code>metrics_tracker.py</code></a>. Columns: best and mean fitness, fitness standard deviation, the best individual's completion ratio, mean response and energy, the snapshot size, the stagnation counter, and whether the world was reset.</li>
-  <li><strong>Snapshots</strong> (<code>--inspect-snapshots</code>, <code>--save-snapshots</code>) print or save the world the population was scored on, at the start, at each reset and at the end. Draw one with <code>python3 snapshot_timeline_plot.py snapshots/&lt;file&gt;.json</code>.</li>
+  <li><strong>Metrics</strong> (on by default) go to <code>metrics/</code>: <code>&lt;prefix&gt;_metrics.csv</code> (one row per generation), <code>.npz</code> (the same as NumPy arrays) and <code>.png</code> (plots). The NPZ and the PNG need numpy and matplotlib; without them only the CSV is written, which is all the <a href="app.html">desktop app</a> needs to draw the same plots. Written by <a href="../../metrics_tracker.py"><code>metrics_tracker.py</code></a>. Columns: best and mean fitness, fitness standard deviation, the best individual's completion ratio, mean response and energy, the snapshot size, the stagnation counter, and whether the world was reset.</li>
+  <li><strong>Snapshots</strong> (<code>--inspect-snapshots</code>, <code>--save-snapshots</code>) print or save the world the population was scored on, at the start, at each reset and at the end. Draw one with <code>python3 snapshot_timeline_plot.py snapshots/&lt;file&gt;.json</code> (needs matplotlib), or open it on the <em>World snapshots</em> page of the app.</li>
 </ul>
 <div class="callout warn"><span class="callout-title">Do not compare fitness across worlds</span>
 <p>Fitness is normalised <em>within the current population</em> (see <a href="decoder.html#fitness">Decoder &amp; fitness</a>). A best fitness of 0.40 in world 3 and 0.35 in world 4 does not mean the formula got worse. Compare the raw metrics instead (completion ratio, mean response, energy). With <code>--fixed-bounds</code> fitness <em>is</em> comparable between generations of the same world, but still not between worlds, because each world has its own bounds.</p></div>

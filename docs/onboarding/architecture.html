@@ -82,12 +82,13 @@
 <tr><th>File</th><th>Role</th></tr>
 <tr><td><a href="../../main.py"><code>main.py</code></a></td><td>CLI and configuration layering (<code>resolve_config</code>), world loading, the generation loop, convergence-triggered world switching, metrics and logs.</td></tr>
 <tr><td><a href="../../menu.py"><code>menu.py</code></a></td><td>Interactive menu (<code>./menu.py</code>) over every command of the project: training with any setting, data, build, tests, experiments, documentation. It only builds a command, shows it and runs it. Its <code>SETTINGS</code> table mirrors the options of <code>main.py</code> (see <a href="running.html#menu">Day one</a>).</td></tr>
+<tr><td><a href="../../app/"><code>app/</code></a></td><td>The <a href="app.html">desktop app</a> (<code>python3 -m app</code>, <code>app.cmd</code> on Windows): a local web server (<code>server.py</code>, <code>jobs.py</code>, <code>analysis.py</code>) and its pages (<code>static/</code>). It builds every command with the builders of <code>menu.py</code> and reads the files the runs write: the metrics CSV, the experiment results, the snapshots. Standard library only.</td></tr>
 <tr><td><a href="../../data_processing/data_factory.py"><code>data_processing/data_factory.py</code></a></td><td>Builds <code>Job</code> and <code>Satellite</code> objects from a world CSV (<code>create_jobs_from_csv</code>, <code>create_satellites_from_csv</code>), plus dummy random generators.</td></tr>
 <tr><td><a href="../../data_processing/demo_data.py"><code>data_processing/demo_data.py</code></a></td><td>Writes a synthetic task log with the real columns and splits it into worlds in <code>data/demo/</code>, for <code>main.py --demo</code>. Demonstrations only: its numbers mean nothing.</td></tr>
 <tr><td><a href="../../data_processing/realistic_trace/"><code>data_processing/realistic_trace/</code></a></td><td>The <a href="realistic-data.html">realistic trace generator</a>, for working without the original log: <code>orbits.py</code> (real Starlink orbits, SGP4, elevation), <code>scenario.py</code> (every parameter with its source), <code>simulator.py</code> (discrete-event simulation of the published model), <code>generate.py</code> (runs, calibration, files in <code>data/realistic/</code>). Nothing else imports it.</td></tr>
 <tr><td><a href="../../data_processing/csv_preprocessing/world_splitter.py"><code>…/csv_preprocessing/world_splitter.py</code></a></td><td>One-off preprocessing: splits the raw log into 10-minute worlds with normalised arrival times.</td></tr>
 <tr><td><a href="../../utils.py"><code>utils.py</code></a></td><td>CSV loading, locale-aware number parsing (<code>"2,17E+10"</code>), and linear <code>_rescale</code>.</td></tr>
-<tr><td><a href="../../metrics_tracker.py"><code>metrics_tracker.py</code></a></td><td><code>GenerationMetrics</code> dataclass and <code>MetricsCollector</code> (CSV, NPZ, PNG).</td></tr>
+<tr><td><a href="../../metrics_tracker.py"><code>metrics_tracker.py</code></a></td><td><code>GenerationMetrics</code> dataclass and <code>MetricsCollector</code>: always the CSV; the NPZ and the PNG only when numpy and matplotlib are installed.</td></tr>
 <tr><td><a href="../../snapshot_inspector.py"><code>snapshot_inspector.py</code></a>, <a href="../../snapshot_timeline_plot.py"><code>snapshot_timeline_plot.py</code></a></td><td>Print and save snapshots as JSON; plot a snapshot's timeline.</td></tr>
 <tr><td><a href="../../tests/test_paper_features.py"><code>tests/test_paper_features.py</code></a></td><td>Deterministic unittest checks of the literature features.</td></tr>
 <tr><td><a href="../../tests/test_config.py"><code>tests/test_config.py</code></a></td><td>Checks the configuration layering of <code>main.py</code> (defaults, JSON file, typed flags).</td></tr>
@@ -137,7 +138,7 @@
   <li><strong>Python references into the population go stale.</strong> <code>getPopulation()</code> returns a live view of the C++ vector. After <code>solveNextGeneration()</code> that vector is replaced, so an individual you saved from before the call points to freed memory. Call <code>getPopulation()</code> again after each generation, as <code>main.py</code> does.</li>
 </ul>
 
-<p class="updated">Last checked against the code on 2026-11-19.</p>
+<p class="updated">Last checked against the code on 2026-12-11.</p>
 </main>
 </div>
 </body>

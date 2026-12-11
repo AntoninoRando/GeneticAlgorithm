@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Desktop App</title>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script defer src="assets/site.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" onload="onboardingRenderMath()"></script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+
+<div class="eyebrow">Start here</div>
+<h1>The desktop app</h1>
+<p class="lede">A window that holds this guide, a form to configure and start a training run, a live view of the run while it evolves, and pages that analyse every result on your machine: single runs, comparisons, and the multi-seed experiments with their statistics.</p>
+
+<div class="toc"><strong>On this page</strong>
+<ol>
+  <li><a href="#start">Starting it</a></li>
+  <li><a href="#how">How it works</a></li>
+  <li><a href="#pages">The pages</a></li>
+  <li><a href="#reading">Reading the results correctly</a></li>
+  <li><a href="#stats">The statistics, with the maths</a></li>
+  <li><a href="#change">Changing the app</a></li>
+  <li><a href="#look">The look</a></li>
+</ol></div>
+
+<h2 id="start">Starting it</h2>
+<p>The app is a small web server written in Python (<a href="../../app/"><code>app/</code></a>, standard library only) plus pages that your browser shows in an app window: no tabs, no address bar. It must run where the compiled module <code>scheduler</code> can be imported, because the runs it starts need it.</p>
+<div class="table-wrap"><table>
+<tr><th>Where</th><th>Command</th><th>What happens</th></tr>
+<tr><td>Windows (the module lives in WSL)</td><td>double-click <code>app.cmd</code> in the repository root</td><td><a href="../../scripts/app.ps1"><code>scripts/app.ps1</code></a> starts the server inside WSL in a minimised window, waits until it answers, then opens <code>http://127.0.0.1:8765/app/</code> as an Edge (or Chrome) app window.</td></tr>
+<tr><td>Linux, WSL, macOS</td><td><code>bash scripts/app.sh</code></td><td>Starts <code>python3 -m app</code>, which opens a window itself (pywebview if installed, else Chrome/Chromium/Edge in app mode, else the default browser).</td></tr>
+<tr><td>Anywhere, by hand</td><td><code>python3 -m app --no-open --port 8765</code></td><td>Serve only; open the address yourself.</td></tr>
+</table></div>
+<p>Which Python runs the app, and every job it starts: <code>$GA_PYTHON</code>, else <code>.venv/bin/python</code>, else <code>python3</code>. Settings that belong to one machine go in <code>~/.config/ga-scheduler/app.env</code>, which <code>scripts/app.sh</code> reads first. For a venv and a module built outside the repository:</p>
+<pre>GA_PYTHON=$HOME/.cache/ga-scheduler-env/venv/bin/python
+export PYTHONPATH=$HOME/.cache/ga-scheduler-env/build</pre>
+<p>Closing the window leaves the server running. Stop the server with Ctrl-C in its terminal (on Windows, close the minimised <code>wsl</code> window). That also stops the jobs it started.</p>
+<div class="callout warn"><span class="callout-title">No matplotlib? Fine.</span>
+<p><code>main.py</code> used to stop at the start of a run with metrics on when matplotlib was missing. Now <a href="../../metrics_tracker.py"><code>metrics_tracker.py</code></a> always writes the CSV, and adds the NumPy file and the PNG only when numpy and matplotlib are installed. The app draws every chart from the CSV, so it needs neither.</p></div>
+
+<h2 id="how">How it works</h2>
+<figure><div class="frame">
+<svg class="diagram" viewBox="0 0 760 250" role="img" aria-label="The browser sends values to the app server; the server checks them against menu.SETTINGS, builds the command with menu.py and starts it; main.py writes the metrics CSV and its output, which the server reads and summarises for the pages.">
+  <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker></defs>
+  <rect x="10" y="20" width="170" height="80" rx="10" class="box-accent"/>
+  <text x="95" y="52" text-anchor="middle" font-weight="600">App window</text>
+  <text x="95" y="72" text-anchor="middle" class="t-muted">app/static/*.js</text>
+  <text x="95" y="88" text-anchor="middle" class="t-muted">pages, charts, guide</text>
+  <rect x="270" y="20" width="200" height="80" rx="10" class="box"/>
+  <text x="370" y="48" text-anchor="middle" font-weight="600">app/server.py</text>
+  <text x="370" y="68" text-anchor="middle" class="t-muted">checks values against</text>
+  <text x="370" y="84" text-anchor="middle" class="t-mono">menu.SETTINGS</text>
+  <rect x="560" y="20" width="190" height="80" rx="10" class="box"/>
+  <text x="655" y="48" text-anchor="middle" font-weight="600">menu.py builders</text>
+  <text x="655" y="68" text-anchor="middle" class="t-mono">train_command(...)</text>
+  <text x="655" y="84" text-anchor="middle" class="t-muted">same as ./menu.py</text>
+  <rect x="560" y="150" width="190" height="80" rx="10" class="box-ok"/>
+  <text x="655" y="180" text-anchor="middle" font-weight="600">app/jobs.py</text>
+  <text x="655" y="200" text-anchor="middle" class="t-muted">runs python3 main.py ...</text>
+  <text x="655" y="216" text-anchor="middle" class="t-muted">output → metrics/app/</text>
+  <rect x="270" y="150" width="200" height="80" rx="10" class="box"/>
+  <text x="370" y="178" text-anchor="middle" font-weight="600">app/analysis.py</text>
+  <text x="370" y="198" text-anchor="middle" class="t-muted">metrics CSV, results JSON</text>
+  <text x="370" y="214" text-anchor="middle" class="t-muted">worlds, statistics</text>
+  <line x1="180" y1="50" x2="268" y2="50" class="edge" marker-end="url(#ah2)"/>
+  <text x="224" y="42" text-anchor="middle" class="t-muted">values</text>
+  <line x1="470" y1="60" x2="558" y2="60" class="edge" marker-end="url(#ah2)"/>
+  <line x1="655" y1="100" x2="655" y2="148" class="edge" marker-end="url(#ah2)"/>
+  <text x="662" y="128" class="t-muted">command</text>
+  <line x1="560" y1="190" x2="472" y2="190" class="edge" marker-end="url(#ah2)"/>
+  <text x="516" y="182" text-anchor="middle" class="t-muted">files</text>
+  <path d="M270,190 C200,190 120,170 95,102" class="edge" marker-end="url(#ah2)"/>
+  <text x="140" y="150" class="t-muted">JSON</text>
+</svg></div>
+<figcaption>The browser never sends a command line, only values. The server checks every value against the settings table of <code>menu.py</code> and builds the command with the same function the terminal menu uses.</figcaption></figure>
+<p>Three design choices keep the app from drifting away from the code:</p>
+<ul>
+  <li><strong>One settings table.</strong> The form is built from <code>SETTINGS</code> in <a href="../../menu.py"><code>menu.py</code></a> (label, flag, type, limits, help text). <code>tests/test_menu.py</code> already checks that table against the options of <code>main.py</code>, so a new option of <code>main.py</code> shows up in the app as soon as it is added to the menu.</li>
+  <li><strong>Ordinary commands.</strong> Every button runs a command you could type, and the app shows it before and after. A training run is <code>python3 main.py --no-start-prompt -c realistic --generations 40 ... --metrics-prefix run_20261211_124120</code>.</li>
+  <li><strong>Files, not a database.</strong> The app reads what the scripts write anyway: <code>metrics/*_metrics.csv</code>, the result files in <code>thesis/experiments/results*/</code>, and <code>snapshots/*.json</code>. A run started from the terminal appears in the app too. The app adds only a record and the output of each job it starts, in <code>metrics/app/&lt;job&gt;.json</code> and <code>.log</code>.</li>
+</ul>
+<p>The app names the metrics files of a run after the job (<code>--metrics-prefix run_YYYYMMDD_HHMMSS</code>) and always turns metrics on: the live view polls that CSV every 1.5 seconds. On Linux it starts commands through <code>stdbuf -oL</code>, so that the C++ part prints line by line instead of in large blocks.</p>
+<div class="callout why"><span class="callout-title">Safety</span>
+<p>The server listens on 127.0.0.1 only. It answers only requests whose <code>Host</code> header is that address, which defeats DNS rebinding. It accepts a POST only with the header <code>X-GA-App: 1</code> and no foreign <code>Origin</code>: a page from another site cannot send that header without a CORS preflight, which this server never answers. It serves the app, <code>docs/</code>, the metrics CSV/PNG files and the text source files the guide links to, never <code>data/</code>, <code>build/</code> or hidden folders. <code>tests/test_app.py</code> checks all of this.</p>
+<p>The address <code>/app/</code> holds the app's own pages (the files of <code>app/static/</code>). Any other path under it is looked up among the source files, so this guide's links to <code>app/server.py</code> and its neighbours open inside the app too, as plain text. The test <code>test_every_source_link_of_the_guide_is_served</code> fails when a guide page links to a source file the server refuses. Links to hidden files (<code>.gitignore</code>, <code>.github/</code>, <code>.claude/</code>) and to folders are the exception: they open only when you read the guide from the folder, not inside the app.</p></div>
+
+<h2 id="pages">The pages</h2>
+<div class="table-wrap"><table>
+<tr><th>Page</th><th>What it does</th></tr>
+<tr><td><strong>Overview</strong></td><td>The work as four numbered steps (Prepare, Configure a run, Watch it live, Analyse), each with its state on this machine and a link to its page; then the state of the machine (module built? which data?), the latest runs, and links to the other pages.</td></tr>
+<tr><td><strong>Configure a run</strong></td><td>Three numbered steps: the starting configuration from <code>runConfigurations/</code>, the data (original log, generated, demo, another folder), and every setting grouped as Search, Operators, Decoder &amp; fitness and Output, each with its explanation, limits, a slider where it helps, and a "changed (was …)" mark. Above the settings: a search field, one button per group (with the number of settings you changed in it), <em>Only changed</em> and <em>Reset all</em>. On the right (below the settings in a narrow window, where a bar with the Start button stays at the bottom of the screen): the number of formula evaluations (generations × population × worlds per evaluation) with a time estimate from your last run, warnings (seed −1, hop count input, Debug build, …), the exact command, and <em>Save as a configuration</em>.</td></tr>
+<tr><td><strong>Jobs</strong></td><td>Here a <em>job</em> is a command the app runs (a training, a build, a test run), not a computing job sent to a satellite as on the rest of this guide. Every job, live and past. A job's page shows its command, status, a Stop button (Ctrl-C first, so <code>main.py</code> stops cleanly), its output, and for a training run live tiles and charts.</td></tr>
+<tr><td><strong>Training runs</strong></td><td>Every metrics CSV with its data source and last values. A run's page: fitness, completion ratio, response time and energy over the generations (dashed lines where training moved to the next world; short ticks on the x axis instead when it moved more than 24 times, so that the lines do not hide the curves), the best formula read from the output, the table world by world, the settings used, and a CSV download.</td></tr>
+<tr><td><strong>Compare runs</strong></td><td>Two to eight runs: one metric overlaid over the generations, a table world by world with the number of worlds each run won, and the settings that differ. It warns when the runs used different data.</td></tr>
+<tr><td><strong>Experiments &amp; statistics</strong></td><td>Every results file of <code>run_ablation.py</code> and <code>run_experiments.py</code>. Ablation: one dot per seed for each option, box plots, and a table with mean ± sd, median, Mann–Whitney p, \(A_{12}\), effect size and verdict against a reference you choose. Study: baselines against evolved and random trees, convergence (mean ± sd over seeds), and the parameter sweeps. A form starts new experiments (baselines, ablation, full study, LaTeX report).</td></tr>
+<tr><td><strong>World snapshots</strong></td><td>A saved world as a timeline: one lane per satellite, transfer and execution of each job as logged by the simulator, and the satellites' table.</td></tr>
+<tr><td><strong>Data, build &amp; tests</strong></td><td>Build the module (optimised, from scratch, debug), run all tests or one file, write demo data, split the original log, generate realistic data with every generator option.</td></tr>
+<tr><td><strong>Onboarding guide</strong></td><td>This guide, inside the app.</td></tr>
+</table></div>
+<p>Every chart has a <em>Table</em> button with the numbers behind it. Hover a line chart for the values at one generation, and a dot for its seed and value. Every command the app shows has a copy button in its corner. The sidebar shows the state of the machine at all times (a green dot means ready) and holds the switch between the light and the dark theme.</p>
+
+<h2 id="reading">Reading the results correctly</h2>
+<p>The app follows the rules the rest of this guide sets out, and its charts and tables say so where it matters:</p>
+<ul>
+  <li><strong>Fitness is not comparable between worlds or runs.</strong> It is normalised within the current population (<a href="decoder.html#fitness">Decoder &amp; fitness</a>). The app shows it for the shape of the search only. To compare, use the raw metrics: completion ratio \(C\) (higher is better), mean response time \(R\) and energy \(E\) (lower is better).</li>
+  <li><strong>A training run's metrics belong to the world it was on.</strong> After <code>convergence_threshold</code> generations without a better formula, training moves on to the next world (<a href="evolution.html">One generation</a>). The metrics jump at those points, and that is not the search getting better or worse. So runs are compared <em>world by world</em>. World \(k\) of a run is the file <code>world_paths[k × worlds_per_eval]</code> (<code>build_snapshots</code> in <code>main.py</code>), the same file for every run with the same data and the same worlds per evaluation. The satellites drawn for a world also depend on the seed.</li>
+  <li><strong>Never mix data sources.</strong> Every run carries its source (original, generated, demo, folder). Compare runs warns when they differ.</li>
+  <li><strong>One run is one sample.</strong> A difference between two single runs may be luck. A claim that one setting is better needs several seeds and a test on held-out worlds: that is what the Experiments page does.</li>
+</ul>
+
+<h2 id="stats">The statistics, with the maths</h2>
+<p>The Experiments page compares each option \(a\) with a reference \(b\) on one metric, from \(n_1\) values of \(a\) (one per seed) and \(n_2\) of \(b\). The code is <a href="../../app/analysis.py"><code>app/analysis.py</code></a>, a copy of the functions of <code>thesis/experiments/run_ablation.py</code>.</p>
+<h3>Mann–Whitney U test</h3>
+<p>Rank all \(n_1+n_2\) values together (ties get the mean of their ranks). With \(R_1\) the sum of the ranks of \(a\),</p>
+$$U_1 = R_1 - \frac{n_1(n_1+1)}{2}, \qquad \mu_U = \frac{n_1 n_2}{2}, \qquad \sigma_U = \sqrt{\frac{n_1 n_2}{12}\left((n+1) - \frac{\sum_t (t^3 - t)}{n(n-1)}\right)},$$
+<p>where \(n = n_1 + n_2\) and \(t\) runs over the sizes of the groups of tied values. The two-sided p-value uses the normal approximation with a continuity correction:</p>
+$$z = \frac{|U_1 - \mu_U| - \tfrac12}{\sigma_U}, \qquad p = \operatorname{erfc}\!\left(\frac{z}{\sqrt 2}\right).$$
+<p>The test asks whether one option tends to give larger values than the other, without assuming any distribution (<a href="references.html#mann1947test">mann1947test</a>). That matters here, because completion ratios are bounded and often bimodal (<a href="theory.html">Theory &amp; maths</a>).</p>
+<h3>Vargha–Delaney \(A_{12}\)</h3>
+$$A_{12} = \frac{1}{n_1 n_2}\sum_{i=1}^{n_1}\sum_{j=1}^{n_2}\Big(\mathbb 1[a_i > b_j] + \tfrac12\,\mathbb 1[a_i = b_j]\Big)$$
+<p>is the probability that a run of \(a\) gives a larger value than a run of \(b\) (<a href="references.html#vargha2000a12">vargha2000a12</a>). 0.5 means no difference. The app labels \(|A_{12} - 0.5|\) below 0.06 negligible, below 0.14 small, below 0.21 medium, and larger large: the thresholds usually quoted from that paper (\(A_{12}\) = 0.56, 0.64, 0.71). We have checked the paper's bibliographic data, not these values in its text: treat the labels as a reading aid and report \(A_{12}\) itself. A p-value says whether a difference is likely to be real; \(A_{12}\) says how large it is. Report both.</p>
+<h3>The verdict</h3>
+<p>"Better" or "worse" appears only when \(p &lt; 0.05\), with at least 5 seeds on each side (a <strong>heuristic of this app</strong>, not a rule from the literature: below 5 values per side the normal approximation of \(U\) is too rough to show a verdict, so the page shows only p and \(A_{12}\)), in the direction that is better for that metric (\(A_{12} &gt; 0.5\) is better for \(C\), worse for \(R\) and \(E\)). Otherwise the verdict is "no significant difference" or "too few runs to test". With eleven options tested against one reference, about one in twenty comparisons gives \(p &lt; 0.05\) by chance even when nothing differs. Confirm a surprising result on a fresh range of seeds (the ablation form has a <em>First seed</em> field for that). <code>results_ablation/ablation_seeds100-119.json</code> is such a confirmation: <code>clones</code> looked better on seeds 0–19 and did not on 100–119.</p>
+
+<h2 id="change">Changing the app</h2>
+<div class="table-wrap"><table>
+<tr><th>File</th><th>What is in it</th></tr>
+<tr><td><a href="../../app/server.py"><code>app/server.py</code></a></td><td>HTTP server, the API (listed in its docstring), the checks on what the browser sends, and <code>App.build</code>, which turns a request into a command with the <code>menu.py</code> builders.</td></tr>
+<tr><td><a href="../../app/jobs.py"><code>app/jobs.py</code></a></td><td><code>Job</code> and <code>JobStore</code>: start a command, keep its output, stop it, remember it in <code>metrics/app/</code>.</td></tr>
+<tr><td><a href="../../app/analysis.py"><code>app/analysis.py</code></a></td><td>Pure functions over the result files: CSV, worlds, summaries, statistics.</td></tr>
+<tr><td><a href="../../app/__main__.py"><code>app/__main__.py</code></a></td><td><code>python3 -m app</code>: port, window, stopping the jobs on exit.</td></tr>
+<tr><td><code>app/static/</code></td><td><code>index.html</code> (shell: sidebar and the icons), <code>app.js</code> (one function per page in <code>PAGES</code>), <code>charts.js</code> (line, strip and timeline charts in SVG, no library), <code>app.css</code> (on top of this guide's <code>style.css</code>, see <a href="#look">The look</a>).</td></tr>
+<tr><td><a href="../../tests/test_app.py"><code>tests/test_app.py</code></a></td><td>Analysis, statistics, the job runner, the API, the security checks.</td></tr>
+</table></div>
+<ul>
+  <li><strong>A new option of <code>main.py</code>:</strong> add it to <code>SETTINGS</code> in <code>menu.py</code> (you must anyway). The form picks it up. Add a slider range to <code>SLIDERS</code> in <code>app.js</code> if one helps.</li>
+  <li><strong>A new command:</strong> a builder in <code>menu.py</code>, a <code>kind</code> in <code>App.build</code> that checks its inputs, a button on a page, and a test.</li>
+  <li><strong>A new metric in the CSV:</strong> a field of <code>GenerationMetrics</code>, then an entry in <code>METRICS</code> (<code>app.js</code>) and <code>RAW_METRICS</code> (<code>analysis.py</code>) if it is a raw objective.</li>
+  <li><strong>Charts:</strong> one y axis per chart, series colours in fixed slots (<code>--series-1</code> … <code>--series-8</code>, a palette checked for colour-blind readers), a Table button under every chart. Two measures of different scale go in two charts, never on two axes.</li>
+</ul>
+
+<h2 id="look">The look</h2>
+<p>The app and this guide share one look, and it lives in two files. No web font, no icon library and no build step: everything works offline.</p>
+<div class="table-wrap"><table>
+<tr><th>What</th><th>Where</th><th>How to change it</th></tr>
+<tr><td>Colours, corner radii, shadows, fonts (the <em>design tokens</em>: named values that every rule refers to)</td><td><code>:root</code> at the top of <a href="assets/style.css"><code>docs/onboarding/assets/style.css</code></a></td><td>Change the value of a token, for example <code>--accent</code>. The dark theme sets the same tokens twice: once for a system in dark mode (<code>@media (prefers-color-scheme: dark)</code>) and once for the <em>Dark theme</em> button (<code>:root[data-theme="dark"]</code>). Keep the two blocks equal.</td></tr>
+<tr><td>Shared pieces: buttons, tables, callouts, cards, pills, inputs, the sidebar</td><td><code>style.css</code></td><td>A change here shows in the guide and in the app.</td></tr>
+<tr><td>The app's own pieces: page header, tiles, the four steps of the Overview, the configurator, the log, the charts</td><td><code>app/static/app.css</code></td><td>One section per part of the app, each under a comment line that names it.</td></tr>
+<tr><td>Chart colours</td><td><code>--series-1</code> … <code>--series-8</code>, <code>--grid</code>, <code>--axis</code> at the top of <code>app.css</code></td><td>Do not change one colour alone: the eight were checked together for colour-blind readers, in both themes.</td></tr>
+<tr><td>Icons</td><td>One <code>&lt;symbol id="i-name"&gt;</code> each at the top of <code>app/static/index.html</code>, drawn on a 24 × 24 grid in the colour of the text</td><td>Add a symbol, then use it with <code>icon("name")</code> in <code>app.js</code>.</td></tr>
+<tr><td>The logo</td><td><code>.brand-mark</code> in <code>style.css</code></td><td>A small expression tree (what the GP evolves) on a gradient of <code>--brand-a</code> and <code>--brand-b</code>.</td></tr>
+</table></div>
+<p>Four small functions in <code>app.js</code> keep the pages alike: use them for a new page.</p>
+<ul>
+  <li><code>pageHead(eyebrow, title, lede, actions)</code>: the top of a page. The title, one sentence that says what the page is for, and the page's main buttons on the right.</li>
+  <li><code>kpi(label, value, note, tone)</code>: a tile with one number. <code>tone</code> (<code>"ok"</code>, <code>"warn"</code>, <code>"bad"</code>) adds a state dot.</li>
+  <li><code>stepHead(n, title, text)</code>: the numbered title of a step.</li>
+  <li><code>withCopy(cmd)</code>: a command line with its copy button.</li>
+</ul>
+<div class="callout"><span class="callout-title">Three rules of the look</span>
+<p>One primary (filled) button per page or panel: it is the next thing to do. A colour never carries a meaning alone: a state dot always has its word next to it ("built", "missing"). Text uses <code>--text</code> or <code>--muted</code>; <code>--faint</code> is too light to read and is for icons and placeholders only.</p></div>
+
+<p class="updated">Last checked against the code on 2026-12-11.</p>
+</main>
+</div>
+</body>
+</html>

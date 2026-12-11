@@ -11,6 +11,7 @@
     { group: "Start here", items: [
       { href: "index.html",         title: "Welcome" },
       { href: "running.html",       title: "Day one: build & run" },
+      { href: "app.html",           title: "The desktop app" },
       { href: "demo.html",          title: "Giving a demo" }
     ]},
     { group: "Concepts", items: [

@@ -99,6 +99,14 @@
   <li>Check <a href="quirks.html">Known quirks</a> before assuming a bug.</li>
 </ol>
 
+<h3>…I want to see or compare results without writing scripts</h3>
+<ol>
+  <li>Start the <a href="app.html">desktop app</a>: <code>app.cmd</code> on Windows, <code>bash scripts/app.sh</code> elsewhere.</li>
+  <li><em>Training runs</em> shows every metrics CSV; tick runs and press <em>Compare</em> for a world-by-world comparison.</li>
+  <li>For a claim that one setting is better, run an ablation from <em>Experiments &amp; statistics</em> and set the number of seeds to at least 20 (the app's default is 10, enough to try things out but not for a claim), then read its p-values and \(A_{12}\). The full protocol (plan before running, tests, reporting) is in <a href="../../.claude/skills/experiment-protocol/SKILL.md"><code>.claude/skills/experiment-protocol/SKILL.md</code></a>.</li>
+  <li>To change the app itself, see "Changing the app" on <a href="app.html#change">its page</a>.</li>
+</ol>
+
 <h3>…I want to change the 3D view</h3>
 <ol>
   <li>Everything is in <code>docs/onboarding/assets/viz3d.js</code>. Part 1 (<em>MODEL</em>) decides where a task goes and must stay equal to <code>detail::greedyDecode</code>. Part 2 (<em>SCENE</em>) draws: the Earth, the orbits, the links, the moving tasks.</li>
@@ -129,7 +137,7 @@
 <h3>…my change makes a page of this guide wrong</h3>
 <p>Fix the page in the same change, update its "last checked" line, and add a dated line to the <a href="changelog.html">changelog</a>. To add a page, copy an existing one and add it to <code>NAV</code> in <code>docs/onboarding/assets/site.js</code>.</p>
 
-<p class="updated">Last checked against the code on 2026-11-14.</p>
+<p class="updated">Last checked against the code on 2026-12-11.</p>
 </main>
 </div>
 </body>
