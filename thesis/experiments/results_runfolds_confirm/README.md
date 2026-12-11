@@ -1,0 +1,377 @@
+# Confirmatory rerun: four training runs vs one (generated data)
+
+Follow-up to `../results_runfolds_realistic/` (exploratory, `literature_notes.md`
+section 16). Generated worlds only: never pool these results with `data/worlds`
+or with `data/realistic`.
+
+**Status: plan only.** Nothing below has been run. Draft 1 was reviewed by the
+`referee` subagent on 2026-12-11, and this draft 2 answers that review (see
+"Review of the plan"). Any change after the plan commit goes under "Deviations",
+with its date and reason.
+
+## Plan, written 2026-12-11 before the run
+
+### Why a new experiment, and why not on `data/realistic`
+
+The exploratory run gave a planned paired p = 0.033 *against* training on four
+runs (seed s paired with seed s). The independent unit, though, is the pair
+(training set, test run). `data/realistic` has 5 runs, so it has 5 such units.
+Their differences were +0.001, -0.001, -0.024, -0.040 and +0.003, and a
+signed-rank test over the 5 gave p = 0.625.
+
+Rerunning on those 5 runs cannot settle the question, even with the one-run
+arm's training run varied:
+
+1. An exact two-sided Wilcoxon signed-rank test over 5 blocks cannot go below
+   2/32 = 0.0625.
+2. Those runs produced the hypothesis.
+
+The rerun therefore uses **fresh generated data**: 20 datasets of 5 runs each.
+The dataset is the block.
+
+### Question, estimand and hypotheses
+
+**Question.** On an unseen simulation run, does a rule trained on 20 worlds from
+4 runs complete a different share of tasks than a rule trained on 20 worlds of
+**one** of those 4 runs? The comparison averages over which of the 4 runs the
+one-run arm gets.
+
+This is the general question, **not a replication** of the exploratory estimate
+(-0.012). That estimate used one choice of run only (the run after the test
+run) and came mostly from 2 of the 5 test runs. So a null result here would not
+refute it, and a significant one would not replicate it.
+
+- **H0:** the distribution of the block differences D_b (defined below) is
+  symmetric about 0. This is what the signed-rank test tests.
+- **H1:** it is not, two-sided.
+- **Direction and size:** both come from the Hodges–Lehmann estimate, the median
+  of the Walsh averages (D_i + D_j)/2 for i <= j. It is reported with the exact
+  95% interval that belongs to the signed-rank test.
+  - The source of that estimator and interval must be verified with
+    `cite-verify` before `analysis.py` is committed. If it cannot be verified,
+    it is reported as our implementation, with no citation.
+
+### Data (generated after the plan commit)
+
+There are B = 20 datasets, `data/realistic_confirm/b00` to `b19` (untracked,
+like all of `data/`). Dataset b is made by:
+
+    python3 -m data_processing.realistic_trace \
+        --orbits data/orbits/starlink_partial_2026-11-19.csv \
+        --output-dir data/realistic_confirm/bNN --runs 5 \
+        --seed <3000 + 10 b> --start <start_b> --energy-cpu-hz 4641588833.612779
+
+- **Scenario:** the generator's defaults (Rome, 40 degree dome, 10 requests/s,
+  300 s runs of 30 windows of 10 s, 600 s between run starts).
+- **Orbit file:** the same half-constellation file as `data/realistic`
+  (sha256 50968a..., the same hash as in its `report.json`).
+- **Data seeds:** run k of dataset b uses seed 3000 + 10 b + k. None repeats
+  2026 to 2030, the seeds of `data/realistic`.
+- **Energy:** the CPU frequency is pinned to the value fitted for
+  `data/realistic`. Every dataset then has the same energy model, and none is
+  re-calibrated.
+- **Start times (UTC, 2026-11-19):**
+  - b even starts at 11:00:44 + (b/2) x 3000 s.
+  - b odd starts at 10:10:44 - ((b+1)/2) x 3000 s.
+  - Each dataset is 2700 s of runs in a 3000 s slot, and the slots cover
+    01:50:44 to 19:20:44. Runs never overlap one another, nor the runs of
+    `data/realistic` (10:10:44 to 11:00:44).
+  - The generator's 900 s visibility horizon after a run reaches into the next
+    slot. That is the generator's normal behaviour.
+
+  | b | start | b | start |
+  |---|---|---|---|
+  | 0 | 11:00:44 | 1 | 09:20:44 |
+  | 2 | 11:50:44 | 3 | 08:30:44 |
+  | 4 | 12:40:44 | 5 | 07:40:44 |
+  | 6 | 13:30:44 | 7 | 06:50:44 |
+  | 8 | 14:20:44 | 9 | 06:00:44 |
+  | 10 | 15:10:44 | 11 | 05:10:44 |
+  | 12 | 16:00:44 | 13 | 04:20:44 |
+  | 14 | 16:50:44 | 15 | 03:30:44 |
+  | 16 | 17:40:44 | 17 | 02:40:44 |
+  | 18 | 18:30:44 | 19 | 01:50:44 |
+
+  The driver computes the starts from the rule and writes them into "Run log".
+
+### What the 20 blocks share (and so what a result is about)
+
+The blocks are not independent samples from "any scenario". They share:
+
+- **The orbit file.** Its element epochs range from 11-16 to 11-20. The slots
+  lie 0 to 8 h from the file's median epoch, so SGP4 errors grow somewhat
+  toward the extreme slots. The plan review measured how far: the median
+  per-satellite gap to the epoch rises from about 7 h to about 9 h.
+- **The pinned energy model and the scenario.**
+- **The loader's random draws.** `run_experiments.load_all_worlds` gives world i
+  the loader seed 1000 + i in every dataset. `data_factory.py` draws from that
+  seed, by satellite index, each satellite's availability window
+  (`operationalUntil`), its ±2% perturbations and its link rates. World i of
+  every dataset therefore has the same draws, applied to other satellites. This
+  is kept, because changing it would mean editing the shared loader.
+
+Every reading below is therefore **conditional**: on these 20 time slots of
+19 November, this orbit file, this scenario and this loader. Satellite overlap
+matters less, because the simulator redraws each satellite's CPU frequency from
+the run seed. A satellite that comes back brings only its name and its orbit.
+
+### Checks before any GP run (blind to the outcome)
+
+1. Every dataset has 150 worlds and a `report.json` with 5 runs. **This is the
+   only check that can exclude a dataset.** A failing dataset is regenerated
+   once with seed 3000 + 10 b + 5. If that fails too, the driver stops and the
+   plan is revised under "Deviations" before any GP run. Geometry does not
+   depend on the seed, so a second failure means a design problem.
+2. Satellite overlap (Jaccard) between the runs of each dataset, and between
+   datasets. **Descriptive**: never a reason to exclude.
+3. `run_experiments.py --baselines-only` per dataset: the hand-written rules and
+   the completion ceiling. **Descriptive**: never a reason to exclude, and never
+   used to tune.
+
+### Configurations
+
+The runner is `run_ablation.py`, with the GP settings of every earlier
+ablation (POP, DEPTH, GENS, HOIST, SWITCH = 100, 4, 300, 0.05, 10). Both arms
+use:
+
+- the `noleak` terminal set (today's `main.py` default);
+- the default loader and the batch decoder, not `--real-units` or the online
+  decoder.
+
+| Config | Training worlds for seed s; test run f = s mod 5 |
+|---|---|
+| `noleak` (split `runfolds`) | 5 evenly spaced worlds (windows 3, 9, 15, 21, 27) of each of the 4 runs other than f, interleaved by run |
+| `noleak_onerun_rotated` (new split `onerun_rotated`) | 20 evenly spaced worlds of the single run (f + o) mod 5, with o = 1 + ((f + floor(s / 5)) mod 4) |
+
+**The arms differ in three linked ways, not one:**
+
+1. the number of runs (4 or 1);
+2. the windows taken from each run (5 fixed windows, or 20 spread over the whole
+   run);
+3. the visit order. With 300 generations and a switch every 10, the first 10
+   list entries are visited twice. In the one-run arm these are the first half
+   of the run, in time order. In the four-run arm they are 2 or 3 worlds of each
+   run.
+
+The test asks whether the training set *as a whole* matters. It does not say
+which of the three differences caused an effect.
+
+**Seeds.** Dataset b uses seeds 100 + 5 b to 104 + 5 b
+(`--seed-start 100+5b --seeds 5`).
+
+- These seeds are fresh: the exploratory run used 0 to 19.
+- s mod 5 = f, so each fold is tested once per arm.
+- floor(s/5) = 20 + b, and 20 is a multiple of 4. So o = 1 + ((f + b) mod 4):
+  within a dataset the folds get o = 1, 2, 3, 4, 1, shifted by b.
+- Over the 20 datasets, each (fold, o) pair occurs 5 times.
+- o names *which* other run trains, not a distance in time.
+- The driver asserts the seed start for each b, and the split tests cover the
+  rotation and the rule that a training run is never the test run.
+
+Both arms use the same seeds, so seed s has the same test run in both. In total:
+20 x 5 x 2 = 200 GP runs.
+
+**Failed runs.** A GP run that crashes or gives a non-finite C is rerun once
+with the same seed and reported. If it fails again, its block is reported as
+missing, and the test runs on the blocks that are left.
+
+### Primary metric and test
+
+The primary metric is completion C on the 30 worlds of the test run.
+
+- **Difference per seed:** D_{b,f} = C(`noleak`, s) - C(`noleak_onerun_rotated`, s),
+  with s = 100 + 5 b + f.
+- **Block value:** D_b = (1/5) sum_f D_{b,f}. The seeds inside a block are never
+  used as separate units.
+- **Primary test:** exact two-sided Wilcoxon signed-rank test on D_0..D_19
+  [`wilcoxon1945individual`, metadata only], alpha = 0.05.
+  - A D_b of exactly 0 is dropped. That is **our convention**, as in
+    `../results_runfolds_realistic/posthoc.py`.
+- **Reported:**
+  - the Hodges–Lehmann estimate with its exact 95% interval;
+  - the mean D_b with a 95% percentile bootstrap interval over blocks
+    (10000 resamples, `random.Random(20261211)`);
+  - the number of blocks with D_b > 0.
+- **Secondary, pre-registered:** an equivalence check at margin delta = 0.01 of C.
+  It uses the exact **90%** Walsh-average interval, the same family as the
+  primary test (two one-sided tests at 5% each). "No difference larger than
+  0.01" is claimed only if that interval lies inside (-0.01, 0.01).
+  - The margin is **our own, arbitrary choice**, from no source. For scale, the
+    hand-written rules on `data/realistic` (C 0.197, 0.210, 0.218, 0.272) differ by 0.008 to 0.075 of C, so
+    0.01 is smaller than most differences between two simple rules.
+  - With the planned spread, the check can pass only if the estimate is within
+    about ±0.006.
+- **Secondary metrics:** R and E, as block means with bootstrap intervals.
+  **Descriptive only, no test.**
+- **Descriptive, not tested:**
+  - D by o;
+  - D by start time (confounded with the distance to the orbit epoch);
+  - both GP arms against shortest job first, per dataset.
+
+  Each `run_ablation` call also prints its own Mann–Whitney p-values per
+  dataset. **Those are not used.**
+
+### What each outcome will mean (decided now)
+
+| Primary test | Equivalence check | Reading (conditional, see above) |
+|---|---|---|
+| p < 0.05, HL > 0 | interval outside ±0.01 | Training on four runs completes more tasks on an unseen run than training on one of them. |
+| p < 0.05, HL < 0 | interval outside ±0.01 | Training on one run completes more. Both arms meet the validity argument (never tested on a run they saw), so the training-set choice is put to the user. The split is **not** changed automatically. |
+| p < 0.05 | inside ±0.01 | A difference exists, but it is smaller than 0.01 of C. |
+| p >= 0.05 | inside ±0.01 | No difference larger than 0.01 of C. |
+| p >= 0.05 | not inside | Inconclusive: no evidence either way. |
+
+In every case the default split (`runfolds`) stays, unless the user decides
+otherwise. Its reason was validity, not performance (section 16).
+
+### Power (rough, our own simulation)
+
+`power.py` here computes the power and writes `power_output.txt`. It uses the
+exploratory data (seed sd within a test run 0.015, spread of the true
+difference between runs 0.016), one seed per fold and arm, and normal draws.
+Power of the primary test with B = 20:
+
+| Assumption about the 5 folds of a dataset | Power at the exploratory -0.012 | Power at -0.006 |
+|---|---|---|
+| independent | 0.99 | 0.56 |
+| block sd x 1.5 | 0.82 | 0.30 |
+| fold effects fully correlated | 0.79 | 0.27 |
+
+Treat these as optimistic:
+
+1. They rest on 5 units. The plan review's chi-square interval for that spread
+   reaches a block sd at which the power at -0.012 is about 0.5.
+2. The effect may be overestimated, because it comes from the data that
+   suggested it.
+3. The estimand here averages over 4 choices of run (see above).
+4. Normal draws ignore the skewed "collapse" values of the one-run arm.
+
+B = 20 is a compromise with cost. It does not guarantee the power above.
+
+### Cost
+
+- **Data:** about 4 s and 11 MB per dataset, timed on a throwaway dataset (seed
+  9000, since deleted). All 20 take about 1.5 min and 220 MB.
+- **GP:** 200 runs of about 240 s each. That is **one pool per dataset** (20
+  calls of 10 runs on 15 processes), about 80 min.
+  - A shared pool is not allowed: the workers load their worlds once from the
+    inherited `GA_WORLDS_DIR`. A shared pool would run every job on one dataset,
+    and no result row would show it.
+- **The user's go-ahead is needed** before the GP runs (AGENT.md).
+
+### Code needed, all committed before any data is generated
+
+- `world_split.py`: split `onerun_rotated`, with tests in
+  `tests/test_world_split.py` (rotation, never the test run, each (fold, o)
+  pair 5 times over b = 0..19).
+- `results_runfolds_confirm/run_confirm.py`, the driver. It:
+  - generates the datasets by the rule;
+  - runs the checks;
+  - registers `noleak_onerun_rotated` at import time, so the shared
+    `run_ablation.py` is not edited;
+  - runs one `run_ablation` call per dataset, with `--out
+    results_runfolds_confirm/bNN`;
+  - adds `dataset`, `worlds_dir` and the sha256 of that dataset's `report.json`
+    and `trace.csv` to every result row.
+- `results_runfolds_confirm/analysis.py`: the analysis above, exactly. It
+  asserts that every row's dataset matches its folder and that each block has
+  its 10 runs. Anything added after the results are seen goes into a section
+  marked post hoc.
+
+### Provenance (a precondition, not an option)
+
+The run depends on uncommitted work in shared files:
+
+- the C++ core (`include/scheduler/*.h`, `bindings.cpp`);
+- the loader (`data_factory.py`);
+- the generator (`realistic_trace/generate.py`, `simulator.py`);
+- the runners (`run_ablation.py`, `run_experiments.py`);
+- the untracked `transfer_controls.py`, which `run_ablation.py` imports.
+
+The run therefore **starts only from a commit that contains all of it**. Either
+the user commits the working tree, or the run is made from a branch cut from it.
+Then:
+
+1. **Plan commit:** this README with `power.py` and `power_output.txt`, alone,
+   **pushed** (or tagged and pushed) before the code commit. A local commit on
+   `tmp/refactor` can be rewritten.
+2. **Code commit:** the split, the driver and the analysis, committed (and
+   pushed) before any data is generated.
+3. **At run start** the driver writes:
+   - `commit.txt`;
+   - `git status --porcelain` (it must be empty for the files the run imports);
+   - the sha256 of the built `scheduler*.so`;
+   - `scheduler.build_type` and `scheduler.optimized`;
+   - the dataset hashes.
+
+The sha256 of the shared files on 2026-12-11 at plan time, uncommitted, at HEAD
+f61991b (for comparing with the commit the run starts from):
+
+    97844a74c8e6b559635359e424bf37a508ada31de75fc8d8a8ffff26f45c3f28  thesis/experiments/run_ablation.py
+    0cde258b7a9ed404a1af8f7453ee6ad23515eb0f7da979e30d0360a831b04725  thesis/experiments/run_experiments.py
+    d667e9abc1f316cf3967a7d277dc1b17bcb91e070ce2a0617b165b4eeaa57251  thesis/experiments/world_split.py
+    4379f928c5e614e9ab7989e974e750d9d9832684e120a6e3d0da28ab04c6a520  thesis/experiments/transfer_controls.py
+    91dd5bdfca80811fc1e056897645d4576f69d28e171a4fa625a45ead3bc3d9e2  data_processing/data_factory.py
+    12307f501e6a1a1fe7e425acb1df516cf6a037a9fcfdc6998b28fa1d19fec38e  data_processing/realistic_trace/generate.py
+    fb3ba54382d73b12b049aac9761c3618a13c90755804d3d133390471bf580c81  data_processing/realistic_trace/simulator.py
+    78b75d84091d6b05ebcdfec024f5baa1f2b67eaf8e6205dd815984a87ba3e0b7  include/scheduler/fitness_evaluator.h
+    cfc275b120354b3d422b7197c385b77b9d6975442fc86478ddc3bfa81b1da3db  include/scheduler/types.h
+    d3537bcddc028c50fe363182ba0828fe6733ae672790bd5c32bd47ff0b9f21e0  include/scheduler/registry.h
+    5a04aad91d13e1290a43d2cb80d04325e227cc15e4b52e857c691a1937ca478f  bindings.cpp
+    50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039  data/orbits/starlink_partial_2026-11-19.csv
+
+Any difference between these and the run's commit is listed under "Deviations".
+Other sessions are still editing some of these files.
+
+### Threats and not covered
+
+- **Scope:** generated data only, one scenario (Rome, 10 requests/s), half the
+  constellation, a pinned energy model, shared loader draws (see "What the 20
+  blocks share").
+- **Loader:** it rescales satellite attributes per world, so the same satellite
+  does not mean the same inputs.
+- **Confound:** the arms differ in runs, in windows per run and in visit order.
+- **Inputs:** the `noleak` terminal set still contains satellite inputs built
+  from logged rows, including later ones (section 15, "Not covered"). Both arms
+  share them, but they bear on what "generalises to an unseen run" means.
+- **Settings:** one GP parameter setting, and one training budget (20 worlds,
+  300 generations).
+- **Not answered:** whether more than four runs helps, or what happens on the
+  original log, which is a single run.
+
+## Review of the plan
+
+On 2026-12-11 the `referee` subagent reviewed draft 1 (16 findings). Draft 2
+changes:
+
+- **Provenance:** the commit is a precondition, the C++ code and untracked
+  imports are included, and the plan commit is pushed.
+- **Pools:** one pool per dataset, and the dataset id in every row.
+- **Hypotheses:** H0 restated as symmetry; the direction comes from the
+  Hodges–Lehmann estimate; the missing decision row is added.
+- **Shared inputs:** the loader seeds, orbit file and energy model shared by the
+  blocks are listed, and the readings are conditional.
+- **Seeds:** fresh, from 100.
+- **Power:** given as a range, with the script stored.
+- **Confound:** three differences named instead of "one thing differs".
+- **Equivalence:** exact 90% interval, margin labelled arbitrary, bootstrap seed
+  named.
+- **Estimand:** not a replication of the exploratory estimate.
+- **Rules:** exclusion and failure rules added; zero handling called our
+  convention.
+- **SGP4:** framed as external validity.
+- **Slots:** 2700 s in 3000 s.
+- **Offset:** o described as which run; its rotation asserted.
+- **Threats:** the leakage threat added, a descriptive comparison with shortest
+  job first added, and the per-call p-values set aside.
+
+Not taken: offsetting the loader seed per dataset. It needs an edit to the
+shared loader, and the plan discloses the dependence instead.
+
+## Deviations
+
+None yet.
+
+## Run log
+
+Not run.

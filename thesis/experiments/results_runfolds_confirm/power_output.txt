@@ -1,0 +1,7 @@
+seed sd 0.0146, per-run diffs [0.0013, -0.0012, -0.024, -0.0399, 0.0027], mean -0.0122, tau 0.0159
+B=20, folds independent              block sd 0.0117, effect -0.0122: power 0.99
+B=20, folds independent              block sd 0.0117, effect -0.0061: power 0.56
+B=20, block sd x 1.5                 block sd 0.0175, effect -0.0122: power 0.82
+B=20, block sd x 1.5                 block sd 0.0175, effect -0.0061: power 0.30
+B=20, fold effects fully correlated  block sd 0.0184, effect -0.0122: power 0.79
+B=20, fold effects fully correlated  block sd 0.0184, effect -0.0061: power 0.27
