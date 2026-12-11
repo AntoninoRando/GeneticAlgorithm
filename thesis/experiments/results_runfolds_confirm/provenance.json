@@ -1,0 +1,31 @@
+{
+ "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+ "branch": "HEAD",
+ "python": "3.12.3",
+ "scheduler_file": "/home/anton/.cache/ga-scheduler-env/run-confirm/scheduler.cpython-312-x86_64-linux-gnu.so",
+ "scheduler_sha256": "a1b9b988179ca2b76e216012675dabe831e2c8d2fd6249c6478bbe787ecac6c5",
+ "scheduler_build_type": "RelWithDebInfo",
+ "scheduler_optimized": true,
+ "plan_files_sha256_lf": {
+  "thesis/experiments/run_ablation.py": "3fac7c5f1fbae0237c5e56e0e9e049d90654ff5674e24b1e098d2cd208d62322",
+  "thesis/experiments/run_experiments.py": "cb3c1aa087f872a34dfa3ae46f2e19d9688747484062a2f1ec09bbc37f1a902b",
+  "thesis/experiments/world_split.py": "d43fbaf913619b97fb281fac77363221cd2d5519f3a8af1af9f6d85b44e7a149",
+  "thesis/experiments/transfer_controls.py": "5089aab4d3cac3260b1a46d77eaecc611b5b1278865969d7ebd8250aba1a4dff",
+  "data_processing/data_factory.py": "cc8b564cd0b8124fc16ef7ecc30733065a3e03becb8e03cdcb9cbb7e6167dab7",
+  "data_processing/realistic_trace/generate.py": "12307f501e6a1a1fe7e425acb1df516cf6a037a9fcfdc6998b28fa1d19fec38e",
+  "data_processing/realistic_trace/simulator.py": "fb3ba54382d73b12b049aac9761c3618a13c90755804d3d133390471bf580c81",
+  "include/scheduler/fitness_evaluator.h": "3c8d80d75d054191bea0a60a5ce30ad0d0a5ae5ea283a46fb91d3745fb4d330e",
+  "include/scheduler/types.h": "43e06e40ac52f88934148f182b7e3b7c7fa5ee6dc88e62ec73041d08e4fabe3e",
+  "include/scheduler/registry.h": "42f3e5f938acc2be5054d5ca92be4bbf138b68070f75bd1193a24a53f6ab3b39",
+  "bindings.cpp": "243b49e6c376fd369e4948807ff0076a4eff341c12b82bc84d7d6ffe39c8b534"
+ },
+ "git_status": "?? thesis/experiments/results_runfolds_confirm/checks.json\n?? thesis/experiments/results_runfolds_confirm/datasets.json\n",
+ "note": "Module built from this commit's C++ sources by the Run log's step 1; every worker also records the hash of the module it imported.",
+ "calls": [
+  {
+   "started_utc": "2026-12-11T18:48:45+00:00",
+   "datasets": "all",
+   "git_status": "?? thesis/experiments/results_runfolds_confirm/checks.json\n?? thesis/experiments/results_runfolds_confirm/datasets.json\n"
+  }
+ ]
+}

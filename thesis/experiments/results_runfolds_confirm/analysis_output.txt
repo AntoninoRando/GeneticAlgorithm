@@ -1,0 +1,42 @@
+Confirmatory rerun, generated data (data/realistic_confirm): planned analysis
+blocks complete: 20 of 20
+runs rerun once under the failure rule: none
+runs still failed after the rerun: none
+
+PRIMARY (C, block = dataset)
+  exact two-sided Wilcoxon signed-rank: p = 0.6742 (W+ = 93, W- = 117, n = 20, zeros dropped = 0)
+  Hodges-Lehmann estimate -0.0013, exact interval [-0.0111, +0.0086] (achieved coverage 0.952)
+  mean D_b -0.0006, 95% bootstrap [-0.0091, +0.0086]; D_b > 0 in 9 of 20
+  equivalence at +-0.01: exact interval [-0.0098, +0.0076] (achieved coverage 0.903): inside
+  READING (pre-registered table): no difference larger than 0.01 of C
+
+SECONDARY, descriptive (no test): block means of the paired differences
+  R: +0.171, 95% bootstrap [-0.125, +0.503]
+  E: -0.051, 95% bootstrap [-0.630, +0.476]
+
+DESCRIPTIVE, not tested
+  D_{b,f} by offset o (which other run trains): o=1: +0.0023 (n=25), o=2: -0.0026 (n=25), o=3: -0.0018 (n=25), o=4: -0.0004 (n=25)
+  b   start (UTC)  D_b      arm - shortest job first (mean over the 5 test runs;
+                            that rule reads job.transferTime, the arms may not)
+   0  11:00:44  -0.0098  noleak -0.0432  noleak_onerun_rotated -0.0335
+   1  09:20:44  -0.0224  noleak -0.0629  noleak_onerun_rotated -0.0405
+   2  11:50:44  +0.0250  noleak -0.0128  noleak_onerun_rotated -0.0379
+   3  08:30:44  +0.0094  noleak -0.0086  noleak_onerun_rotated -0.0180
+   4  12:40:44  +0.0472  noleak -0.0113  noleak_onerun_rotated -0.0585
+   5  07:40:44  -0.0209  noleak -0.0345  noleak_onerun_rotated -0.0136
+   6  13:30:44  -0.0329  noleak -0.0627  noleak_onerun_rotated -0.0298
+   7  06:50:44  -0.0123  noleak -0.0354  noleak_onerun_rotated -0.0231
+   8  14:20:44  -0.0051  noleak -0.0578  noleak_onerun_rotated -0.0526
+   9  06:00:44  +0.0255  noleak -0.0219  noleak_onerun_rotated -0.0473
+  10  15:10:44  +0.0002  noleak -0.0356  noleak_onerun_rotated -0.0359
+  11  05:10:44  +0.0086  noleak -0.0054  noleak_onerun_rotated -0.0140
+  12  16:00:44  -0.0122  noleak -0.0423  noleak_onerun_rotated -0.0301
+  13  04:20:44  -0.0012  noleak -0.0431  noleak_onerun_rotated -0.0418
+  14  16:50:44  -0.0262  noleak -0.0399  noleak_onerun_rotated -0.0137
+  15  03:30:44  +0.0073  noleak -0.0104  noleak_onerun_rotated -0.0178
+  16  17:40:44  +0.0175  noleak -0.0319  noleak_onerun_rotated -0.0494
+  17  02:40:44  -0.0221  noleak -0.0523  noleak_onerun_rotated -0.0302
+  18  18:30:44  -0.0087  noleak -0.0631  noleak_onerun_rotated -0.0545
+  19  01:50:44  +0.0208  noleak -0.0252  noleak_onerun_rotated -0.0460
+  (start time is confounded with the distance to the orbit file's epoch)
+  The per-call Mann-Whitney p-values printed by run_ablation are not used.

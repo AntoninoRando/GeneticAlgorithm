@@ -19,6 +19,13 @@
 <h1>Changelog</h1>
 <p class="lede">One dated entry per change to this guide, newest first. Say which pages changed and which code change made them necessary.</p>
 
+<h2>2026-12-11: the confirmatory rerun of the folds-over-runs experiment, run</h2>
+<ul>
+  <li><strong>Pages changed:</strong> <a href="realistic-data.html#split">realistic-data.html</a> (the planned-rerun bullet now gives the result).</li>
+  <li><strong>What ran:</strong> 20 generated datasets (<code>data/realistic_confirm</code>, not in the repository) and 200 GP runs, from commit 2dcd789. Result: no difference larger than 0.01 of completion between training on four runs and on one (\(p = 0.674\), 90% interval \([-0.0098, +0.0076]\), inside the margin by 0.0002), for the older <code>noleak</code> input set. The default split is unchanged. One fix before training: the start-time check now allows 1 s (the generator prints whole seconds).</li>
+  <li><strong>References:</strong> none new (<code>wilcoxon1945individual</code>, <code>hodges1963estimates</code>, both metadata only).</li>
+</ul>
+
 <h2>2026-12-11: plan and code for a confirmatory rerun of the folds-over-runs experiment</h2>
 <ul>
   <li><strong>Pages changed:</strong> <a href="realistic-data.html#split">realistic-data.html</a> (a bullet on the planned rerun), <a href="references.html#hodges1963estimates">references.html</a> (new entry, metadata only, not read).</li>

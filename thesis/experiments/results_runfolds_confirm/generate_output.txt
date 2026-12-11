@@ -1,0 +1,41 @@
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b00 --runs 5 --seed 3000 --start 2026-11-19T11:00:44 --energy-cpu-hz 4641588833.612779
+b00: start 2026-11-19T11:00:44+00:00, seed 3000, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b01 --runs 5 --seed 3010 --start 2026-11-19T09:20:44 --energy-cpu-hz 4641588833.612779
+b01: start 2026-11-19T09:20:44+00:00, seed 3010, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b02 --runs 5 --seed 3020 --start 2026-11-19T11:50:44 --energy-cpu-hz 4641588833.612779
+b02: start 2026-11-19T11:50:44+00:00, seed 3020, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b03 --runs 5 --seed 3030 --start 2026-11-19T08:30:44 --energy-cpu-hz 4641588833.612779
+b03: start 2026-11-19T08:30:44+00:00, seed 3030, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b04 --runs 5 --seed 3040 --start 2026-11-19T12:40:44 --energy-cpu-hz 4641588833.612779
+b04: start 2026-11-19T12:40:44+00:00, seed 3040, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b05 --runs 5 --seed 3050 --start 2026-11-19T07:40:44 --energy-cpu-hz 4641588833.612779
+b05: start 2026-11-19T07:40:44+00:00, seed 3050, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b06 --runs 5 --seed 3060 --start 2026-11-19T13:30:44 --energy-cpu-hz 4641588833.612779
+b06: start 2026-11-19T13:30:44+00:00, seed 3060, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b07 --runs 5 --seed 3070 --start 2026-11-19T06:50:44 --energy-cpu-hz 4641588833.612779
+b07: start 2026-11-19T06:50:44+00:00, seed 3070, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b08 --runs 5 --seed 3080 --start 2026-11-19T14:20:44 --energy-cpu-hz 4641588833.612779
+b08: start 2026-11-19T14:20:44+00:00, seed 3080, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b09 --runs 5 --seed 3090 --start 2026-11-19T06:00:44 --energy-cpu-hz 4641588833.612779
+b09: start 2026-11-19T06:00:44+00:00, seed 3090, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b10 --runs 5 --seed 3100 --start 2026-11-19T15:10:44 --energy-cpu-hz 4641588833.612779
+b10: start 2026-11-19T15:10:44+00:00, seed 3100, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b11 --runs 5 --seed 3110 --start 2026-11-19T05:10:44 --energy-cpu-hz 4641588833.612779
+b11: start 2026-11-19T05:10:44+00:00, seed 3110, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b12 --runs 5 --seed 3120 --start 2026-11-19T16:00:44 --energy-cpu-hz 4641588833.612779
+b12: start 2026-11-19T16:00:44+00:00, seed 3120, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b13 --runs 5 --seed 3130 --start 2026-11-19T04:20:44 --energy-cpu-hz 4641588833.612779
+b13: start 2026-11-19T04:20:44+00:00, seed 3130, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b14 --runs 5 --seed 3140 --start 2026-11-19T16:50:44 --energy-cpu-hz 4641588833.612779
+b14: start 2026-11-19T16:50:44+00:00, seed 3140, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b15 --runs 5 --seed 3150 --start 2026-11-19T03:30:44 --energy-cpu-hz 4641588833.612779
+b15: start 2026-11-19T03:30:44+00:00, seed 3150, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b16 --runs 5 --seed 3160 --start 2026-11-19T17:40:44 --energy-cpu-hz 4641588833.612779
+b16: start 2026-11-19T17:40:44+00:00, seed 3160, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b17 --runs 5 --seed 3170 --start 2026-11-19T02:40:44 --energy-cpu-hz 4641588833.612779
+b17: start 2026-11-19T02:40:44+00:00, seed 3170, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b18 --runs 5 --seed 3180 --start 2026-11-19T18:30:44 --energy-cpu-hz 4641588833.612779
+b18: start 2026-11-19T18:30:44+00:00, seed 3180, 150 worlds
+  /home/anton/.cache/ga-scheduler-env/venv/bin/python -m data_processing.realistic_trace --orbits data/orbits/starlink_partial_2026-11-19.csv --output-dir data/realistic_confirm/b19 --runs 5 --seed 3190 --start 2026-11-19T01:50:44 --energy-cpu-hz 4641588833.612779
+b19: start 2026-11-19T01:50:44+00:00, seed 3190, 150 worlds
+wrote thesis/experiments/results_runfolds_confirm/datasets.json (commit 2dcd789a2ec51bda82f4bea319d7ced668d067c6)

@@ -4,10 +4,11 @@ Follow-up to `../results_runfolds_realistic/` (exploratory, `literature_notes.md
 section 16). Generated worlds only: never pool these results with `data/worlds`
 or with `data/realistic`.
 
-**Status: plan only.** Nothing below has been run. Draft 1 was reviewed by the
-`referee` subagent on 2026-12-11, and this draft 2 answers that review (see
-"Review of the plan"). Any change after the plan commit goes under "Deviations",
-with its date and reason.
+**Status: run on 2026-12-11; see "Results".** The plan below is the one
+committed in 701ab6b; it has two edits since, this status line and one pointer to "Deviations", 2. Draft 1 was reviewed by the `referee` subagent
+on 2026-12-11, and this draft 2 answers that review (see "Review of the plan").
+Every change after the plan commit is under "Deviations", with its date and
+reason.
 
 ## Plan, written 2026-12-11 before the run
 
@@ -370,9 +371,12 @@ shared loader, and the plan discloses the dependence instead.
 
 ## Deviations
 
-Recorded on 2026-12-11, after the plan commit (701ab6b) and **before any data
-was generated or any GP run was made**. None of them changes the design, the
-test or the decision table.
+All recorded on 2026-12-11, after the plan commit (701ab6b). Deviations 1–5
+were written **before any data was generated or any GP run was made**;
+Deviation 6 after the first data and before training; Deviations 7 and 8, and
+the corrections to 1 and 4 marked "after the run", after the run, following
+the referee's review of the results. None of them changes the design, the test
+or the decision table.
 
 1. **Shared files changed between the plan and the run's base commit.** The
    whole working tree was committed as 3621e89 (with 23120a3 on top: only the
@@ -389,6 +393,21 @@ test or the decision table.
    endings. The run uses whatever its own commit holds, recorded in
    `provenance.json`. The GP settings in `run_ablation.py` are still
    POP, DEPTH, GENS, HOIST, SWITCH = 100, 4, 300, 0.05, 10.
+
+   **Correction, after the run.** The comparison above was against 23120a3,
+   but the run's commit is 2dcd789, which also holds b639155, e8d60ce and
+   ebc7ff5. Between 23120a3 and 2dcd789 (`git diff 23120a3 2dcd789`) the
+   run's imported files changed as follows:
+   - `bindings.cpp`, `data_factory.py`, `fitness_evaluator.h`,
+     `registry.h`, `types.h`: comments only (the time factor k_w);
+   - `run_ablation.py`: a new configuration `noprofile`, and extra
+     output fields computed only for online configurations;
+   - `world_split.py`: this task's split `onerun_rotated`.
+
+   None of these is reached by the two arms. So, against the plan-time
+   hashes, 8 of the 11 listed files differ at 2dcd789 beyond line endings.
+   Only `run_experiments.py`, `generate.py` and `simulator.py` still
+   match.
 2. **Hodges–Lehmann source.** `hodges1963estimates` was found on Crossref and
    added at the level **metadata only, not read**: the Project Euclid page gave
    no text to an automated fetch. The plan said an unverifiable source gets no
@@ -427,8 +446,10 @@ test or the decision table.
      - the commit;
      - the module's file, sha256 and build type (which must be
        `RelWithDebInfo`);
-     - LF-normalised hashes of the plan's listed files, to compare with the
-       plan-time hashes above;
+     - LF-normalised hashes of the plan's listed files. **Correction, after
+       the run:** the plan-time hashes were taken of the CRLF working copies,
+       so these LF hashes cannot match them even for an unchanged file; the
+       comparison is the `git diff` of Deviation 1;
      - `git status` at every `train` call.
 
      A later call from another commit or module is refused.
@@ -462,11 +483,124 @@ test or the decision table.
      `job.transferTime`, which the arms may not.
 5. **Deviation 1 in detail: not checked.** Whether the changes to the three
    files touch the `noleak` path (batch decoder, logged transfer model) was
-   **not checked**. The run uses its commit as it is.
+   **not checked** before the run. The run uses its commit as it is. (After
+   the run: `../results_noprofile_realistic`, run at b639155 from a tree
+   with uncommitted edits, reports that `noleak` gives the same C and tree
+   as `../results_runfolds_realistic` for 20 of 20 seeds. That is indirect
+   evidence that the `noleak` path did not change, on other data and another
+   commit.)
+6. **First `generate` stopped at b02** (written after that first data and
+   before any GP run, but not committed then; the fix commit's message,
+   2dcd789, made before training began, describes it).
+   - The generator stores the start as a Julian-day float and prints it cut to
+     whole seconds. b02's report said `11:50:43Z` where the rule gives
+     `11:50:44Z`, and the exact string comparison refused it.
+   - The fix compares within 1 s; it is commit 2dcd789.
+   - All 20 datasets were then generated again from scratch, with their
+     planned seeds. No replacement seed (+5) was used.
+   - That first `generate` ran in the separate checkout of Deviation 7, at
+     ebc7ff5. Before the fix, a `check` call ran over b00–b02 and printed
+     their descriptive checks. Those values were seen, but nothing was
+     trained. The output of both calls was overwritten and is not kept.
+7. **Where the run happened.** Other sessions had uncommitted edits in the
+   shared checkout, and the driver refuses an uncommitted tree. So the run used
+   a separate checkout of 2dcd789 (`git worktree`, outside the repository),
+   with `data/orbits` linked in, and a module built from a clean copy of
+   2dcd789 (`RelWithDebInfo`). The outputs were copied into this folder
+   afterwards, and the datasets into `data/realistic_confirm/`.
+   - **Which module ran `check`.** `check` records no module. It ran
+     with a module built the same way from ebc7ff5, whose C++ sources equal
+     2dcd789's. A check script run after `check` and before the rebuild
+     printed that module's sha256 as a1b9b988…, which is the module of
+     `provenance.json` (the build is reproducible). After the run,
+     `check` was run again with the recorded module: `checks.json` came
+     out byte-identical.
+8. **The terminal set is no longer the default** (found after the run, by the
+   referee). The plan says both arms use "the `noleak` terminal set (today's
+   `main.py` default)". Commit ebc7ff5, made before the run, changed
+   `main.py`'s default: it now also leaves out seven inputs the loader builds
+   from logged outcomes (`PROFILE_INPUTS`, `literature_notes.md`
+   section 20). The run kept `noleak`, as the plan said, so the result is
+   about the terminal set **with** those inputs.
+   - Post hoc count of the stored winning rules (`posthoc_inputs.py`, output in
+     `posthoc_inputs_output.txt`): 68 of 100 in each arm read
+     at least one of the seven inputs. 81 and 79 of 100 read one of them, or
+     `job.executionTime` or `sat.remainingEnergy`.
+   - In the test worlds these inputs come from the test run's own logged
+     rows. So "an unseen run" is unseen in its worlds, not in every input a
+     rule reads.
+   - The result does not speak for today's default (`noprofile`). That
+     would need the same design with `noprofile` in both arms, not run.
+
+## Results (run 2026-12-11, generated data)
+
+Everything below is printed by `analysis.py` and stored in
+`analysis_output.txt` and `analysis.json`. Generated data only
+(`data/realistic_confirm`): never pool it with results on `data/worlds`.
+
+- **Complete:** 20 of 20 blocks, 200 of 200 GP runs. No run was rerun and none
+  failed.
+- **Primary, C (block = dataset):** exact two-sided Wilcoxon signed-rank test,
+  p = 0.674 (W+ = 93, W- = 117, n = 20, no zero). D_b > 0 in 9 of 20 blocks.
+- **Hodges–Lehmann estimate:** -0.0013, exact 95% interval [-0.0111, +0.0086]
+  (achieved coverage 0.952).
+- **Mean D_b:** -0.0006, 95% bootstrap interval [-0.0091, +0.0086].
+- **Equivalence at ±0.01:** the exact 90% interval is [-0.0098, +0.0076]
+  (achieved coverage 0.903), which lies inside.
+- **Reading, from the table fixed before the run:** row 4, "no difference
+  larger than 0.01 of C".
+- **Secondary, descriptive only (no test):**
+  - R: +0.171 (four runs minus one run), 95% bootstrap interval [-0.125, +0.503];
+  - E: -0.051, 95% bootstrap interval [-0.630, +0.476].
+- **Descriptive, not tested:**
+  - D by offset o (which other run trains the one-run arm): +0.0023, -0.0026,
+    -0.0018 and -0.0004 for o = 1 to 4, 25 seeds each.
+  - Both arms are below shortest job first in all 20 datasets: by 0.005 to
+    0.063 of C for `noleak`, and by 0.014 to 0.058 for the rotated arm.
+    That rule reads `job.transferTime`, which the arms may not.
+
+**What this means.** The pre-registered reading is **no difference larger
+than 0.01 of C** (two one-sided tests at 5% each), for training on 20 worlds
+from four runs against 20 worlds of one of those runs, averaged over which run
+the one-run arm gets. It passed narrowly:
+- the lower 90% bound, -0.0098, is 0.0002 inside the margin;
+- the 95% interval reaches -0.0111;
+- the spread of the D_b (sd 0.0207) was larger than in every scenario of
+  `power_output.txt`, so the estimate had to lie within about ±0.0013 for
+  the check to pass, not the ±0.006 the plan expected. The exploratory -0.012 of `../results_runfolds_realistic` is not
+reproduced, though this design was not built to replicate it (see "Question").
+As decided before the run, the default split `runfolds` stays, on its
+validity grounds. The scope is that of "Threats and not covered": generated
+data, one scenario, half the constellation, one orbit file, 20 slots of one
+day, loader draws shared across datasets, one GP setting, a margin chosen by
+us. It also holds only for the `noleak` terminal set, which still contains
+the seven outcome-built inputs that today's default leaves out (Deviation 8).
 
 ## Run log
 
-Not run. The steps, from the repository root in WSL, each after the previous one:
+Run on 2026-12-11 from commit 2dcd789, in a separate checkout (Deviation 7).
+What was actually run, in WSL:
+
+    git worktree add --detach ~/.cache/ga-scheduler-env/confirm-wt 2dcd789   # first at ebc7ff5, see Deviation 6
+    ln -s <repo>/data/orbits ~/.cache/ga-scheduler-env/confirm-wt/data/orbits
+    git archive 2dcd789 | tar -x -C <clean copy>; cmake -S <copy> -B <copy>/build \
+        -DCMAKE_BUILD_TYPE=RelWithDebInfo -Dpybind11_DIR=...; cmake --build <copy>/build --target scheduler
+    # the module was copied to ~/.cache/ga-scheduler-env/run-confirm/
+    cd ~/.cache/ga-scheduler-env/confirm-wt
+    export PYTHONPATH=~/.cache/ga-scheduler-env/run-confirm
+    python3 thesis/experiments/results_runfolds_confirm/run_confirm.py generate > generate_output.txt 2>&1
+    python3 thesis/experiments/results_runfolds_confirm/run_confirm.py check    > check_output.txt 2>&1
+    python3 thesis/experiments/results_runfolds_confirm/run_confirm.py train    > train_output.txt 2>&1
+    python3 thesis/experiments/results_runfolds_confirm/analysis.py > thesis/experiments/results_runfolds_confirm/analysis_output.txt
+
+The three logs were written to a scratch folder outside both checkouts (so the
+commit check would not see them) and copied here afterwards.
+
+Wall-clock times: `generate` about 1.5 min; `train` 41 min (18:48:45 to
+19:30:13 UTC), half the estimate, 93 to 257 s per dataset. The logs are
+`generate_output.txt`, `check_output.txt` and `train_output.txt`;
+`provenance.json` holds the commit, the module hash and `git status`.
+The steps as planned (from the repository root in WSL), for comparison:
 
     # 1. Commit AND push everything the run imports (generate refuses otherwise),
     #    then build the scheduler module from that commit as RelWithDebInfo

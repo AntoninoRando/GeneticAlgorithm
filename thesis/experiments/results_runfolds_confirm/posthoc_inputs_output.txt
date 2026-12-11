@@ -1,0 +1,2 @@
+noleak: 100 rules; read a profile input: 68; profile or executionTime/remainingEnergy: 81
+noleak_onerun_rotated: 100 rules; read a profile input: 68; profile or executionTime/remainingEnergy: 79

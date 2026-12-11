@@ -262,6 +262,36 @@ stated before the run (every run is trained on, and no rule is tested on a run t
 training world); it is a heuristic choice and is not supported by a gain in performance.
 Reproduce with \texttt{thesis/experiments/results\_runfolds\_realistic/posthoc.py}.
 
+\paragraph{Confirmatory rerun.} Five runs cannot settle the question at the run level, so a
+second experiment was planned, reviewed and committed before any of its data existed
+(\texttt{thesis/experiments/results\_runfolds\_confirm/README.md}). It uses 20 freshly generated
+datasets of five runs each (new data seeds and start times, the same orbit file and energy model).
+Its two arms are \texttt{noleak} under folds over runs, and the same configuration trained on 20
+evenly spaced worlds of one other run, which rotates over all four candidates with the seed. Each
+dataset has five fresh seeds, one per test run. The dataset is the independent unit: its value
+$D_b$ is the mean over its five seeds of $\mathcal{C}$(four runs) $-$ $\mathcal{C}$(one run).
+The primary test is the exact two-sided Wilcoxon signed-rank test over $D_0,\dots,D_{19}$
+\citep{wilcoxon1945individual}, with the median of the Walsh averages as the estimate and its
+exact interval (our implementation). A pre-registered equivalence check asks whether the exact
+90\% interval lies inside $\pm0.01$; that margin is our own choice. All 200 runs completed. The
+test gives $p = 0.674$ ($D_b>0$ in 9 of 20), the estimate is $-0.0013$ with 95\% interval
+$[-0.0111, 0.0086]$, and the 90\% interval $[-0.0098, 0.0076]$ lies inside the margin, by
+$0.0002$ at its lower end. By the decision table fixed in advance the reading is ``no difference
+larger than $0.01$ of $\mathcal{C}$'' (two one-sided tests at 5\%), between training on four runs
+and training on one of them, tested on an unseen run. The spread of the 20 block values (standard
+deviation $0.0207$) was larger than the plan's power simulation assumed, so the check passed
+narrowly. The reading is conditional on this generated data: one scenario, half the
+constellation, one orbit file, 20 time slots of one day, loader draws shared across datasets and
+one GP setting. It also concerns the \texttt{noleak} terminal set, which still contains the
+inputs built from logged outcomes that the default leaves out
+(Section~\ref{sec:exp-noprofile}); in a count made after the run, 68 of the 100 selected rules
+of each arm read at least one of them. The exploratory $-0.012$
+above is not reproduced, although the rerun was designed for the averaged question, not as its
+replication. Mean response time and energy were descriptive only; their intervals contain zero.
+Both arms stay below shortest job first in every dataset, a rule that reads the logged transfer
+time the arms may not use. Eight deviations from the plan are recorded with the results; none
+changes the analysis. The split of Section~\ref{sec:split} stays, on the same validity grounds.
+
 \section{Generated Data: Excluding the Inputs Built from Logged Outcomes}
 \label{sec:exp-noprofile}
 \emph{Generated data, as in Section~\ref{sec:exp-generated}.} Configuration \texttt{noprofile}
