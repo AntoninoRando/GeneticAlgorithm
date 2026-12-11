@@ -433,7 +433,9 @@ Transfer-time model of the decoder.  Default ``False``: the logged model, the
 duration of a job is ``executionTime + transferTime`` on every satellite.
 If ``True`` the duration of a (job, satellite) pair is
 ``executionTime + payload / sat.linkRate + linkDelay``, from inputs known at
-decision time (every satellite needs ``linkRate > 0``).  See
+decision time apart from the world's time factor k_w, which comes from the
+logged execution times of the whole world (every satellite needs
+``linkRate > 0``).  See
 thesis/literature_notes.md section 15.
             )doc")
 

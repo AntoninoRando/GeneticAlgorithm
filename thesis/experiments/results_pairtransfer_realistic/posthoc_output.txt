@@ -89,15 +89,11 @@
  8b. noinput against noleak: exact signed-rank, and without noleak's collapsed seeds
   estimated model: exact signed-rank p 0.0003
   logged model: exact signed-rank p 0.0004
-  logged model, the 15 seeds where noleak >= 0.24: noinput higher on 11; exact signed-rank p 0.0125; Mann-Whitney p 0.008
- 8c. Holm over the post-hoc family (sections 5, 6c, 6d, 8a, 8b; C, R, E where tested)
-  6c C pairtransfer/noleak log               p 0.0001  Holm 0.0012  holds
-  8b C noinput/noleak est, paired            p 0.0003  Holm 0.0061  holds
-  8b C noinput/noleak log, paired            p 0.0004  Holm 0.0071  holds
-  5b E noinput/noleak est                    p 0.0008  Holm 0.0129  holds
-  5b C noinput/noleak est                    p 0.0023  Holm 0.0374  holds
-  5c C noinput/noleak log                    p 0.0028  Holm 0.0419  holds
-  6c C noinput/noleak log                    p 0.0028  Holm 0.0419  holds
+  DESCRIPTIVE (seeds kept by one arm's own outcome, post-hoc threshold): logged model, the 15 seeds where noleak >= 0.24: noinput higher on 11; exact signed-rank p 0.0125; Mann-Whitney p 0.008
+ 8c. Holm over the post-hoc family: distinct hypotheses of sections 5, 6c, 6d, 8a, each once (6c noinput/noleak = 5c C; 6c pairtransfer/noleak = planned 3b; the paired tests of 8b test the hypotheses of 5b C and 5c C and are not counted again)
+  5b E noinput/noleak est                    p 0.0008  Holm 0.0121  holds
+  5b C noinput/noleak est                    p 0.0023  Holm 0.0351  holds
+  5c C noinput/noleak log                    p 0.0028  Holm 0.0391  holds
   6c C transfer_zero/noleak log              p 0.0036  Holm 0.0472  holds
   8a C pairtransfer/transfer_zero log        p 0.0106  Holm 0.1269  -
   5c R noinput/noleak log                    p 0.0360  Holm 0.3961  -
@@ -111,7 +107,7 @@
   5a R pairtransfer/noinput est              p 0.4407  Holm 1.0000  -
   5a C pairtransfer/noinput est              p 0.7150  Holm 1.0000  -
   8a C logged_scaled/transfer_zero log       p 0.9353  Holm 1.0000  -
-  20 tests in the family
+  16 distinct tests in the family
  8d. Fixed rules: C gained by removing the logged transfer (logged model -> d = e)
   FCFS                    -a         0.1968 -> 0.2265  (+0.0296)
   shortest exec first     -e         0.2697 -> 0.3171  (+0.0474)

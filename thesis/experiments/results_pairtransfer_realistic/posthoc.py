@@ -253,6 +253,7 @@ def exact_signed_rank_p(a, b):
     falls back to signed_rank_p (normal approximation) when there are ties."""
     d = [x - y for x, y in zip(a, b) if x != y]
     if len(set(abs(x) for x in d)) < len(d):
+        print("  (ties among |differences|: normal approximation used, not the exact test)")
         return signed_rank_p(a, b)
     n = len(d)
     ranks = {i: r + 1 for r, i in enumerate(sorted(range(n), key=lambda i: abs(d[i])))}
@@ -305,28 +306,29 @@ if "noinput" in by and CONTROLS and os.path.exists(CONTROLS):
     a, b = under("noinput", False, "C"), under("noleak", False, "C")
     keep = [i for i, x in enumerate(b) if x >= 0.24]
     a15, b15 = [a[i] for i in keep], [b[i] for i in keep]
-    print(f"  logged model, the {len(keep)} seeds where noleak >= 0.24: noinput higher on "
+    print(f"  DESCRIPTIVE (seeds kept by one arm's own outcome, post-hoc threshold): "
+          f"logged model, the {len(keep)} seeds where noleak >= 0.24: noinput higher on "
           f"{sum(x > y for x, y in zip(a15, b15))}; exact signed-rank p {exact_signed_rank_p(a15, b15):.4f}; "
           f"Mann-Whitney p {mann_whitney_p(a15, b15):.3f}")
 
-    print(" 8c. Holm over the post-hoc family (sections 5, 6c, 6d, 8a, 8b; C, R, E where tested)")
+    print(" 8c. Holm over the post-hoc family: distinct hypotheses of sections 5, 6c, 6d, 8a, each once"
+          " (6c noinput/noleak = 5c C; 6c pairtransfer/noleak = planned 3b; the paired tests of 8b"
+          " test the hypotheses of 5b C and 5c C and are not counted again)")
     fam = []
     for m in ("C", "R", "E"):
         fam.append((f"5a {m} pairtransfer/noinput est", mann_whitney_p(under("pairtransfer", True, m), under("noinput", True, m))))
         fam.append((f"5b {m} noinput/noleak est", mann_whitney_p(under("noinput", True, m), under("noleak", True, m))))
         fam.append((f"5c {m} noinput/noleak log", mann_whitney_p(under("noinput", False, m), under("noleak", False, m))))
-    for c in ("transfer_zero", "transfer_logged_scaled", "noinput", "pairtransfer"):
+    for c in ("transfer_zero", "transfer_logged_scaled"):
         fam.append((f"6c C {c}/noleak log", mann_whitney_p(under(c, False, "C"), under("noleak", False, "C"))))
     for c in ("transfer_zero", "transfer_logged_scaled"):
         fam.append((f"6d C {c}/noinput log", mann_whitney_p(under(c, False, "C"), under("noinput", False, "C"))))
     fam.append(("8a C pairtransfer/transfer_zero log", mann_whitney_p(under("pairtransfer", False, "C"), under("transfer_zero", False, "C"))))
     fam.append(("8a C logged_scaled/transfer_zero log", mann_whitney_p(under("transfer_logged_scaled", False, "C"), under("transfer_zero", False, "C"))))
     fam.append(("8a collapse logged_scaled/transfer_zero", fisher_p(lows["transfer_logged_scaled"], 20, lows["transfer_zero"], 20)))
-    fam.append(("8b C noinput/noleak est, paired", exact_signed_rank_p(under("noinput", True, "C"), under("noleak", True, "C"))))
-    fam.append(("8b C noinput/noleak log, paired", exact_signed_rank_p(under("noinput", False, "C"), under("noleak", False, "C"))))
     for name, p, adj in holm(fam):
         print(f"  {name:42s} p {p:.4f}  Holm {adj:.4f}  {'holds' if adj <= 0.05 else '-'}")
-    print(f"  {len(fam)} tests in the family")
+    print(f"  {len(fam)} distinct tests in the family")
 
     print(" 8d. Fixed rules: C gained by removing the logged transfer (logged model -> d = e)")
     for name, tree in rules.items():

@@ -32,7 +32,9 @@ struct Job {
     ///         factor data_factory uses for executionTime), so tau is in the
     ///         same unit as executionTime.  `linkDelay` is the propagation
     ///         delay, in that unit.  Both are known when the job arrives,
-    ///         unlike the logged `transferTime`.
+    ///         unlike the logged `transferTime`, apart from the conversion
+    ///         factor, which comes from the logged execution times of the
+    ///         whole world (thesis/literature_notes.md section 15).
     double payload = 0.0;
     double linkDelay = 0.0;
 

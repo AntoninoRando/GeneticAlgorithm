@@ -150,7 +150,8 @@ static vector<TerminalDef> buildTerminalRegistry() {
         // Estimated transfer time tau(j, s) = payload / linkRate + linkDelay,
         // the same quantity the decoder adds to the duration when
         // FitnessEvaluator::estimatedTransfer is on (detail::jobDuration).
-        // Known at decision time, unlike job.transferTime.  main.py and the
+        // Known at decision time, unlike job.transferTime, apart from the
+        // world's time factor k_w (logged execution times of the whole world).  main.py and the
         // experiment scripts exclude it unless that model is on.  Appended
         // last, so every other index stays as before and a run that excludes
         // it draws terminals exactly as before.  Modelling choice of this

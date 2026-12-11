@@ -47,7 +47,9 @@ _NORMALIZED_ARRIVAL_COLUMN = "Arrival Time (Normalized)"
 # tau(j, s) = payload_j / linkRate_s + linkDelay_j, in the decoder's time unit
 # (thesis/literature_notes.md section 15), the network demand c_net = s / b of
 # [magliarisi2026thesis] Eq. 6.1 plus a propagation delay.  The inputs follow
-# the simulator that produced the log [cosmos2025], not logged outcomes:
+# the simulator that produced the log [cosmos2025], not logged outcomes, except
+# the time factor k_w below, which comes from the logged execution times of
+# the whole world (future rows included):
 #   * link rate: drawn per satellite from the range the simulator draws its
 #     inter-satellite link rates from (config.json5 `available_bandwidth`,
 #     MB/s; data_processing/realistic_trace/scenario.py `isl_mb_per_s`);

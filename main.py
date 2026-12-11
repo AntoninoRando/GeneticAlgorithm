@@ -214,7 +214,8 @@ parser.add_argument("--transfer-time-input", action=argparse.BooleanOptionalActi
 parser.add_argument("--estimated-transfer", action=argparse.BooleanOptionalAction,
                     help="Replace the logged transfer time by an estimate per (job, satellite) "
                          "pair, payload / link rate + propagation delay, from inputs known at "
-                         "decision time: the decoder uses it in the duration, and formulas get "
+                         "decision time (apart from the time conversion, taken from the world's "
+                         "logged execution times): the decoder uses it in the duration, and formulas get "
                          "the input pair.transferEstimate. Off by default (logged model). "
                          "Modelling choice of this project (link rates drawn, not observed); "
                          "on the generated worlds it is in practice close to d = e, because the "

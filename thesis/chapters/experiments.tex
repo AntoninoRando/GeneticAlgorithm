@@ -167,8 +167,8 @@ testing. The two decoders define different problems, so every selected rule was 
 and the primary comparison is $\mathcal{C}$ under the estimated model. It was written down before
 the run, in a file that was not committed then, so the order cannot be checked from the
 repository. Two-sided Mann--Whitney U \citep{mann1947test}, $A_{12}$ \citep{vargha2000a12}; all
-six planned tests (three metrics, two decoders) hold after Holm's step-down correction at 0.05
-(the reference could not be verified and is not cited).
+six planned tests (three metrics, two decoders) hold after Holm's step-down correction
+\citep{holm1979simple} at 0.05.
 \begin{table}[h]\centering
 \begin{tabular}{llcccc}\toprule
 Scored with & Metric & \texttt{noleak}, median [IQR] & \texttt{pairtransfer}, median [IQR] & $p$ & $A_{12}$\\\midrule
@@ -191,7 +191,7 @@ conversion of Section~\ref{sec:estimated-transfer} keeps time differences, not r
 worlds $\hat\tau/e_j$ is 0.026 at the median in seconds but 0.0042 in decoder units, while the
 logged $t_j$, rescaled to $[1,8]$, adds at least one unit to every task. Controls run \emph{after}
 seeing these results, and after a review, show what the estimated model amounts to here; they
-are a separate family of 20 post-hoc tests, Holm-corrected on their own. With $\hat\tau\equiv0$,
+are a separate family of 16 distinct post-hoc tests, Holm-corrected on their own. With $\hat\tau\equiv0$,
 i.e.\ $d=e$, the fixed rule $-e_j$ reaches $\mathcal{C}=0.3171$ (0.3129 with the estimate, 0.2697
 with the logged model). Scored with the logged model, GP rules trained with $d=e$ reach a median
 $\mathcal{C}$ of 0.2619 against 0.2681 for \texttt{pairtransfer} ($p=0.011$, $A_{12}=0.74$,
@@ -202,12 +202,13 @@ with at most a small gain from the estimate, and most of the table is the remova
 logged transfer. Choosing the satellite by the new terminal changes the duration by less than
 the rounding of $e_j$ for 98.5\% of tasks; only 5 of 20 rules read it, and removing it gives no
 detectable difference in $\mathcal{C}$ ($p=0.72$, 95\% interval of the difference
-$[-0.003, +0.010]$). The logged transfer converted to the same scale as the estimate does as well
-as $d=e$ ($p=0.94$); 4 of its 20 GP runs end below $\mathcal{C}=0.24$ against none with $d=e$
+$[-0.003, +0.010]$). For the logged transfer converted to the same scale as the estimate, the medians do not differ
+from $d=e$ ($p=0.94$), but the mean is lower by 0.0085 [$-0.019$, $+0.0002$], driven by its
+four low runs, and no equivalence was tested; 4 of its 20 GP runs end below $\mathcal{C}=0.24$ against none with $d=e$
 (Fisher exact $p=0.11$; threshold chosen in Section~\ref{sec:exp-generated} after seeing those
 results). That rules trained under the estimated decoder do better even under the logged model
-is post hoc and partly due to the five collapsed \texttt{noleak} runs (on the other 15 seeds the
-estimated decoder wins 11, exact signed-rank $p=0.013$ \citep{wilcoxon1945individual}). GP does
+is post hoc and partly due to the five collapsed \texttt{noleak} runs (descriptively: on the other 15
+seeds, kept by \texttt{noleak}'s own outcome, the estimated decoder wins 11). GP does
 not beat the fixed rules under any model. The
 estimated model is off by default and, with its conversion kept by choice, labelled ``in practice
 $d\approx e$''; every other result in

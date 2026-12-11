@@ -112,7 +112,7 @@ helper changed the shared worlds in place) and was discarded; both were rerun:
         --split first20 --worlds-dir data/realistic/worlds \
         --out thesis/experiments/results_pairtransfer_realistic/controls
 
-Run time 473 s. Main figures (all in `posthoc_output.txt`, sections 6 and 7):
+Run time 473 s. Main figures (all in `posthoc_output.txt`, sections 6 and 7; section 8 adds the rest):
 fixed rule -e reaches C 0.3171 with d = e, 0.3161 with the scaled logged
 transfer and 0.3129 with the estimate; GP rules scored with the logged model:
 `transfer_zero` median C 0.2619 against `noinput` 0.2652 (p = 0.13). These
@@ -124,16 +124,19 @@ figures alone do not show equivalence; see the second review below.
   against `transfer_zero` scored with the logged model, was missing: median C
   0.2681 against 0.2619, p = 0.011, A12 0.74, difference of means +0.0038
   [+0.0010, +0.0065]. It does not hold after Holm's correction over the
-  post-hoc family (20 tests, adjusted p = 0.13). So: approximately d = e, with
+  post-hoc family (16 distinct tests, adjusted p = 0.13). So: approximately d = e, with
   at most a small gain from the estimate; no equivalence margin was fixed.
-- The logged-scaled control does not differ from d = e (p = 0.94); its 4 of 20
+- The logged-scaled control: the medians do not differ from d = e (p = 0.94),
+  but the mean is lower by 0.0085 [-0.0191, +0.0002], driven by its 4 low runs;
+  no equivalence was tested. Its 4 of 20
   runs below 0.24 against 0 of 20 give Fisher p = 0.11. There is no evidence
   that the logged value misleads the search.
 - Provenance: `working_tree.patch` was regenerated and now also holds
   `world_split.py`; `world_split_at_save.py` is that file as saved, which was
   changed (15:23) after the runs (14:28, 14:32, 15:09). Only its `first20`
   branch was used: worlds 0-19 train, 20-149 test. `worlds_sha256.txt` hashes
-  the 150 world files and the manifest (combined
+  the 150 world files and the manifest (combined hash, the sha256 of the
+  file's first column, `cut -d' ' -f1 worlds_sha256.txt | sha256sum`:
   aabcf5c68f7b464b39777c42f67edb5b7e724d9012ea0a2536cc1786df63c293); they were
   generated with `python3 -m data_processing.realistic_trace` (seed 2026, 5 runs;
   `data/realistic/report.json`, sha256

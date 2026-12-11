@@ -293,7 +293,8 @@ struct Assignment {
 /// the simulator computes it for every candidate before choosing
 /// (data_processing/realistic_trace/simulator.py; network demand = size over
 /// the link rate, magliarisi2026thesis Eq. 6.1).  Every input is known when
-/// the job arrives.  Using it in the decoder is a modelling choice of this
+/// the job arrives, apart from the world's time factor k_w, which comes from
+/// the logged execution times of the whole world.  Using it in the decoder is a modelling choice of this
 /// project: thesis/literature_notes.md section 15.
 inline double jobDuration(const Job& job, const Satellite& sat, bool estimated) {
     if (!estimated)
@@ -1125,7 +1126,8 @@ public:
     ///             executionTime + payload / sat.linkRate + linkDelay
     ///         (linkDelay: the job's, or its entry for that satellite when it
     ///         has Job::linkDelays; a negative entry = no link, pair skipped)
-    ///         (detail::jobDuration), from inputs known at decision time.
+    ///         (detail::jobDuration), from inputs known at decision time
+    ///         apart from the world's time factor k_w.
     ///         Every satellite must then have linkRate > 0.  The feasibility
     ///         checks, the energy cost and the fixed bounds all use it.
     ///         Modelling choice of this project, see literature_notes.md

@@ -108,7 +108,7 @@ energy constraint $\rho_s d(j,s)\le E_s$, and in the completion time. The termin
 Using the simulator's estimate inside the decoder, the per-satellite rates, the time conversion
 and the constant delay are choices of this work. The model is off by default. For every caller
 that leaves out the new terminal (\texttt{main.py} and the experiment scripts do) the terminal
-draws use the old random stream; this was checked by rerunning the 20 runs of
+draws use the old random stream; this was checked by rerunning the 20 \texttt{noleak} runs of
 Section~\ref{sec:exp-generated} on generated data, which reproduce exactly, while the other
 earlier results were not rerun. Section~\ref{sec:exp-pairtransfer} measures the model's effect. It removes only the $t_j$ part of the leakage (and inherits the one of $k_w$): the satellites' energy budgets
 $E_s$ and the terminals derived from logged execution and transfer times (CPU capacity,
