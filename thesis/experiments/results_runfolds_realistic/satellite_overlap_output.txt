@@ -1,0 +1,11 @@
+satellites per run: {0: 42, 1: 37, 2: 47, 3: 42, 4: 43}
+Jaccard overlap of the satellite sets (rows: test run f, * = the one-run arm's training run)
+      run  0 run  1 run  2 run  3 run  4
+run  0  1.00   0.00*  0.00   0.00   0.00 
+run  1  0.00   1.00   0.00*  0.00   0.00 
+run  2  0.00   0.00   1.00   0.00*  0.00 
+run  3  0.00   0.00   0.00   1.00   0.00*
+run  4  0.00*  0.00   0.00   0.00   1.00 
+
+mean Jaccard overlap of two worlds: consecutive, same run 0.71; any two, same run 0.19; different runs 0.00
+first20: share of a test world's satellites seen in training, worlds 20-29: 1.00, 0.92, 0.91, 0.83, 0.75, 0.57, 0.25, 0.33, 0.38, 0.22; worlds 30-149: max 0.00

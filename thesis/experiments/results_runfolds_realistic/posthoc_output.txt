@@ -1,0 +1,35 @@
+20 seeds; test run = seed mod 5; generated data (data/realistic/worlds)
+
+config                  train runs            C median [IQR]            R median [IQR]            E median [IQR]
+noleak                           4    0.2287 [0.2142, 0.2450]   14.0709 [13.9167, 14.4789]  157.6000 [149.1167, 173.9750]
+noleak_onerun_spaced             1    0.2386 [0.2250, 0.2500]   14.2068 [14.0253, 14.9960]  156.8667 [146.6167, 173.8083]
+noleak_onerun                    1    0.2406 [0.2282, 0.2684]   14.3974 [14.0252, 15.3655]  157.1333 [147.5833, 174.7833]
+
+noleak vs noleak_onerun_spaced (PRIMARY; C primary metric, R and E secondary)
+  C: mean diff -0.0122 (95% CI -0.0229, -0.0014); Wilcoxon p = 0.0328; A12 = 0.36; noleak higher in 6/20; Mann-Whitney p = 0.1332
+  R: mean diff -0.3133 (95% CI -0.5732, -0.0729); Wilcoxon p = 0.0121; A12 = 0.33; noleak higher in 5/20; Mann-Whitney p = 0.0601
+  E: mean diff +0.6033 (95% CI -0.3400, +1.5750); Wilcoxon p = 0.3163; A12 = 0.53; noleak higher in 12/20; Mann-Whitney p = 0.7971
+
+noleak vs noleak_onerun (secondary; C primary metric, R and E secondary)
+  C: mean diff -0.0174 (95% CI -0.0273, -0.0073); Wilcoxon p = 0.0064; A12 = 0.34; noleak higher in 5/20; Mann-Whitney p = 0.0858
+  R: mean diff -0.4900 (95% CI -0.8362, -0.1698); Wilcoxon p = 0.0296; A12 = 0.32; noleak higher in 6/20; Mann-Whitney p = 0.0531
+  E: mean diff +1.0200 (95% CI +0.0283, +2.0267); Wilcoxon p = 0.0696; A12 = 0.52; noleak higher in 12/20; Mann-Whitney p = 0.8286
+
+Mean C per test run (4 seeds each, descriptive)
+config                    run 0    run 1    run 2    run 3    run 4
+noleak                   0.2092   0.2318   0.2608   0.2074   0.2385
+noleak_onerun_spaced     0.2078   0.2330   0.2848   0.2473   0.2357
+noleak_onerun            0.1937   0.2384   0.2968   0.2340   0.2718
+
+POST HOC (after review): test run as the block, C, noleak minus arm
+  noleak_onerun_spaced: per test run +0.0013, -0.0012, -0.0240, -0.0399, +0.0027; Wilcoxon over the 5 test runs (training sets) p = 0.625 (cannot be below 0.0625)
+    planned Wilcoxon p over 2000 random pairings inside each test run: 5% 0.026, median 0.045, 95% 0.066; share above 0.05: 0.275
+    within-run permutation test (seeds as units, 20000 draws): p = 0.0252
+  noleak_onerun: per test run +0.0154, -0.0066, -0.0359, -0.0266, -0.0334; Wilcoxon over the 5 test runs (training sets) p = 0.188 (cannot be below 0.0625)
+    planned Wilcoxon p over 2000 random pairings inside each test run: 5% 0.003, median 0.007, 95% 0.017; share above 0.05: 0.000
+    within-run permutation test (seeds as units, 20000 draws): p = 0.0015
+
+Distinct outcomes (C, R, E) and distinct rules per configuration
+  noleak                 19 distinct outcomes, 20 distinct rules, of 20
+  noleak_onerun_spaced   19 distinct outcomes, 20 distinct rules, of 20
+  noleak_onerun          20 distinct outcomes, 20 distinct rules, of 20

@@ -1,0 +1,79 @@
+  noleak       seed  2  C=0.274 R=14.39 E=190.8  (234s)
+  noleak       seed  8  C=0.214 R=13.91 E=156.7  (236s)
+  noleak       seed  1  C=0.230 R=14.15 E=148.5  (236s)
+  noleak       seed 10  C=0.198 R=14.45 E=138.7  (237s)
+  noleak       seed  7  C=0.257 R=14.56 E=191.3  (237s)
+  noleak       seed  9  C=0.248 R=13.79 E=173.7  (237s)
+  noleak       seed  4  C=0.228 R=14.00 E=174.3  (238s)
+  noleak       seed  3  C=0.204 R=14.06 E=158.4  (239s)
+  noleak       seed 14  C=0.244 R=13.73 E=173.9  (238s)
+  noleak       seed  5  C=0.218 R=13.92 E=141.7  (240s)
+  noleak       seed 11  C=0.236 R=14.89 E=149.3  (240s)
+  noleak       seed 12  C=0.254 R=14.77 E=193.0  (240s)
+  noleak       seed 13  C=0.214 R=13.96 E=156.8  (240s)
+  noleak       seed  0  C=0.201 R=14.14 E=142.2  (242s)
+  noleak       seed 16  C=0.236 R=14.89 E=149.3  (208s)
+  noleak_onerun_spaced seed  0  C=0.219 R=13.95 E=141.9  (205s)
+  noleak       seed 15  C=0.219 R=13.95 E=141.9  (210s)
+  noleak       seed 17  C=0.259 R=14.56 E=192.3  (208s)
+  noleak       seed 19  C=0.235 R=13.91 E=173.6  (207s)
+  noleak_onerun_spaced seed  7  C=0.307 R=14.77 E=194.7  (206s)
+  noleak_onerun_spaced seed  2  C=0.301 R=14.72 E=191.0  (209s)
+  noleak_onerun_spaced seed  9  C=0.239 R=14.04 E=174.7  (206s)
+  noleak_onerun_spaced seed  5  C=0.222 R=14.12 E=139.6  (208s)
+  noleak       seed 18  C=0.197 R=13.90 E=158.6  (212s)
+  noleak_onerun_spaced seed  4  C=0.236 R=13.99 E=172.7  (209s)
+  noleak_onerun_spaced seed  6  C=0.238 R=15.19 E=146.7  (210s)
+  noleak_onerun_spaced seed  1  C=0.226 R=13.96 E=150.3  (214s)
+  noleak_onerun_spaced seed  8  C=0.239 R=14.25 E=157.8  (211s)
+  noleak_onerun_spaced seed  3  C=0.253 R=15.92 E=153.5  (216s)
+  noleak_onerun_spaced seed 11  C=0.238 R=15.20 E=146.4  (145s)
+  noleak_onerun_spaced seed 10  C=0.219 R=13.95 E=141.9  (148s)
+  noleak_onerun_spaced seed 12  C=0.289 R=14.97 E=191.9  (147s)
+  noleak_onerun seed  0  C=0.192 R=13.87 E=142.8  (143s)
+  noleak_onerun seed  3  C=0.206 R=14.18 E=159.0  (140s)
+  noleak_onerun_spaced seed 18  C=0.249 R=15.07 E=156.3  (144s)
+  noleak_onerun_spaced seed 13  C=0.248 R=14.59 E=157.5  (149s)
+  noleak_onerun_spaced seed 14  C=0.253 R=13.87 E=173.5  (148s)
+  noleak_onerun_spaced seed 15  C=0.171 R=14.14 E=141.7  (147s)
+  noleak_onerun_spaced seed 16  C=0.230 R=14.16 E=150.1  (147s)
+  noleak_onerun_spaced seed 17  C=0.243 R=15.28 E=187.6  (148s)
+  noleak_onerun seed  1  C=0.237 R=14.85 E=147.4  (146s)
+  noleak_onerun seed  4  C=0.267 R=14.03 E=174.8  (142s)
+  noleak_onerun_spaced seed 19  C=0.214 R=14.12 E=172.6  (148s)
+  noleak_onerun seed  2  C=0.316 R=15.76 E=185.7  (147s)
+  noleak_onerun seed 12  C=0.261 R=14.64 E=191.1  (227s)
+  noleak_onerun seed  5  C=0.199 R=13.58 E=140.4  (235s)
+  noleak_onerun seed  6  C=0.241 R=15.30 E=148.6  (234s)
+  noleak_onerun seed 10  C=0.181 R=13.98 E=141.1  (234s)
+  noleak_onerun seed  9  C=0.272 R=14.21 E=174.8  (235s)
+  noleak_onerun seed 11  C=0.240 R=16.55 E=147.7  (234s)
+  noleak_onerun seed 14  C=0.266 R=14.01 E=173.2  (233s)
+  noleak_onerun seed  7  C=0.295 R=15.04 E=194.5  (238s)
+  noleak_onerun seed 15  C=0.203 R=13.53 E=142.2  (233s)
+  noleak_onerun seed  8  C=0.254 R=15.64 E=153.9  (239s)
+  noleak_onerun seed 17  C=0.315 R=15.55 E=187.1  (234s)
+  noleak_onerun seed 16  C=0.236 R=14.58 E=147.6  (234s)
+  noleak_onerun seed 13  C=0.239 R=14.21 E=157.2  (240s)
+  noleak_onerun seed 18  C=0.237 R=14.20 E=157.1  (239s)
+  noleak_onerun seed 19  C=0.282 R=16.09 E=167.8  (239s)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+20 seeds, split onerun, onerun_spaced, runfolds, 30 held-out worlds per seed, total 844s
+config         C mean    C sd   R mean   E mean   size   div    p(C) A12(C)  wins
+noleak         0.2295  0.0212    14.20    162.7    9.3  0.83                     
+noleak_onerun_spaced   0.2417  0.0299    14.51    162.1   11.1  0.82   0.133   0.64 14/20
+noleak_onerun   0.2470  0.0377    14.69    161.7   11.8  0.87   0.086   0.66 15/20
