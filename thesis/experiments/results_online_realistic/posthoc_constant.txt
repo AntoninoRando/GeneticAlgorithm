@@ -1,7 +1,7 @@
 Command: python3 thesis/experiments/online_posthoc.py --worlds-dir data/realistic/worlds --delay-model constant
 
 Worlds: data/realistic/worlds, 150 worlds from 5 simulation run(s), all scored (nothing is trained), first 100 rows of each. GENERATED data: never mix with the original log.
-Code: commit f61991b + uncommitted changes. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff.
+Code: commit 701ab6b + uncommitted changes. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff.
 THIS FILE: the CONSTANT-delay model of literature_notes.md section 17 (659 km for every pair, every satellite of the world a candidate). 'default delay' in the titles of sections 4-10 means that model here. It is NOT the loader's default: see posthoc.txt.
 The only random element of a world is the link rate drawn per satellite (seed 1000 + world index, as in run_experiments.py); section 9 repeats the rules with other draws.
 CPU power rho = 4999.949 J/s; visibility file: True; runs: 5 (starts [0.0, 300.0, 600.0, 900.0, 1200.0])

@@ -83,8 +83,9 @@ _KEY = r"[a-z][a-z_]*(?:19|20)\d{2}(?:[a-z][a-z0-9_]*)?(?![0-9])"
 CODE_CITE = re.compile(r"\[\s*(`?%s`?(?:\s*[,;]\s*`?%s`?)*)\s*\]" % (_KEY, _KEY))
 # `koza1994gp` in Markdown.
 MD_KEY = re.compile(r"`(%s)`" % _KEY)
-# A guide link to an entry of references.html.
-GUIDE_LINK = re.compile(r"references\.html#([A-Za-z0-9_:-]+)")
+# A guide link to an entry of references.html: only real links (href="..."),
+# so text that merely mentions references.html#key is not read as one.
+GUIDE_LINK = re.compile(r"""href=["'](?:\./)?references\.html#([A-Za-z0-9_:-]+)["']""")
 # Hexadecimal words such as commit ids (f61991b) are not keys.
 _HEX = re.compile(r"[0-9a-f]{7,40}")
 

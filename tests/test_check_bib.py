@@ -142,7 +142,8 @@ class OfflineCheckTest(unittest.TestCase):
     def test_clean_layout_has_no_errors(self):
         files = {"thesis/a.tex": r"\cite{koza1994gp}",
                  ".claude/skills/x/SKILL.md": "cite [`vargha2000a12`] and `koza1994gp`",
-                 "docs/onboarding/theory.html": '<a href="references.html#koza1994gp">'}
+                 "docs/onboarding/theory.html": '<a href="references.html#koza1994gp">'
+                 " links are written <code>references.html#key</code>"}
         self.assertEqual(self.errors(SAMPLE, files), [])
 
     def test_dangling_keys_everywhere_are_errors(self):
