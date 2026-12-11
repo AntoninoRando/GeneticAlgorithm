@@ -151,6 +151,65 @@ def best_formula(log_text: str) -> Optional[Dict[str, object]]:
     return found
 
 
+def formula_history(log: Dict[str, object], columns: Dict[str, List[float]]) -> Dict[str, object]:
+    """What the formula log of a run (formula_io.FormulaLog) says, for the app.
+
+    * ``changes``: every ``best`` line (the best formula changed, or the world
+      did), with an id ``F<n>`` per distinct formula in order of first
+      appearance, so a formula that comes back keeps its id.  No trees.
+    * ``world_changes``: one row per world change: the formula the run held
+      when it moved on, its C, R, E on the world it leaves (``before``) and on
+      the next one (``after``, measured before the population adapts).
+    * ``per_generation``: id and size of the best formula at each generation
+      of the metrics CSV (carried forward between changes).
+    """
+    ids: Dict[str, str] = {}
+    changes = []
+    for record in log.get("best", []):
+        ident = ids.setdefault(record["text"], f"F{len(ids) + 1}")
+        changes.append({"id": ident, "generation": record["generation"], "world": record["world"],
+                        "fitness": record.get("fitness"), "size": record.get("size"),
+                        "text": record["text"], "world_change": bool(record.get("world_change")),
+                        "C": record.get("C"), "R": record.get("R"), "E": record.get("E")})
+    first_file = {int(w["world"]): int(w["file_index"]) for w in log.get("worlds", [])
+                  if int(w.get("slot", 0)) == 0}
+    world_changes = []
+    for change, record in zip(changes, log.get("best", [])):
+        if change["world_change"]:
+            after = record.get("next") or {}
+            world_changes.append({
+                "generation": change["generation"], "world": change["world"],
+                "file_index": first_file.get(change["world"]),
+                "next_file_index": first_file.get(change["world"] + 1),
+                "id": change["id"], "size": change["size"], "text": change["text"],
+                "before": {k: change[k] for k in ("C", "R", "E")},
+                "after": {k: after.get(k) for k in ("C", "R", "E")}})
+    per_generation, j = [], -1
+    for g in columns.get("generation", []):
+        while j + 1 < len(changes) and changes[j + 1]["generation"] <= g:
+            j += 1
+        per_generation.append({"generation": g, "id": changes[j]["id"] if j >= 0 else None,
+                               "size": changes[j]["size"] if j >= 0 else None})
+    header = log.get("run") or {}
+    return {"changes": changes, "world_changes": world_changes, "per_generation": per_generation,
+            "distinct": len(ids), "worlds_logged": len(first_file),
+            "complete": bool(log.get("complete")),
+            "settings": {k: header.get(k) for k in ("worlds_dir", "demo", "world_files",
+                                                     "worlds_per_eval", "real_units",
+                                                     "online_decoder")}}
+
+
+def formula_test_summary(result: Dict[str, object]) -> Dict[str, object]:
+    """Short description of a formula_test.py result, for the list of tests."""
+    worlds = result.get("worlds") or {}
+    return {"run": result.get("run", ""), "formulas": len(result.get("formulas") or []),
+            "worlds": len(worlds.get("indices") or []), "mode": worlds.get("mode"),
+            "in_sample": any(worlds.get("in_sample") or []),
+            "relations": sorted(set(worlds.get("relation") or [])),
+            "log_complete": result.get("log_complete"),
+            "check": result.get("check")}
+
+
 def final_line(log_text: str) -> Optional[Dict[str, float]]:
     """The summary line main.py prints at the end of a run."""
     found = None

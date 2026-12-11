@@ -17,6 +17,16 @@ generated and original data cannot be mixed up):
                     to sunset, whether it is an access point.  Not read by the
                     current pipeline; kept because the real orbits are the
                     most valuable part of the simulation.
+``positions.csv``   for every topology update and satellite of the network: its
+                    Earth-fixed position in km, the one the simulator measures
+                    inter-satellite distances with.
+``entry_points.csv`` for every logged request: the access point it entered the
+                    network through.  A completed row of the log names the node
+                    that ran the request, not this one.  With the positions it
+                    gives the propagation delay of every (request, satellite)
+                    pair; ``data_processing/real_units.py`` reads both.  They are
+                    separate files so that the log keeps the 27 columns of the
+                    original.
 ``report.json``     the scenario, the orbit file (name, SHA-256, epoch), the
                     statistics of every run and the comparison with the
                     figures published in [magliarisi2026thesis].
@@ -97,6 +107,8 @@ _TIME_COLUMNS = ("Arrival Time (System)", "Arrival Time (Queue)", "Start Time", 
                  "Routing Init Time", "Routing End Time")
 _VISIBILITY_COLUMNS = ["Run", "Time", "Server Name", "Elevation [deg]", "In dome",
                        "Sunset [s]", "Access point", "Slant range [km]"]
+_POSITION_COLUMNS = ["Run", "Time", "Server Name", "X [km]", "Y [km]", "Z [km]"]
+_ENTRY_COLUMNS = ["Task ID", "Entry Server"]
 
 
 def _resolve(path_like: str) -> Path:
@@ -184,6 +196,9 @@ def generate_trace(constellation: orbits.Constellation, output_dir: str = REALIS
 
     The output is a pure function of the constellation and the arguments: the
     same orbit file, scenario and seed give the same ``trace.csv`` byte for byte.
+    ``positions.csv`` and ``entry_points.csv`` were added later; generating
+    again with the same inputs adds them and leaves the other files as they were
+    (the manifest's time stamp and path apart).
     """
     scenario = scenario or Scenario()
     if runs < 1:
@@ -223,11 +238,17 @@ def generate_trace(constellation: orbits.Constellation, output_dir: str = REALIS
     run_stats: List[dict] = []
     next_id = 1
     with trace_path.open("w", newline="", encoding="utf-8") as trace_file, \
-            visibility_path.open("w", newline="", encoding="utf-8") as vis_file:
+            visibility_path.open("w", newline="", encoding="utf-8") as vis_file, \
+            (out / "positions.csv").open("w", newline="", encoding="utf-8") as pos_file, \
+            (out / "entry_points.csv").open("w", newline="", encoding="utf-8") as entry_file:
         trace = csv.writer(trace_file)
         trace.writerow(COLUMNS)
         vis = csv.writer(vis_file)
         vis.writerow(_VISIBILITY_COLUMNS)
+        positions = csv.writer(pos_file)
+        positions.writerow(_POSITION_COLUMNS)
+        entry_points = csv.writer(entry_file)
+        entry_points.writerow(_ENTRY_COLUMNS)
 
         for k in range(runs):
             run_start = start_jd + k * run_spacing_s / 86400.0
@@ -251,6 +272,11 @@ def generate_trace(constellation: orbits.Constellation, output_dir: str = REALIS
             for entry in result.visibility:
                 vis.writerow([k, _fmt(entry["Time"] + offset)]
                              + [_fmt(entry[c]) for c in _VISIBILITY_COLUMNS[2:]])
+            for entry in result.positions:
+                positions.writerow([k, _fmt(entry["Time"] + offset)]
+                                   + [_fmt(entry[c]) for c in _POSITION_COLUMNS[2:]])
+            for entry in result.entries:
+                entry_points.writerow([new_ids[entry["Task ID"]], entry["Entry Server"]])
 
             stats = dict(result.stats)
             stats.update(run=k, start_utc=orbits.jd_to_iso(run_start),

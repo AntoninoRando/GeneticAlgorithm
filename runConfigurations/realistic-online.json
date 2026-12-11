@@ -1,0 +1,22 @@
+{
+    "worlds_dir":            "data/realistic/worlds",
+    "real_units":            true,
+    "online_decoder":        true,
+    "estimated_transfer":    true,
+    "fixed_bounds":          true,
+    "weight_jobs":           0.60,
+    "weight_time":           0.25,
+    "weight_energy":         0.0,
+    "seed":                  1,
+    "generations":           300,
+    "population_size":       100,
+    "max_depth":             4,
+    "hoist_rate":            0.05,
+    "convergence_threshold": 10,
+    "csv_row_limit":         0,
+    "print_every":           50,
+    "collect_metrics":       true,
+    "metrics_prefix":        "realistic_online",
+    "inspect_snapshots":     false,
+    "save_snapshots":        false
+}

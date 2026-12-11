@@ -77,6 +77,10 @@ PYBIND11_MODULE(scheduler, m) {
         .def(py::init<>(), "Construct an empty node (fields set afterwards).")
         .def_readwrite("nodeType", &ExprNode::nodeType, "Type of the node (e.g., ADD, CONST, TERMINAL)")
         .def_readwrite("terminalIndex", &ExprNode::terminalIndex, "Index of the terminal if the node is a TERMINAL")
+        // Read by formula_io.py, so a formula can be saved and rebuilt exactly
+        // (toString rounds constants to 3 decimals) and a typed formula can hold
+        // a constant. Evolved trees currently contain no CONST nodes.
+        .def_readwrite("constValue", &ExprNode::constValue, "Value of a CONST node")
         .def_readwrite("children", &ExprNode::children, "List of child nodes")
         .def("size", &ExprNode::size, "Get the size of the subtree rooted at this node");
 
@@ -98,8 +102,12 @@ is available for the entire simulation horizon.
         .def_readwrite("neighbors",          &Satellite::neighbors)
         .def_readwrite("latency",            &Satellite::latency)
         .def_readwrite("bandwidth",          &Satellite::bandwidth)
+        .def_readwrite("linkRate",           &Satellite::linkRate,
+             "Link rate (MB/s) for the estimated transfer time; 0 = not set.")
         .def_readwrite("completedTasks",     &Satellite::completedTasks)
         .def_readwrite("cpuBusyUntil",       &Satellite::cpuBusyUntil)
+        .def_readwrite("cpuSlots",           &Satellite::cpuSlots,
+             "Jobs the satellite runs at the same time (online decoder only; default 1).")
         .def_readwrite("networkBusyUntil",   &Satellite::networkBusyUntil)
         .def_readwrite("cpuCapacity",        &Satellite::cpuCapacity)
         .def_readwrite("networkCapacity",    &Satellite::networkCapacity)
@@ -120,7 +128,21 @@ is available for the entire simulation horizon.
         .def_readwrite("executionTime",      &Job::executionTime)
         .def_readwrite("transferTime",       &Job::transferTime)
         .def_readwrite("numberOfHops",       &Job::numberOfHops)
-        .def_readwrite("executionServerName",&Job::executionServerName);
+        .def_readwrite("executionServerName",&Job::executionServerName)
+        .def_readwrite("payload",            &Job::payload,
+             "Data size in MB times the world's seconds-to-time-unit factor, for the "
+             "estimated transfer time payload / sat.linkRate + linkDelay.")
+        .def_readwrite("linkDelay",          &Job::linkDelay,
+             "Propagation delay in the decoder's time unit, for the estimated transfer time.")
+        .def_readwrite("linkDelays",         &Job::linkDelays,
+             "Propagation delay to each satellite (entry i: the satellite with id i); empty = "
+             "linkDelay for all. A negative entry = no link: the pair is never offered.")
+        .def_readwrite("deadline",           &Job::deadline,
+             "Deadline relative to arrivalTime, in the decoder's time unit; 0 = none. "
+             "Read by the online decoder only.")
+        .def_readwrite("energy",             &Job::energy,
+             "Energy cost of the job, in the unit of Satellite.remainingEnergy; 0 = energy "
+             "rate times duration. Read by the online decoder only.");
 
     py::class_<GPIndividual>(m, "Individual", "Represents a single candidate solution in the Genetic Programming population")
            .def_readwrite("id", &GPIndividual::id, "Unique identifier of the individual")
@@ -405,17 +427,61 @@ then compared in a total order (NaN lowest, ``-inf`` selectable), so the
 decoder keeps scheduling while a feasible pair exists.
             )doc")
 
-        .def_static("world_bounds",
-             [](const SimulationSnapshot& snap) -> py::tuple
+        .def_readwrite("estimatedTransfer", &FitnessEvaluator::estimatedTransfer,
+            R"doc(
+Transfer-time model of the decoder.  Default ``False``: the logged model, the
+duration of a job is ``executionTime + transferTime`` on every satellite.
+If ``True`` the duration of a (job, satellite) pair is
+``executionTime + payload / sat.linkRate + linkDelay``, from inputs known at
+decision time (every satellite needs ``linkRate > 0``).  See
+thesis/literature_notes.md section 15.
+            )doc")
+
+        .def_readwrite("onlineDecoder", &FitnessEvaluator::onlineDecoder,
+            R"doc(
+Which decoder turns a formula into a schedule.  Default ``False``: the batch
+decoder (every job of the snapshot at once, one job at a time per satellite).
+
+If ``True``: the online decoder.  Jobs are dispatched in order of arrival and the
+formula chooses the satellite among the feasible ones.  A satellite is feasible
+if the job would end before its sunset, within ``Job.deadline`` of its arrival
+(when set) and within the battery; it runs ``Satellite.cpuSlots`` jobs at once.
+A job with no feasible satellite is rejected, so the completion ratio is the
+task success rate.  ``sat.cpuBusyUntil`` then holds the job's start time on
+that satellite.  See thesis/literature_notes.md section 17.
+            )doc")
+
+        .def("schedule",
+             [](const FitnessEvaluator& self,
+                const GPIndividual&       ind,
+                const SimulationSnapshot& snap) -> py::list
              {
-                 const detail::WorldBounds b = FitnessEvaluator::worldBounds(snap);
+                 py::list out;
+                 for (const detail::Assignment& a : self.schedule(ind, snap))
+                     out.append(py::make_tuple(a.jobIndex, a.satIndex,
+                                               a.startMinute, a.completionMinute));
+                 return out;
+             },
+             py::arg("individual"), py::arg("snap"),
+             R"doc(
+The schedule the decoder builds for *individual* on *snap*: one
+``(job index, satellite index, start, completion)`` tuple per scheduled job, in
+the order the decoder committed them.  Jobs that are missing were not
+scheduled.  For inspection and tests; uses the evaluator's current options.
+             )doc")
+
+        .def_static("world_bounds",
+             [](const SimulationSnapshot& snap, bool estimated, bool online) -> py::tuple
+             {
+                 const detail::WorldBounds b = FitnessEvaluator::worldBounds(snap, estimated, online);
                  return py::make_tuple(b.maxResponse, b.maxEnergy);
              },
-             py::arg("snap"),
+             py::arg("snap"), py::arg("estimated_transfer") = false,
+             py::arg("online_decoder") = false,
              R"doc(
 Fixed bounds ``(Rmax, Emax)`` of *snap* used when ``fixedBounds`` is on:
-``Rmax`` bounds the response time (minutes) of any job in any schedule the
-decoder can produce, ``Emax`` bounds the total energy of any such schedule.
+``Rmax`` bounds the response time (in the snapshot's time unit) of any job in any
+schedule the decoder can produce (the online decoder with ``online_decoder``), ``Emax`` bounds the total energy of any such schedule.
 Both depend on the snapshot only.
              )doc")
 

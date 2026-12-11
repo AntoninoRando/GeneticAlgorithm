@@ -3,7 +3,9 @@ import random
 from datetime import datetime
 from typing import TypedDict
 
-from scheduler import SchedulerGP, FitnessEvaluator, SimulationSnapshot, buildTerminalRegistry
+from scheduler import (SchedulerGP, FitnessEvaluator, SimulationSnapshot, buildTerminalRegistry,
+                       ExprNode)
+from formula_io import FormulaLog, from_node as formula_from_node, log_path as formula_log_path
 from data_processing.data_factory import create_jobs_from_csv, create_satellites_from_csv
 from data_processing.csv_preprocessing import load_world_paths
 from metrics_tracker import GenerationMetrics, MetricsCollector
@@ -30,8 +32,17 @@ class GAConfig(TypedDict):
     terminal_weighting: bool
     track_busy_until: bool
     fixed_bounds: bool
+    # Weights of the fitness terms (completion ratio, response time, energy).
+    weight_jobs: float
+    weight_time: float
+    weight_energy: float
     earliest_free_tie_break: bool
     prune_constant_terminals: bool
+    hop_count_input: bool
+    transfer_time_input: bool
+    estimated_transfer: bool
+    real_units: bool
+    online_decoder: bool
     worlds_per_eval: int
     # Reproducibility: -1 = fresh randomness every run; >= 0 = deterministic
     # run (seeds both the C++ GP evolution and the Python world sampling).
@@ -85,8 +96,16 @@ def default_config() -> GAConfig:
         terminal_weighting=False,
         track_busy_until=False,
         fixed_bounds=False,
+        weight_jobs=0.60,
+        weight_time=0.25,
+        weight_energy=0.15,
         earliest_free_tie_break=False,
         prune_constant_terminals=False,
+        hop_count_input=False,
+        transfer_time_input=False,
+        estimated_transfer=False,
+        real_units=False,
+        online_decoder=False,
         worlds_per_eval=1,
         seed=-1,
         metrics_dir="metrics",
@@ -167,6 +186,14 @@ parser.add_argument("--fixed-bounds", action=argparse.BooleanOptionalAction,
                          "instead of the population's min and max, and charge every unscheduled job "
                          "the worst response (Marler & Arora 2004; Shabtay et al. 2013). The fitness "
                          "becomes absolute, so it is comparable across generations.")
+parser.add_argument("--weight-jobs", type=float,
+                    help="Fitness weight of the completion ratio (default 0.60).")
+parser.add_argument("--weight-time", type=float,
+                    help="Fitness weight of the response-time term (default 0.25); 0 removes the term.")
+parser.add_argument("--weight-energy", type=float,
+                    help="Fitness weight of the energy term (default 0.15); 0 removes the term. With "
+                         "--online-decoder the fitness chosen is --fixed-bounds --weight-energy 0 "
+                         "(thesis/literature_notes.md section 19).")
 parser.add_argument("--earliest-free-tie-break", action=argparse.BooleanOptionalAction,
                     help="Decoder tie-break: among equally scored (job, satellite) pairs prefer the "
                          "satellite that is free earliest, instead of the lowest index. A rule that "
@@ -175,6 +202,40 @@ parser.add_argument("--earliest-free-tie-break", action=argparse.BooleanOptional
 parser.add_argument("--prune-constant-terminals", action=argparse.BooleanOptionalAction,
                     help="Never draw terminals that are constant over every loaded world and not "
                          "updated by the decoder (e.g. sat.energyReserved, sat.loadRatio).")
+parser.add_argument("--hop-count-input", action=argparse.BooleanOptionalAction,
+                    help="Let formulas read job.numberOfHops. Off by default: the value is logged "
+                         "only after a task has run, so a real scheduler could not know it "
+                         "(information leakage, Kaufman et al. 2011).")
+parser.add_argument("--transfer-time-input", action=argparse.BooleanOptionalAction,
+                    help="Let formulas read job.transferTime. Off by default: the log records it "
+                         "for the satellite another scheduler chose, and as 0 for a task that "
+                         "scheduler rejected, so it gives away the outcome of that run (Kaufman et "
+                         "al. 2011). The decoder still uses it as part of the job's duration.")
+parser.add_argument("--estimated-transfer", action=argparse.BooleanOptionalAction,
+                    help="Replace the logged transfer time by an estimate per (job, satellite) "
+                         "pair, payload / link rate + propagation delay, from inputs known at "
+                         "decision time: the decoder uses it in the duration, and formulas get "
+                         "the input pair.transferEstimate. Off by default (logged model). "
+                         "Modelling choice of this project (link rates drawn, not observed); "
+                         "on the generated worlds it is in practice close to d = e, because the "
+                         "time conversion (the slope of the execution-time rescaling) makes the "
+                         "estimate far smaller than the execution time; see "
+                         "thesis/literature_notes.md section 15.")
+parser.add_argument("--real-units", action=argparse.BooleanOptionalAction,
+                    help="Load each world with the values the trace contains instead of rescaled "
+                         "ones: times in milliseconds, batteries and job energy in joules, the "
+                         "sunset from visibility.csv next to the worlds directory, a deadline per "
+                         "job, five parallel slots per satellite. Needs the energy columns of the "
+                         "simulator's log (the generated worlds have them, the demo data does "
+                         "not). Off by default. Use it with --online-decoder and "
+                         "--estimated-transfer. See thesis/literature_notes.md section 17.")
+parser.add_argument("--online-decoder", action=argparse.BooleanOptionalAction,
+                    help="Dispatch jobs one by one in order of arrival instead of all at once at "
+                         "the end of the window: the formula chooses the satellite, a satellite "
+                         "runs several jobs at once, and a job that would miss its deadline, the "
+                         "sunset or the battery everywhere is rejected. The share of scheduled "
+                         "jobs is then the task success rate. Off by default (batch decoder). "
+                         "See thesis/literature_notes.md section 17.")
 parser.add_argument("--worlds-per-eval", type=int,
                     help="Number of worlds each individual is scored on per generation (pooled). "
                          "The papers score every individual on several instances (5 in Yang 2025, "
@@ -289,6 +350,166 @@ def resolve_config(argv=None, config_dir: str = "runConfigurations"):
 
 
 #region Main loop
+def excluded_terminal_indices(hop_count_input: bool = False, constant=(),
+                              transfer_time_input: bool = False,
+                              estimated_transfer: bool = False) -> list:
+    """Registry indices the GP must never draw.
+
+    Two inputs are left out unless asked for, because they are outcomes of the
+    run that produced the log, not facts known when the formula decides
+    [kaufman2011leakage]:
+
+    * job.numberOfHops counts the route of a task's result after another
+      scheduler has run it.
+    * job.transferTime is the time to send the payload to the satellite that
+      scheduler chose, and 0 for a task it rejected (thesis/literature_notes.md
+      section 14).  The decoder still adds it to the job's duration: only the
+      formula's view of it is removed.  Heuristic choice (the leakage
+      principle transferred from supervised learning), see
+      thesis/literature_notes.md section 14; on generated data it lowered
+      mean completion (0.259 to 0.244, 20 seeds).
+
+    pair.transferEstimate, the per-pair estimate of --estimated-transfer, is
+    left out unless that model is on: formulas see it only when the decoder
+    uses the same quantity (literature_notes.md section 15).  It is the last
+    registry entry, so leaving it out draws terminals exactly as before it
+    existed.
+
+    The flags default to False, i.e. "left out", as in default_config().
+    All three stay in the registry, so the indices of the other terminals do
+    not move.  ``constant`` are further indices to leave out
+    (--prune-constant-terminals).
+    """
+    excluded = set(constant)
+    names = [t.name for t in buildTerminalRegistry()]
+    if not hop_count_input:
+        excluded.add(names.index("job.numberOfHops"))
+    if not transfer_time_input:
+        excluded.add(names.index("job.transferTime"))
+    if not estimated_transfer:
+        excluded.add(names.index("pair.transferEstimate"))
+    return sorted(excluded)
+
+
+# The three helpers below are what run_genetic_algorithm uses to build the
+# worlds and the evaluator.  They are module level so that formula_test.py
+# rebuilds a world of a run, and scores a formula, exactly as training did.
+def real_units_context(world_paths, worlds_dir: str, demo: bool, pair_delay: bool = True) -> dict:
+    """What --real-units reads once for the whole data set (literature_notes.md
+    sections 17 and 18): the CPU power, the visibility file, the battery
+    timeline and, with ``pair_delay``, the geometry for a propagation delay
+    per (job, satellite) pair (None when the data set has no positions.csv and
+    entry_points.csv: every pair then gets the constant delay).
+    Raises data_processing.real_units.RealUnitsError or FileNotFoundError."""
+    from data_processing import real_units as real_units_loader
+    cpu_power = real_units_loader.estimate_cpu_power_w(world_paths)
+    visibility = None if demo else real_units_loader.Visibility.for_worlds_dir(worlds_dir)
+    batteries = real_units_loader.BatteryTimeline.from_worlds(
+        world_paths, visibility.run_starts if visibility is not None else None)
+    geometry = (real_units_loader.Geometry.for_worlds_dir(worlds_dir)
+                if pair_delay and not demo else None)
+    return {"cpu_power_w": cpu_power, "visibility": visibility, "batteries": batteries,
+            "geometry": geometry}
+
+
+def load_world(world_path: str, job_limit: int, world_seed: int, real: dict = None):
+    """(satellites, jobs, minute, energy rate) of one world file.
+
+    ``world_seed`` draws the satellites (and samples rows); ``real`` is the
+    real_units_context() of --real-units, None for the rescaled loader.
+    """
+    # A non-positive limit means "load the whole world" (matches the
+    # --csv-row-limit help text); pre-split worlds are small by design.
+    effective_limit = job_limit if (job_limit and job_limit > 0) else None
+    if real is not None:
+        from data_processing import real_units as real_units_loader
+        try:
+            world = real_units_loader.load_real_world(
+                world_path, limit=effective_limit, cpu_power_w=real["cpu_power_w"],
+                visibility=real["visibility"], seed=world_seed, batteries=real["batteries"],
+                geometry=real.get("geometry"))
+        except real_units_loader.RealUnitsError as error:
+            raise SystemExit(f"--real-units: {error}")
+        return world.satellites, world.jobs, world.minute, world.energy_rate
+    # Jobs first: arrivals are relative (earliest task at minute 0), so the
+    # snapshot's "now" is derived from them rather than fixed in advance.
+    jobs_local = create_jobs_from_csv(
+        world_path,
+        limit=effective_limit,
+        random_sample=False,
+        sample_seed=world_seed,
+    )
+    # Evaluate at the end of the arrival window so every task has already
+    # arrived (the evaluator drops jobs whose arrivalTime exceeds the
+    # snapshot minute).  Response time stays = completion - arrivalTime.
+    minute = float(max((job.arrivalTime for job in jobs_local), default=0))
+    satellites_local = create_satellites_from_csv(
+        world_path,
+        limit=effective_limit,
+        seed=world_seed,
+        random_sample=False,
+        sample_seed=world_seed,
+        snapshot_minute=minute,
+    )
+    # Energy rate 1 per time unit: the rescaled worlds have no physical unit.
+    return satellites_local, jobs_local, minute, 1.0
+
+
+DEFAULT_FITNESS_WEIGHTS = (0.60, 0.25, 0.15)      # FitnessEvaluator's own defaults
+
+
+def check_fitness_weights(weights) -> tuple:
+    """The three fitness weights (jobs, time, energy) as floats; SystemExit if
+    one is negative or not finite, or if all are 0."""
+    weights = tuple(float(w) for w in weights)
+    if len(weights) != 3 or not all(0.0 <= w < float("inf") for w in weights) or sum(weights) == 0.0:
+        raise SystemExit("--weight-jobs, --weight-time, --weight-energy: each weight must be a "
+                         f"number >= 0 and not all three may be 0 (got {weights}).")
+    return weights
+
+
+def online_fitness_is_the_chosen_one(fixed_bounds: bool, weights) -> bool:
+    """Whether a run's fitness is the one chosen for the online decoder: fixed
+    bounds, completion ratio and response time, no energy term (heuristic
+    choice, thesis/literature_notes.md section 19)."""
+    return bool(fixed_bounds) and weights[0] > 0 and weights[2] == 0
+
+
+def make_fitness_evaluator(track_busy_until: bool = False, fixed_bounds: bool = False,
+                           earliest_free_tie_break: bool = False,
+                           estimated_transfer: bool = False,
+                           online_decoder: bool = False,
+                           fitness_weights=None) -> FitnessEvaluator:
+    """The evaluator with the decoder options of a run.
+
+    Each option is set only when requested, so a `scheduler` binary built
+    before the option existed still runs the default mode (it raises
+    AttributeError only if the option is asked for).
+    """
+    fitness_evaluator = FitnessEvaluator(buildTerminalRegistry())
+    if track_busy_until:
+        fitness_evaluator.trackBusyUntil = True
+    if fixed_bounds:
+        # Opt-in, see the "Fixed-bound normalisation" note in
+        # include/scheduler/fitness_evaluator.h.
+        fitness_evaluator.fixedBounds = True
+    if earliest_free_tie_break:
+        # Opt-in decoder tie-break, see FitnessEvaluator::earliestFreeTieBreak.
+        fitness_evaluator.earliestFreeTieBreak = True
+    if estimated_transfer:
+        # Opt-in per-pair transfer-time estimate, see
+        # FitnessEvaluator::estimatedTransfer.
+        fitness_evaluator.estimatedTransfer = True
+    if online_decoder:
+        # Opt-in online decoder, see FitnessEvaluator::onlineDecoder and
+        # thesis/literature_notes.md section 17.
+        fitness_evaluator.onlineDecoder = True
+    if fitness_weights is not None and tuple(fitness_weights) != DEFAULT_FITNESS_WEIGHTS:
+        (fitness_evaluator.weightJobs, fitness_evaluator.weightTime,
+         fitness_evaluator.weightEnergy) = check_fitness_weights(fitness_weights)
+    return fitness_evaluator
+
+
 def run_genetic_algorithm(config: GAConfig):
     generations        = config["generations"]
     population_size    = config["population_size"]
@@ -305,7 +526,12 @@ def run_genetic_algorithm(config: GAConfig):
     terminal_weighting = config["terminal_weighting"]
     track_busy_until   = config["track_busy_until"]
     fixed_bounds       = config["fixed_bounds"]
+    fitness_weights    = check_fitness_weights(
+        (config["weight_jobs"], config["weight_time"], config["weight_energy"]))
     earliest_free_tie_break = config["earliest_free_tie_break"]
+    estimated_transfer = config["estimated_transfer"]
+    real_units         = config["real_units"]
+    online_decoder     = config["online_decoder"]
     prune_constant_terminals = config["prune_constant_terminals"]
     worlds_per_eval    = max(1, config["worlds_per_eval"])
     seed               = config["seed"]
@@ -387,6 +613,43 @@ def run_genetic_algorithm(config: GAConfig):
     def select_world_path(world_index: int) -> str:
         return world_paths[world_index % len(world_paths)]
 
+    # Real units (thesis/literature_notes.md section 17): one CPU power and one
+    # visibility file for the whole data set, read once.
+    real_context = None
+    if real_units:
+        from data_processing import real_units as real_units_loader
+        try:
+            # Batteries at the start of each window come from the whole run.
+            # The per-pair delay belongs to the estimated transfer model: without
+            # it the decoder never reads Job.linkDelays, so the geometry is not loaded.
+            real_context = real_units_context(world_paths, config["worlds_dir"], config["demo"],
+                                              pair_delay=bool(estimated_transfer))
+        except (real_units_loader.RealUnitsError, FileNotFoundError) as error:
+            raise SystemExit(f"--real-units: {error}")
+        print(f"REAL UNITS: times in milliseconds, energy in joules; CPU power "
+              f"{real_context['cpu_power_w']:.0f} J/s estimated from the log; sunset "
+              + ("from visibility.csv." if real_context["visibility"] is not None
+                 else "NOT modelled (no visibility.csv next to the worlds directory)."))
+        if estimated_transfer:
+            print("  Propagation delay: "
+                  + ("per (job, satellite) pair, the distance from the job's access point "
+                     "over c (positions.csv, entry_points.csv); only satellites within 659 km "
+                     "of the access point are offered the job, and never the access point "
+                     "itself (link rule 'neighbours', thesis/literature_notes.md section 18)."
+                     if real_context["geometry"] is not None
+                     else "one constant, 2.2 ms (659 km), for every pair: an upper value. The "
+                          "data set has no positions.csv / entry_points.csv; generate it again "
+                          "to get them."))
+        if not estimated_transfer:
+            print("  Note: without --estimated-transfer the duration uses the logged transfer "
+                  "time, an outcome of the original run.")
+        if not online_decoder:
+            print("  Note: without --online-decoder every job waits for the end of the 10 s "
+                  "window, and deadlines are ignored.")
+    elif online_decoder:
+        print("ONLINE DECODER on rescaled data: jobs have no deadline and satellites one slot. "
+              "Use --real-units for the trace's values.")
+
     initial_job_limit = csv_row_limit
     current_minute = 0.0
     world_rng = random.Random(seed if seed >= 0 else None)
@@ -412,30 +675,13 @@ def run_genetic_algorithm(config: GAConfig):
 
     def build_world(world_path: str, job_limit: int):
         world_seed = world_rng.randrange(0, 2_147_483_647)
-        # A non-positive limit means "load the whole world" (matches the
-        # --csv-row-limit help text); pre-split worlds are small by design.
-        effective_limit = job_limit if (job_limit and job_limit > 0) else None
-        # Jobs first: arrivals are relative (earliest task at minute 0), so the
-        # snapshot's "now" is derived from them rather than fixed in advance.
-        jobs_local = create_jobs_from_csv(
-            world_path,
-            limit=effective_limit,
-            random_sample=False,
-            sample_seed=world_seed,
-        )
-        # Evaluate at the end of the arrival window so every task has already
-        # arrived (the evaluator drops jobs whose arrivalTime exceeds the
-        # snapshot minute).  Response time stays = completion - arrivalTime.
-        minute = float(max((job.arrivalTime for job in jobs_local), default=0))
-        satellites_local = create_satellites_from_csv(
-            world_path,
-            limit=effective_limit,
-            seed=world_seed,
-            random_sample=False,
-            sample_seed=world_seed,
-            snapshot_minute=minute,
-        )
-        return satellites_local, jobs_local, minute, world_seed
+        satellites_local, jobs_local, minute, rate = load_world(
+            world_path, job_limit, world_seed, real_context)
+        return satellites_local, jobs_local, minute, world_seed, rate
+
+    # (world file index, path, seed) of the worlds of the last build_snapshots
+    # call, for the formula log.
+    built_worlds = []
 
     def build_snapshots(first_world_index: int):
         """Builds the `worlds_per_eval` snapshots that the population is scored on.
@@ -449,10 +695,13 @@ def run_genetic_algorithm(config: GAConfig):
         Consecutive worlds are used so that a reset moves to fresh ones.
         """
         built = []
+        built_worlds.clear()
         for k in range(worlds_per_eval):
-            sats_k, jobs_k, minute_k, _ = build_world(
-                select_world_path(first_world_index + k), initial_job_limit)
-            built.append((sats_k, jobs_k, minute_k, SimulationSnapshot(minute_k, sats_k, jobs_k)))
+            path_k = select_world_path(first_world_index + k)
+            sats_k, jobs_k, minute_k, seed_k, rate_k = build_world(path_k, initial_job_limit)
+            built.append((sats_k, jobs_k, minute_k,
+                          SimulationSnapshot(minute_k, sats_k, jobs_k, rate_k)))
+            built_worlds.append(((first_world_index + k) % len(world_paths), path_k, seed_k))
         return built
 
     world_pool = build_snapshots(0)
@@ -461,33 +710,48 @@ def run_genetic_algorithm(config: GAConfig):
 
     # The evaluator is built first because it also tells the GP which terminals
     # are dead (constant in every world), see include/scheduler/registry.h.
-    fitness_evaluator = FitnessEvaluator(buildTerminalRegistry())
-    if track_busy_until:
-        fitness_evaluator.trackBusyUntil = True
-    if fixed_bounds:
-        # Opt-in, see the "Fixed-bound normalisation" note in
-        # include/scheduler/fitness_evaluator.h.  Set only when requested, so a
-        # `scheduler` binary built before the option existed still runs the
-        # default mode (it raises AttributeError only if this is asked for).
-        fitness_evaluator.fixedBounds = True
-    if earliest_free_tie_break:
-        # Opt-in decoder tie-break, see FitnessEvaluator::earliestFreeTieBreak.
-        # Set only when requested, for the same reason as above.
-        fitness_evaluator.earliestFreeTieBreak = True
+    fitness_evaluator = make_fitness_evaluator(
+        track_busy_until=track_busy_until, fixed_bounds=fixed_bounds,
+        earliest_free_tie_break=earliest_free_tie_break,
+        estimated_transfer=estimated_transfer, online_decoder=online_decoder,
+        fitness_weights=fitness_weights)
+    if fitness_weights != DEFAULT_FITNESS_WEIGHTS:
+        print("  Fitness weights (jobs/time/energy): "
+              + "/".join(f"{w:g}" for w in fitness_weights) + ".")
+    if online_decoder:
+        if online_fitness_is_the_chosen_one(fixed_bounds, fitness_weights):
+            print("  Fitness: success rate and response time with fixed bounds, no energy term. "
+                  "This is the fitness chosen for the online decoder, a heuristic choice "
+                  "(thesis/literature_notes.md section 19).")
+        else:
+            print("  Note: this is NOT the fitness chosen for the online decoder. An energy term "
+                  "falls whenever one more job is accepted, and on generated data the "
+                  "population-relative default ranked first a formula that accepts fewer jobs "
+                  "than the best one available in 25 of 25 trials. Chosen: --fixed-bounds "
+                  "--weight-energy 0, as in the configuration realistic-online "
+                  "(thesis/literature_notes.md section 19).")
+        print("  Note: the online decoder is NOT a validated training setup yet. No GP experiment "
+              "has been run with it, and the success rate depends on a modelling decision: a job "
+              "goes only to the neighbours of its access point (thesis/literature_notes.md "
+              "sections 17 and 18). Use it to explore, not for results.")
 
-    excluded_terminals = []
+    constant_terminals = []
     if prune_constant_terminals:
         # A terminal is excluded only if it is constant in *all* loaded worlds
         # (intersection): one that varies somewhere may still carry signal.
         per_world = [set(fitness_evaluator.constant_terminals(sn)) for sn in snapshots]
-        excluded_terminals = sorted(set.intersection(*per_world))
+        constant_terminals = sorted(set.intersection(*per_world))
         names = [t.name for t in buildTerminalRegistry()]
         print("Excluding constant terminals: "
-              + (", ".join(names[i] for i in excluded_terminals) or "none"))
+              + (", ".join(names[i] for i in constant_terminals) or "none"))
+    excluded_terminals = excluded_terminal_indices(config["hop_count_input"], constant_terminals,
+                                                   transfer_time_input=config["transfer_time_input"],
+                                                   estimated_transfer=estimated_transfer)
 
-    # Only options that differ from their defaults are passed on, so a
-    # `scheduler` binary built before these options existed keeps working in
-    # the default mode (it raises a clear TypeError only if one is requested).
+    # Only options that differ from the C++ defaults are passed on.  With the
+    # hop count and transfer time left out (the default here) excludedTerminals is always one of
+    # them, so a `scheduler` binary built before that argument existed must be
+    # rebuilt.
     gp_options = {}
     if tournament_size != 5:           gp_options["tournamentSize"] = tournament_size
     if initial_max_depth >= 0:         gp_options["initialMaxDepth"] = initial_max_depth
@@ -507,6 +771,33 @@ def run_genetic_algorithm(config: GAConfig):
     if collect_metrics:
         run_prefix = metrics_prefix.strip() or datetime.now().strftime("ga_%Y%m%d_%H%M%S")
         metrics_collector = MetricsCollector(metrics_dir, run_prefix, metrics_flush_every)
+    # The formula log (formula_io.FormulaLog) goes with the metrics: the best
+    # formula whenever it changes and at every world change, and the worlds
+    # with their seeds, so formula_test.py can score those formulas again.
+    formula_log = None
+    terminal_names = [t.name for t in buildTerminalRegistry()]
+    if metrics_collector is not None:
+        if hasattr(ExprNode(), "constValue"):
+            formula_log = FormulaLog(
+                formula_log_path(metrics_collector.csv_path),
+                {"worlds_dir": config["worlds_dir"], "demo": bool(config["demo"]),
+                 "world_files": len(world_paths), "worlds_per_eval": worlds_per_eval,
+                 "csv_row_limit": csv_row_limit, "seed": seed,
+                 "real_units": bool(real_units), "online_decoder": bool(online_decoder),
+                 "pair_delay": bool(real_context and real_context.get("geometry") is not None),
+                 "estimated_transfer": bool(estimated_transfer),
+                 "fixed_bounds": bool(fixed_bounds), "track_busy_until": bool(track_busy_until),
+                 "fitness_weights": list(fitness_weights),
+                 "earliest_free_tie_break": bool(earliest_free_tie_break),
+                 "terminals": terminal_names,
+                 # The inputs this run's GP could not draw (leakage, constants):
+                 # formula_test.py flags a typed formula or baseline that uses one.
+                 "excluded_terminals": [terminal_names[i] for i in excluded_terminals]})
+            for slot, (file_index, path, world_seed) in enumerate(built_worlds):
+                formula_log.world(0, slot, file_index, path, world_seed)
+        else:
+            print("Formula log: not written, the `scheduler` module predates "
+                  "ExprNode.constValue. Rebuild it to record the formulas.")
 
     best_overall_fitness = float('-inf')
     best_world_fitness = float('-inf')
@@ -577,6 +868,9 @@ def run_genetic_algorithm(config: GAConfig):
             best_world_fitness = float('-inf')
             generations_without_improvement = 0
             world_reset = 1
+            if formula_log is not None:
+                for slot, (file_index, path, world_seed) in enumerate(built_worlds):
+                    formula_log.world(total_resets, slot, file_index, path, world_seed)
         #endregion
 
 
@@ -603,6 +897,17 @@ def run_genetic_algorithm(config: GAConfig):
                     world_reset=world_reset,
                 )
             )
+            if formula_log is not None:
+                # Before solveNextGeneration(): current_best refers into the
+                # population, which that call replaces.  At a world change the
+                # formula is also measured on the new world (`snapshot` is
+                # already the new one), before the population adapts to it.
+                next_metrics = (fitness_evaluator.evaluate_single(current_best, snapshot)
+                                if world_reset else None)
+                formula_log.best(generation + 1, total_resets - world_reset,
+                                 current_best.fitness,
+                                 formula_from_node(current_best.tree, terminal_names),
+                                 (ratio, resp, energy), bool(world_reset), next_metrics)
         #endregion
 
 
@@ -631,7 +936,10 @@ def run_genetic_algorithm(config: GAConfig):
     # After evolution: inspect the winner
     best = max(genetic_algorithm.getPopulation(), key=lambda ind: ind.fitness)
     ratio, resp, energy = fitness_evaluator.evaluate_single(best, last_evaluation_snapshot)
-    print(f"Jobs scheduled: {ratio:.0%}  |  Mean response: {resp:.1f} min  |  Energy: {energy:.1f} Wmin")
+    if real_units:
+        print(f"Jobs scheduled: {ratio:.0%}  |  Mean response: {resp:.1f} ms  |  Energy: {energy:.1f} J")
+    else:
+        print(f"Jobs scheduled: {ratio:.0%}  |  Mean response: {resp:.1f} min  |  Energy: {energy:.1f} Wmin")
     if config["demo"]:
         print("(DEMO MODE: synthetic data. These numbers show that the pipeline works, "
               "nothing more.)")
@@ -642,6 +950,9 @@ def run_genetic_algorithm(config: GAConfig):
         label="Final evaluation snapshot",
     )
 
+    if formula_log is not None:
+        formula_log.close()
+        print(f"Formula log: {formula_log.path}")
     if metrics_collector is not None:
         metrics_collector.close()
         print(f"Metrics CSV: {metrics_collector.csv_path}")

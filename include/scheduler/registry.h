@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <vector>
 #include <limits>
 #include <string>
@@ -46,7 +47,10 @@ using namespace std;
       sat.cpuBusyUntil         IAT/AAT, available time (mtgp_multicloud
                                Table 2, nos. 11 and 14), and the buffer load CL
                                (zhang2025mtgper Table 2).  Live only when
-                               FitnessEvaluator::trackBusyUntil is on.
+                               FitnessEvaluator::trackBusyUntil is on, and
+                               always under FitnessEvaluator::onlineDecoder
+                               (there it is the job's start time on the
+                               satellite).
 
     Why the queue/availability terminals matter:  in zhang2025mtgper's feature
     analysis NT and CL are the terminals used most often by the evolved routing
@@ -60,7 +64,8 @@ using namespace std;
     inspected), `sat.cpuBusyUntil`, `sat.networkBusyUntil`, `sat.energyReserved`
     and `sat.loadRatio` are 0 for every satellite at the snapshot: the data
     factory never sets a backlog, reserved energy or a task list.  That is 4 of
-    the 18 terminals (about 22% of random terminal draws) contributing a
+    the 18 terminals of the logged model (about 22% of random terminal draws;
+    pair.transferEstimate, the 19th, exists only for the estimated model) contributing a
     constant.  `sat.completedTasks` is also 0 at the snapshot but it is
     updated by the decoder, so it is NOT dead.  SchedulerGP can exclude dead
     terminals (see FitnessEvaluator::constantTerminals), which mirrors how the
@@ -76,7 +81,9 @@ using namespace std;
     availability terminal to matter more with deadlines and heavier loads, as
     in the papers.
 
-    Not available: deadline terminals.  Jobs carry no deadline, so there is no
+    Not available: deadline terminals.  Job::deadline exists (set by the
+    real-units loader, read by the online decoder's feasibility test) but no
+    terminal exposes it, nor the slack or Job::energy, so there is no
     equivalent of IDDL/RDDL (zhang2025mtgper), SD/ST (mtgp_multicloud) or the
     task deadline T_r^max of magliarisi2025orbit Eq. 7.  This is the main gap
     between this project's problem and those of the surveyed papers.
@@ -113,7 +120,15 @@ static vector<TerminalDef> buildTerminalRegistry() {
         { "job.disk",              [](const Job& j, const Satellite&) { return j.disk;                                   } },
         { "job.imageSize",         [](const Job& j, const Satellite&) { return j.imageSize;                              } },
         { "job.executionTime",     [](const Job& j, const Satellite&) { return static_cast<double>(j.executionTime);     } },
+        // Logged for the satellite the original simulator chose, and 0 for a
+        // task it rejected, so main.py excludes it by default as well
+        // (--transfer-time-input) [kaufman2011leakage].  The decoder still uses
+        // job.transferTime in the duration; only this terminal is affected.
+        // Heuristic choice, see thesis/literature_notes.md section 14.
         { "job.transferTime",      [](const Job& j, const Satellite&) { return static_cast<double>(j.transferTime);      } },
+        // Only known after a task has run, so main.py excludes it by default
+        // (--hop-count-input) [kaufman2011leakage].  Kept here so that the
+        // indices of the other terminals do not move.
         { "job.numberOfHops",      [](const Job& j, const Satellite&) { return static_cast<double>(j.numberOfHops);      } },
     // ── Satellite fields ──────────────────────────────────────────────────
         { "sat.elevationAngle",    [](const Job&, const Satellite& s) { return s.elevationAngle;                         } },
@@ -130,6 +145,22 @@ static vector<TerminalDef> buildTerminalRegistry() {
             return (s.cpuCapacity > 0.0)
                 ? s.tasks.size() / s.cpuCapacity
                 : 0.0;
+        }},
+    // ── (job, satellite) pair fields ──────────────────────────────────────
+        // Estimated transfer time tau(j, s) = payload / linkRate + linkDelay,
+        // the same quantity the decoder adds to the duration when
+        // FitnessEvaluator::estimatedTransfer is on (detail::jobDuration).
+        // Known at decision time, unlike job.transferTime.  main.py and the
+        // experiment scripts exclude it unless that model is on.  Appended
+        // last, so every other index stays as before and a run that excludes
+        // it draws terminals exactly as before.  Modelling choice of this
+        // project, see thesis/literature_notes.md section 15.
+        { "pair.transferEstimate", [](const Job& j, const Satellite& s) {
+            // pairLinkDelay: the pair's own delay when the job has one per
+            // satellite (types.h); a pair without a link reads as delay 0 and
+            // is never offered to the decoder.
+            return (s.linkRate > 0.0)
+                ? j.payload / s.linkRate + std::max(0.0, pairLinkDelay(j, s)) : 0.0;
         }},
     };
     return reg;

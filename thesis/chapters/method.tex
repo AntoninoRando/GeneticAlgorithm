@@ -12,11 +12,107 @@ $\{+,-,\times,\div,\max,\min\}$ (binary) and $\{\text{neg},|\cdot|,\text{inv}\}$
 (unary); leaves are terminals read from a \emph{registry}.
 Ephemeral constants are disabled. The terminals are:
 \begin{itemize}
-  \item task: arrival time, RAM, disk, image size, execution time, transfer time, number of hops;
+  \item task: arrival time, RAM, disk, image size, execution time, transfer time and number of hops (the last two excluded by default, Section~\ref{sec:legitimate-inputs});
   \item satellite: elevation angle, latency, bandwidth, completed tasks, CPU/network busy-until,
-        CPU/network capacity, reserved and remaining energy, load ratio.
+        CPU/network capacity, reserved and remaining energy, load ratio;
+  \item pair: the estimated transfer time $\hat\tau(j,s)$, offered only under the estimated model
+        of Section~\ref{sec:estimated-transfer}.
 \end{itemize}
 The tree evaluated on $(j,s)$ returns a score: a higher score means the pair is preferred.
+
+\subsection{Which inputs a rule may read}
+\label{sec:legitimate-inputs}
+Let $\mathcal{I}_t$ be the information the access point has when it decides at time $t$. A
+terminal $x(j,s)$ is \emph{legitimate} only if its value is a function of $\mathcal{I}_t$. This is
+the ``no-time-machine'' requirement against information leakage
+\citep[Section~3.2]{kaufman2011leakage}, a principle from supervised learning whose application to the terminal set of a dispatching rule
+is a choice of this work.
+The number of hops does not satisfy it. It is taken from the log of a finished simulation. In the
+public simulator's code \citep{cosmos2025}, as re-implemented for this project, it counts the route
+of the result from the satellite that the simulator's own scheduler chose back to an access point
+(this was not checked against the original log). It is therefore known only after execution, it refers to one satellite while
+the rule reads it for every candidate $s$, and its value depends on whether that simulator
+completed the task. It is therefore excluded from the terminal set by default; it stays in the registry and can be
+enabled to reproduce earlier runs. The reason is validity: excluding it is not claimed to improve
+performance.
+
+The transfer time fails the requirement in a different way. Let $\sigma(j)$ be the satellite that
+the simulator's scheduler chose for task $j$, and $\tau_{j,s}$ the time to send the payload of $j$ to
+satellite $s$ (payload over link rate plus propagation delay). The log records
+\[
+  t_j = \begin{cases} \tau_{j,\sigma(j)} & \text{if that simulator completed } j,\\
+                      0 & \text{if it rejected } j. \end{cases}
+\]
+The quantity $\tau_{j,s}$ is available at decision time: the simulator computes it for every
+candidate before choosing. The logged $t_j$ is not: it refers to one satellite and encodes the
+outcome. After rescaling to whole minutes, a value above the minimum occurs only on completed
+tasks (28.9\% of them, none of the 4033 rejected ones, on the first 100 rows of each world of
+the generated log of Section~\ref{sec:generated-data} that the experiments load). The terminal is
+therefore excluded by default as well. Since $t_j$ is the same for every satellite, a rule could
+only use it as part of the job's length.
+
+Unlike the hop count, $t_j$ is also part of the duration $d_j = e_j + t_j$ (Chapter~\ref{ch:problem}),
+and the decoder still reads it \emph{when it decides}: in the operational-window and energy
+feasibility checks and in the completion time of every candidate pair. The decision procedure
+therefore uses a value that the rule is denied, and by the definition above that use is not
+legitimate either. Only the rule's view of $t_j$ is removed; the leak remains in the decoder, and
+this is the main open threat to the validity of the setting
+(Section~\ref{sec:exp-generated}). The optional estimated model of
+Section~\ref{sec:estimated-transfer} replaces $t_j$ by an estimate of $\tau_{j,s}$ in both the
+terminal set and the duration. The exclusion is a heuristic choice, the transfer of the principle above; on
+generated data it lowered mean completion (Section~\ref{sec:exp-generated}). The execution time
+$e_j$ also includes queueing on the server the simulator chose, a concern left open.
+
+\subsection{Estimated transfer time}
+\label{sec:estimated-transfer}
+The \emph{estimated} transfer model computes, for every candidate pair, the quantity that the
+simulator itself computes before choosing: the network demand of a request is its size over the
+link rate \citep[Eq.~6.1]{magliarisi2026thesis}, and the simulator \citep{cosmos2025}, as
+re-implemented here, adds the distance over the speed of light. For world $w$ let $k_w=25/(e^{\max}_w-e^{\min}_w)$ be the slope of
+the affine map $e_j=5+k_w(e^{\mathrm{s}}_j-e^{\min}_w)$ that rescales execution times from
+seconds to the decoder's unit ($e_j\in[5,30]$, rounded; $k_w=0$ if all execution times are
+equal). With $z_j$ the payload of $j$ in MB, $b_s$ the link rate of $s$ in MB/s and
+$\delta=659\,\mathrm{km}/c$, the estimate is
+\begin{equation}
+  \hat\tau(j,s)=\frac{p_j}{b_s}+\delta_w,\qquad p_j=k_w z_j,\quad \delta_w=k_w\delta,\qquad
+  d(j,s)=e_j+\hat\tau(j,s).
+  \label{eq:tau}
+\end{equation}
+(The hat distinguishes this estimate from the simulator's own $\tau_{j,s}$ above.) The transfer
+is converted with the slope $k_w$ of the execution-time map, which keeps time \emph{differences}
+but not ratios: since the map has the offset 5, $\hat\tau/e_j$ is much smaller than the physical
+ratio (Section~\ref{sec:exp-pairtransfer} gives the figures). The same holds, in the other
+direction, for the logged $t_j$, which is rescaled to $[1,8]$ on its own. Neither model therefore
+keeps the physical weight of the transfer against the execution time. On the generated worlds
+the estimated model is in practice close to $d = e$ (Section~\ref{sec:exp-pairtransfer}; this
+conversion makes the estimate small next to $e_j$, and the choice to keep it is recorded in
+\texttt{literature\_notes.md}, Section~15), so the model implements a decision-time transfer but
+does not test whether one helps. The payload size is known when the task arrives, and $b_s$ and
+$\delta$ are properties of the network. $\hat\tau(j,s)$ is nevertheless \emph{not} a function of
+$\mathcal{I}_t$ alone: $p_j$ and $\delta_w$ carry $k_w$, which comes from the range of the logged
+execution times of all rows of the world, tasks that have not arrived included, as $e_j$ does.
+Two inputs are modelled, not observed. (i) $b_s$ is drawn once
+per satellite and world from $U(2150,3125)$, the range of \texttt{available\_bandwidth} in the
+simulator's configuration. The simulator draws a rate per \emph{link} and redraws it at every
+topology update (as re-implemented here; the original code was read for this point only by a
+sub-agent), and \citet[Eq.~6.1]{magliarisi2026thesis} uses one nominal rate. A fixed rate per
+satellite is a construction of this work. The log records no rate, and the existing
+\texttt{sat.bandwidth} is built from logged transfer times, so it cannot be used. (ii)
+$\delta_w$ uses the neighbour radius of 659~km \citep[Table~6.3]{magliarisi2026thesis}, an upper
+value of the distance of one hop, and is the same for every task of the world
+(Section~\ref{sec:pair-delay} replaces it by the distance of each pair when the data set gives
+the satellites' positions). The decoder then
+uses $d(j,s)$ wherever it used $d_j$: in the window constraint $f_s+d(j,s)\le\omega_s$, in the
+energy constraint $\rho_s d(j,s)\le E_s$, and in the completion time. The terminal
+\texttt{pair.transferEstimate} returns $\hat\tau(j,s)$ and is offered only under this model.
+Using the simulator's estimate inside the decoder, the per-satellite rates, the time conversion
+and the constant delay are choices of this work. The model is off by default. For every caller
+that leaves out the new terminal (\texttt{main.py} and the experiment scripts do) the terminal
+draws use the old random stream; this was checked by rerunning the 20 runs of
+Section~\ref{sec:exp-generated} on generated data, which reproduce exactly, while the other
+earlier results were not rerun. Section~\ref{sec:exp-pairtransfer} measures the model's effect. It removes only the $t_j$ part of the leakage (and inherits the one of $k_w$): the satellites' energy budgets
+$E_s$ and the terminals derived from logged execution and transfer times (CPU capacity,
+bandwidth, latency, network capacity) are still built from the outcome of the original run.
 
 \section{Greedy Decoder}
 \begin{algorithm}[h]
@@ -68,8 +164,8 @@ that can start first wins. A strictly higher score always wins, so the tree
 keeps full control over every choice it actually expresses.
 
 Sending a task to the machine that becomes available first is the machine
-choice of list scheduling \citep{graham1966bounds}. Since $d_j$ does not depend
-on the satellite, earliest start and earliest finish coincide, and the rule is
+choice of list scheduling \citep{graham1966bounds}. Under the logged model $d_j$
+does not depend on the satellite, so earliest start and earliest finish coincide, and the rule is
 also the processor selection of the earliest-finish-time and
 minimum-completion-time heuristics
 \citep{topcuoglu2002heft,braun2001comparison}. Using it only to break ties, and
@@ -100,6 +196,17 @@ The schedule of \eqref{eq:sel-free} is then exactly the list schedule of the lis
 $\pi$, whose makespan is at most $2-1/S$ times the optimum
 \citep{graham1966bounds}.
 
+The proof of Proposition~2 needs a duration that is the same on every satellite, and does not
+go through under the estimated model of Section~\ref{sec:estimated-transfer}; the same holds for
+the link to the earliest-finish-time heuristics above. For arbitrary durations the claim is false:
+take two tasks of equal score and two satellites, with $d(j,1)=1$ and $d(j,2)=100$ for both
+tasks. Rule \eqref{eq:sel-index} runs both on satellite~1 and they complete at $t_0+1$ and
+$t_0+2$. Rule \eqref{eq:sel-free} sends the second task to satellite~2, which is free first, and
+it completes at $t_0+100$. With the ranges of this project ($e_j\ge5$, link rates within a factor
+1.45) the durations of one task differ far less between satellites: on the generated test worlds
+by at most 2.53 units, by more than 0.5 for 1.5\% of the tasks (Section~\ref{sec:exp-pairtransfer}),
+against $e_j\ge5$. The effect on the schedules was not measured.
+
 \paragraph{No guarantee with constraints.} With the energy filter, spreading the
 tasks can schedule \emph{fewer} of them. Take two satellites with $E_s=30$,
 $\rho_s=1$, and three tasks of duration $10$, $10$, $30$ under shortest-task-first.
@@ -112,6 +219,305 @@ constraint, so the earliest-free rule is expected to lower response times and
 may lower the completion ratio. Its effect has not been measured; it is off by
 default. The bounds of Section~\ref{sec:fixed} hold under both rules, since
 Proposition~1 does not depend on which feasible pair is selected.
+
+\subsection{Online decoder}
+\label{sec:online}
+The greedy decoder is a \emph{batch} decoder: it waits for the snapshot time $t_0$, sees every
+task of the window, and runs one task at a time per satellite. The system that produced the data
+decides differently: a request is admitted or rejected when it arrives, against a deadline, the
+sunset and the battery \citep[Chapter~6]{magliarisi2026thesis}, and in the configuration of the
+public simulator a node serves five requests in parallel \citep{cosmos2025}. Tasks that arrive
+over time and a routing rule that picks the satellite of each, scored by the task success rate,
+are also the setting of the GP approach to satellite edge computing of \citet{zhang2025mtgper}.
+That work and the source model do not share a system model (it has no visibility window, a
+second rule that orders the queue, and resubmission of failed tasks), so the setting used here is
+assembled from the two. The optional \emph{online} decoder below, with the simplifications listed
+at the end of this section, is a choice of this work and is not taken from either source.
+
+\paragraph{Instance.} The decoder is meant for worlds loaded in physical units
+(Section~\ref{sec:real-units}): times in milliseconds, energies in joules. Besides $a_j$ and the
+duration $d(j,s)\ge0$ of Section~\ref{sec:estimated-transfer} (or $d_j$ under the logged model),
+task $j$ has a relative deadline $\theta_j\ge0$ ($\theta_j=0$: none; the $D_r$ of
+Section~\ref{sec:generated-data}) and an energy cost $\varepsilon(j,s)>0$: the cost
+$\varepsilon_j$ given by the data when there is one, and $\rho_s\,d(j,s)$ otherwise. Satellite
+$s$ has $m_s\ge1$ parallel slots, slot $q$ being free from time $\psi_{s,q}$ on (initially
+$\psi_{s,q}=f_s$, the time from which $s$ is available: its backlog, or the time at which it
+enters the listening dome), a sunset $\omega_s$ and a battery $E_s$.
+
+\paragraph{Rule.} The available tasks $\mathcal{J}=\{j:a_j\le t_0\}$ are taken in order of
+arrival, ties by index. For task $j$ and satellite $s$ let
+\begin{equation}
+  \beta(j,s)=\max\bigl(a_j,\ \min_q\psi_{s,q}\bigr),\qquad c(j,s)=\beta(j,s)+d(j,s)
+  \label{eq:online-start}
+\end{equation}
+be the start (first come, first served on the earliest free slot) and the completion of $j$ on
+$s$. Satellite $s$ is \emph{feasible} for $j$ if
+\begin{equation}
+  c(j,s)\le\omega_s,\qquad
+  c(j,s)-a_j\le\theta_j\ \ (\text{if }\theta_j>0),\qquad
+  \varepsilon(j,s)\le E_s .
+  \label{eq:online-feasible}
+\end{equation}
+When tasks carry a set of linked satellites $\mathcal{L}_j$ (Section~\ref{sec:pair-delay}) and
+the estimated transfer model is in use, a satellite is feasible only if, in addition,
+$s\in\mathcal{L}_j$; otherwise (no such sets, or the logged model, which does not read them)
+$\mathcal{L}_j$ is the set of all satellites. With $\mathcal{F}_j$ the set of feasible
+satellites, the task is assigned to
+\begin{equation}
+  s^\star=\operatorname*{lex\,max}_{s\in\mathcal{F}_j}\bigl(\bar T(j,s),\,-s\bigr)
+  \quad\text{or}\quad
+  s^\star=\operatorname*{lex\,max}_{s\in\mathcal{F}_j}\bigl(\bar T(j,s),\,-\beta(j,s),\,-s\bigr)
+  \label{eq:online-sel}
+\end{equation}
+(default and earliest-start tie-break, as in Section~\ref{sec:ties}), where $\bar T$ is the score
+with $-\infty$ and not-a-number mapped below every real value but still selectable. Then the slot
+is occupied until $c(j,s^\star)$, $E_{s^\star}$ decreases by $\varepsilon(j,s^\star)$ and the
+count of completed tasks of $s^\star$ increases. If $\mathcal{F}_j=\emptyset$ the task is
+rejected and is not considered again. Before $T(j,s)$ is evaluated, the terminal
+\texttt{sat.cpuBusyUntil} of $s$ is set to $\beta(j,s)$, so a tree can read the waiting time
+$\beta(j,s)-a_j$; it never reads a task that arrives later.
+
+\paragraph{Properties.} (i) Every scheduled task satisfies \eqref{eq:online-feasible}, so with
+deadlines set the completion ratio $C$ is a \emph{task success rate}: the share of the
+requests of the window that finish within their deadline. It is a success rate \emph{by
+construction}: the deadline is a filter, not something a rule earns. (ii) A task is rejected only
+if no satellite is feasible when it arrives: the tree chooses \emph{where} a task runs, not
+\emph{whether}. A tree therefore changes $C$ only through the state it leaves for later tasks
+(busy slots, drained batteries). (iii) Under the default tie-break, a tree that reads neither a
+satellite terminal nor \texttt{pair.transferEstimate} sends every task to the first feasible
+satellite in the input order; task-only rules such as FCFS or shortest job first are all this
+one rule here. (iv) Cost: $O\bigl(J\log J+JS(m+|T|)\bigr)$ for $J$ tasks, $S$ satellites and
+$m=\max_s m_s$, against $O(JS|T|+J^2S)$ for the batch decoder.
+
+\paragraph{What the three objectives measure here.} When deadlines are tight, as in the data of
+Section~\ref{sec:exp-online}, the response of an accepted task lies within its own deadline,
+which is $1+\gamma$ times its own length, and $\varepsilon_j$ does not depend on the satellite.
+$R$ and $\mathcal{E}$ are then, up to a few percent, the mean length and the summed energy of the
+\emph{accepted} tasks: they are set by which tasks are accepted and say little about where tasks
+were placed. The two terms relate to $C$ differently. $\mathcal{E}$ is a sum of positive
+terms over the accepted tasks, so accepting one more task always raises it: in a weighted sum
+the energy term works against $C$ by construction. With the fixed bounds of
+Section~\ref{sec:fixed} and one world, accepting task $j$ with everything else unchanged
+changes the fitness by
+$\bigl[w_C + w_R\,(1 - (c_j-a_j)/R^{\max})\bigr]/N - w_E\,\varepsilon_j/\mathcal{E}^{\max}$ (derived here from
+Eq.~\eqref{eq:ffix}), which is negative whenever
+$\varepsilon_j > \frac{w_C+w_R}{w_E}\,\mathcal{E}^{\max}/N$ and positive whenever
+$\varepsilon_j < \frac{w_C}{w_E}\,\mathcal{E}^{\max}/N$; with the default weights the two factors are
+$5.67$ and $4$. $R$ is a mean, so its direction depends on which tasks are the marginal ones, a
+property of the data (Section~\ref{sec:exp-online}: on the generated worlds a higher $C$ goes
+with a \emph{lower} $R$).
+
+\paragraph{Fitness used with this decoder.} Runs with the online decoder use the fixed-bound
+fitness of Section~\ref{sec:fixed} without the energy term, $w_E=0$ (and $w_C=0.60$,
+$w_R=0.25$). By Eq.~\eqref{eq:Rtilde}, for one world,
+\begin{equation}
+  f^{\mathrm{on}}_i = w_C\,C_i-w_R\,\tilde R_i
+   = \frac{(w_C+w_R)\,|\mathcal{A}_i| - w_R\,S_i}{N} - w_R,
+  \qquad S_i=\sum_{(j,s)\in\mathcal{A}_i}\frac{c_j-a_j}{R^{\max}},
+  \label{eq:fon}
+\end{equation}
+with $R^{\max}$ the bound of Proposition 4, and with several worlds pooled as in
+Section~\ref{sec:fixed}. Three properties follow from Eq.~\eqref{eq:fon} (derived here).
+(i)~Accepting one more task, everything else unchanged, raises the fitness by
+$\bigl[w_C+w_R\,(1-(c_j-a_j)/R^{\max})\bigr]/N \ge w_C/N > 0$: unlike with an energy term, an
+accepted task never costs fitness. (ii)~$w_C\,C_i-w_R \le f^{\mathrm{on}}_i \le
+(w_C+w_R)\,C_i-w_R$. (iii)~The order is not lexicographic: a schedule $\mathcal{A}$ with fewer
+tasks than $\mathcal{B}$ has the higher fitness exactly when
+$S_{\mathcal{B}}-S_{\mathcal{A}} > (1+w_C/w_R)\,(|\mathcal{B}|-|\mathcal{A}|)$, that is, when it
+saves more than $3.4$ units of normalised response per task it gives up; each accepted task
+contributes at most one unit. Energy remains a constraint (the batteries) and is reported, not
+optimised. This fitness is a \emph{heuristic choice of this work}: the normalisation by fixed
+bounds follows \citet{marler2004survey} and \citet{icdcs_sc}, but none of the GP papers read
+optimises such a sum; they optimise one objective, the task success rate in the closest
+setting \citep{zhang2025mtgper}, which is kept as the alternative to compare
+($w_R=w_E=0$). It was chosen from the behaviour of random trees
+(Section~\ref{sec:exp-online}); no evolution has been run with it.
+
+\paragraph{Bounds for the fixed-bound fitness.} The bounds of Section~\ref{sec:fixed} assume
+that every task starts at $t_0$ or later, which is false here. Let $f_{\max}=\max(0,\max_sf_s)$,
+$\omega_{\max}=\max_s\omega_s$, $a_{\min}=\min_{j\in\mathcal{J}}a_j$ and
+\begin{equation}
+  G=\max\Bigl(0,\ \min\Bigl(\max(f_{\max}-a_{\min},0)+\sum_{j\in\mathcal{J}}\max_sd(j,s),\ \
+      \omega_{\max}-a_{\min}\Bigr)\Bigr),
+\end{equation}
+\begin{equation}
+  R^{\max}=\max_{j\in\mathcal{J}}\begin{cases}\min(\theta_j,G)&\theta_j>0\\ G&\theta_j=0\end{cases},
+  \qquad
+  \mathcal{E}^{\max}=\min\Bigl(\sum_s\max(E_s,0),\ \sum_{j\in\mathcal{J}}\max_s\varepsilon(j,s)\Bigr).
+  \label{eq:online-bounds}
+\end{equation}
+
+\paragraph{Proposition 4 (validity for the online decoder).} Assume $d(j,s)\ge0$ and
+$\varepsilon(j,s)\ge0$ for all pairs.
+For every tree, the schedule of the online decoder satisfies $c_j-a_j\le R^{\max}$ for each
+scheduled task and $\mathcal{E}\le\mathcal{E}^{\max}$.
+
+\emph{Proof.} Let $H_j=\max(f_{\max}-a_{\min},0)+\sum_{i\preceq j}\max_sd(i,s)$, the sum being over
+the tasks up to $j$ in dispatch order. We show $c_j-a_j\le H_j$ by induction on that order. Task
+$j$ starts at $\beta=\max(a_j,\psi)$ for some slot time $\psi$. If $\beta=a_j$ the response is
+$d(j,s)\le H_j$. If $\beta=\psi$ and the slot was never used, $\psi\le f_{\max}$ and the response
+is at most $f_{\max}-a_{\min}+d(j,s)\le H_j$. Otherwise $\psi=c_i$ for an earlier task $i$ with
+$a_i\le a_j$, and $c_j-a_j\le c_i-a_i+d(j,s)\le H_i+\max_sd(j,s)\le H_j$. Moreover
+$c_j\le\omega_{\max}$ by the first condition of \eqref{eq:online-feasible}, so
+$c_j-a_j\le\omega_{\max}-a_{\min}$; together, $c_j-a_j\le G$. The second condition gives
+$c_j-a_j\le\theta_j$ when $\theta_j>0$. For the energy, the third condition is tested against the
+remaining battery, so the energy committed to $s$ never exceeds $\max(E_s,0)$; and each scheduled
+task costs at most $\max_s\varepsilon(j,s)$. \hfill$\square$
+
+The proposition is this work's own (the propositions of this chapter are numbered in the order
+in which they were established, not in which they appear). It was also checked numerically on 40 random worlds, half of
+them under the estimated transfer model, each with 30 random trees and both tie-break rules
+(\texttt{tests/test\_online\_decoder.py}). The implementation refuses negative durations and energy rates. With
+deadlines set and $G$ larger than all of them, $R^{\max}$ is the largest deadline of the world.
+With link sets $\mathcal{L}_j$ every $\max_s$ above is taken over $s\in\mathcal{L}_j$ (and is $0$
+when $\mathcal{L}_j=\emptyset$); the proof is unchanged, because the decoder never places $j$
+outside $\mathcal{L}_j$. Of the twenty random worlds of the numerical check that use the
+estimated model, ten carry such sets, some of them empty for a task.
+
+\paragraph{Simplifications.} Against the simulator of \citet{cosmos2025}: (1) one stage with
+$m_s$ slots held for the whole of $d(j,s)$, instead of a CPU stage followed by a network stage;
+(2) the exact start $\beta(j,s)$ in the deadline test, instead of an estimate of the queue
+waits that is checked again on arrival at the node; (3) the satellites of a world are those the
+logged run named in that window, not every satellite of the network; (4) apart from the dome
+entry, satellites are idle at the start of a world, so work carried over from the previous
+window is ignored; (5) the access point of a request is the one the logged run chose
+(Section~\ref{sec:pair-delay}), whatever the state of this decoder, and the link rate is drawn
+per satellite, not per link. Without the positions of the satellites two more hold: every
+satellite of the world is a candidate, instead of the neighbours of the access point, and the
+propagation delay is the same for every pair (Section~\ref{sec:estimated-transfer}). The points
+on candidates and delays describe the simulator as re-implemented in
+\texttt{data\_processing/realistic\_trace} (Section~\ref{sec:generated-data}); they were not
+checked line by line against its original code. Results under the online and the batch decoder
+are different quantities and are never compared with each other.
+
+\subsection{Worlds in physical units}
+\label{sec:real-units}
+By default a world is rescaled per world to fixed ranges (execution times to $[5,30]$, transfer
+times to $[1,8]$, batteries to $[14,26]$ units) and the sunset is drawn at random 300 to 600
+units after $t_0$. On the generated data the batteries of a world then hold a median of $0.18$
+times the energy its tasks ask for, against $2.7$ times in the trace, and the sunset never
+binds; the ranges have no source. The optional loader
+(\texttt{data\_processing/real\_units.py}) reads the physical values instead. Times are in
+milliseconds from the first arrival of the world, rounded to whole milliseconds because the core
+stores arrival times and durations as integers, and energies are in joules. For request $j$ let
+$\kappa_j$ be its CPU demand and $\nu_j=1000\,z_j/b^{\mathrm{nom}}$ its network demand at the
+nominal rate, both in milliseconds, with $z_j$ its size in MB (the $c_r$, the payload and the
+$b_{isl}$ of Section~\ref{sec:generated-data}; $c_j$ is the completion time in this chapter).
+Following \citet[Eqs.~6.1--6.3]{magliarisi2026thesis}:
+\begin{equation}
+  e_j=\max\bigl(1,\lfloor\kappa_j\rceil\bigr),\qquad
+  \theta_j=(1+\gamma)\,(e_j+\nu_j),\qquad
+  \varepsilon_j=\frac{P^{\mathrm{cpu}}\kappa_j+P^{\mathrm{net}}\nu_j}{1000},
+  \label{eq:real-units}
+\end{equation}
+where $\lfloor\cdot\rceil$ rounds to a whole millisecond (the deadline is computed from the
+rounded value so that the two agree), $\gamma=0.1$ is the $\delta_D$ of
+Section~\ref{sec:generated-data}, $b^{\mathrm{nom}}=2150$~MB/s, $P^{\mathrm{net}}=1$~W is its
+$P_{net}$, and $P^{\mathrm{cpu}}$ is the CPU power in watts (the product written $e\,C^3$ in the
+source model; one symbol is used here because $e_j$ and $C$ have other meanings in this
+chapter). The division by 1000 converts milliseconds to seconds, so $\varepsilon_j$ is in
+joules. $E_s$ below is the remaining part of the budget $B_s$. Three quantities are not stated by
+the log and are estimated; the estimators are this work's own.
+\begin{enumerate}
+  \item \emph{CPU demand.} The log's ``execution time'' of a completed request includes its
+        queueing, so its demand is recovered from its logged CPU energy
+        $\varepsilon^{\mathrm{cpu}}_j$ (joules), $\kappa_j=1000\,\varepsilon^{\mathrm{cpu}}_j/P^{\mathrm{cpu}}$,
+        and its $\varepsilon_j$ is the logged total. For a rejected request the column is the
+        demand itself.
+  \item \emph{CPU power.} $P^{\mathrm{cpu}}$ is the largest ratio of logged CPU energy to logged
+        execution time over the completed requests: each ratio is at most $P^{\mathrm{cpu}}$,
+        with equality for a request that did not wait ($4999.9$ against the true $5000.0$~W on
+        the generated data).
+  \item \emph{Battery at the start of a window.} The simulator draws the CPU energy of a request
+        when its CPU stage ends and its network energy when its transfer ends, and a completed
+        row logs the battery at the end of the request. $E_s$ is taken as the value logged by
+        the last completion of $s$ before the window in the same run ($79.6\%$ of the satellites
+        of the 150 worlds); failing that, the value just before its first completion of the run
+        ($19.6\%$); and for a satellite that completes nothing in the whole run, the value on its
+        rejected rows ($0.7\%$). A value from the end of the run is never used for a satellite
+        that completed a request. This is an \emph{upper} estimate: the energy of requests in
+        progress at the start of the window is not subtracted. $230$ of the $1484$ satellites
+        have such requests (median $4.9$~kJ); subtracting all of it lowers $C$ of the rules of
+        Section~\ref{sec:exp-online} by at most $0.007$.
+\end{enumerate}
+The sunset $\omega_s$ is the time at which $s$ leaves the listening dome and $f_s$ the time at
+which it enters it, if that is after the start of the window, both from the visibility file of
+the generator (Section~\ref{sec:generated-data}, sampled every 2~s); without that file neither
+is modelled ($\omega_s=\infty$, $f_s=0$). Each satellite has $m_s=5$ slots. The link rate is
+that of Section~\ref{sec:estimated-transfer}; the propagation delay is computed per pair
+(Section~\ref{sec:pair-delay}). Satellites are ordered by name. The batch decoder charges $\rho_sd(j,s)$ with the rate
+$\rho_s=P^{\mathrm{cpu}}/1000$ joules per millisecond; the online decoder charges
+$\varepsilon_j$.
+
+\subsection{Propagation delay per pair}
+\label{sec:pair-delay}
+The constant delay of Section~\ref{sec:estimated-transfer} charges every pair the longest
+possible hop. With the trace's real deadlines, which leave a task only $\gamma=10\%$ on top of
+its own length, that constant alone decides which tasks can be served
+(Section~\ref{sec:exp-online}). The simulator charges the hop that is actually used: a request
+enters the network at an access point, which hands it to one of its neighbours, and the delay is
+their distance over the speed of light (Section~\ref{sec:generated-data}). When the data set
+records the positions of the satellites and the access point of each request, the loader
+computes the same quantity for every pair.
+
+\paragraph{Definition.} Let $\mathbf{x}_s(t)\in\mathbb{R}^3$ be the Earth-fixed position of
+satellite $s$ in km at trace time $t$, recorded at every topology update, and
+$\lfloor t\rfloor_{\Delta}=\Delta t\,\lfloor t/\Delta t\rfloor$ the update in force at $t$
+($\Delta t=2$~s; the simulator holds positions between updates). Let $\alpha_j$ be the access
+point through which request $j$ entered and $a^{\mathrm{s}}_j$ its arrival in trace seconds. The
+distance of the pair $(j,s)$, the set of satellites linked to $j$ and the delay are
+\begin{equation}
+  \ell(j,s)=\bigl\lVert\mathbf{x}_{\alpha_j}(u_j)-\mathbf{x}_s(u_j)\bigr\rVert,\quad
+  u_j=\lfloor a^{\mathrm{s}}_j\rfloor_{\Delta},\qquad
+  \mathcal{L}_j=\{s\ne\alpha_j:\ \ell(j,s)<d_{\max}\},\qquad
+  \delta(j,s)=\frac{1000\,\ell(j,s)}{c}\ \ (s\in\mathcal{L}_j),
+  \label{eq:pair-delay}
+\end{equation}
+with $d_{\max}=659$~km the range of an inter-satellite link, $c=299\,792.458$~km/s, and
+$\delta$ in milliseconds. A satellite that is not in the network at $u_j$ has no position there
+and is not in $\mathcal{L}_j$. The transfer estimate of \eqref{eq:tau} becomes
+$\hat\tau(j,s)=1000\,z_j/b_s+\delta(j,s)$ for $s\in\mathcal{L}_j$, and the decoders, the bounds
+and the terminal \texttt{pair.transferEstimate} use it; a satellite outside $\mathcal{L}_j$ is
+never offered task $j$ (Section~\ref{sec:online}). Implementation:
+\texttt{Geometry} in \texttt{data\_processing/real\_units.py}, \texttt{Job::linkDelays} and
+\texttt{pairLinkDelay} in the core.
+
+\paragraph{Properties and assumptions.} (i) $0<\delta(j,s)<1000\,d_{\max}/c=2.198$~ms: the
+constant of Section~\ref{sec:estimated-transfer} is the supremum of the per-pair delay.
+(ii) $\mathcal{L}_j$ follows the \emph{behaviour} of the public simulator, in which a request is
+executed by a neighbour of its access point and never by the access point itself. That
+exclusion is not a stated rule: in the simulator's code the access point is in its own list of
+candidates and is never chosen because no link rate is defined from a node to itself, which
+makes its completion estimate infinite \citep{cosmos2025}. This work has not established
+whether that is intended. It follows the behaviour, as a modelling decision, and
+Section~\ref{sec:exp-online} reports the alternative as a sensitivity analysis: letting the
+access point execute moves the success rate from $0.87$ to $0.98$. The simulator also requires a candidate to be in the dome
+at $u_j$, which this decoder expresses through $f_s$ and $\omega_s$. And $\mathcal{L}_j$ is
+restricted to the satellites of the world, those the logged run named in the window: of the
+dome neighbours of an access point (median $10$ per request) a median of $8$ are among them,
+and all of them for $39\%$ of the requests, so the candidate set is smaller than the simulated
+system's. (iii) $\alpha_j$ and
+$\mathbf{x}_s(u_j)$ are known when the request reaches its access point, so $\delta(j,s)$ is a
+function of $\mathcal{I}_t$ (Section~\ref{sec:legitimate-inputs}). But $\alpha_j$ is itself a
+decision of the logged system, its first step, taken with the batteries and queues of the logged
+run (Section~\ref{sec:generated-data}); a rule evolved here decides only the second step, the
+executing satellite, and inherits the first from the trace like an arrival time. This selects
+the requests: the logged system picks $\alpha_j$ among the access points that could themselves
+meet the deadline and pay for the request, and drops, without logging it, a request for which
+none can. Every logged request therefore has an access point on which it is feasible with no
+propagation delay at all. (iv) The
+formula is the simulator's; using it for every satellite of a world inside this decoder is a
+choice of this work. As a check that the loader reads the two files as the generator wrote
+them, the transfer time logged for each of the $10\,326$ completed requests of the 150 generated
+worlds lies in $[z_j/3125,\ z_j/2150]+\ell(j,s)/c$ for the node $s$ that ran it, the interval
+left by the unknown link rate (median width $0.009$~ms, about 3~km). With the access point of
+another request the same test passes for $71$ of $464$ rows, and with the topology update before
+or after the right one for $33\%$ and $34\%$ of the rows. The generator writes both the log and
+the two files, so this is a check of consistency, not of the generator. (v) Two relaxations of $\mathcal{L}_j$ are implemented for comparison only: adding
+$\alpha_j$ itself with $\delta=0$ (the access point runs the request without forwarding it), and
+adding every satellite at its straight-line distance, which beyond $d_{\max}$ is a lower bound on
+the length of any relayed path. Section~\ref{sec:exp-online} reports all three. Without the two
+geometry files the constant of Section~\ref{sec:estimated-transfer} is used.
 
 \section{Fitness}
 For individual $i$ with raw objectives $(C_i, R_i, \mathcal{E}_i)$, the response
@@ -175,6 +581,24 @@ Hence $L_s\le T_s$ and $c_j\le t_0+\max_sT_s$; with $a_j\ge a_{\min}$ this gives
 the first claim. For the second, $\mathcal{E}=\sum_s\rho_sL_s\le\sum_s\rho_sT_s$,
 and also $\mathcal{E}\le\rho_{\max}\sum_sL_s\le\rho_{\max}D$ because each task
 runs on one satellite. \hfill$\square$
+
+\paragraph{Durations that depend on the satellite.} Under the estimated model
+(Section~\ref{sec:estimated-transfer}) a task lasts $d(j,s)$. Let
+$D_s=\sum_{j\in\mathcal{J}}d(j,s)$, replace $D$ by $D_s$ in \eqref{eq:Ts}, and set
+\begin{equation}
+  R^{\max}=(t_0-a_{\min})+\max_s T_s,\qquad
+  \mathcal{E}^{\max}=\min\Bigl(\sum_s\rho_sT_s,\;\sum_{j\in\mathcal{J}}\max_s\rho_s\,d(j,s)\Bigr).
+  \label{eq:bounds-pair}
+\end{equation}
+Proposition~1 holds with the same proof. The tasks committed to $s$ are distinct available
+tasks, each of duration $d(j,s)$ on $s$, so $L_s\le D_s$. The other two facts do not use the
+duration. And $\mathcal{E}=\sum_{j}\rho_{s(j)}d(j,s(j))\le\sum_j\max_s\rho_s d(j,s)$, where
+$s(j)$ is the satellite of a scheduled task $j$. With $d(j,s)=d_j$ for every $s$ this is
+\eqref{eq:bounds}, and the implementation keeps that case unchanged. With link sets
+$\mathcal{L}_j$ (Section~\ref{sec:pair-delay}) the sum $D_s$ runs over the tasks with
+$s\in\mathcal{L}_j$ and the maximum in $\mathcal{E}^{\max}$ over $s\in\mathcal{L}_j$; the proof is
+the same, because the decoder never places $j$ outside $\mathcal{L}_j$. (In the code a negative rate is
+read as 0 in the sums of \eqref{eq:bounds-pair}; all rates of this project are positive.)
 
 \paragraph{Fitness.} With $N$ tasks in the world and $\mathcal{A}_i$ the schedule
 of individual $i$,
@@ -327,3 +751,43 @@ normalised within the population, it is comparable only inside one world; for th
 experiments of Chapter~\ref{ch:exp} use a fixed switching schedule and held-out test worlds.
 With the fixed-bound fitness of Section~\ref{sec:fixed} the values are comparable between
 generations of the same world (but still not between worlds, whose bounds differ).
+
+\subsection{Training and test worlds}
+\label{sec:split}
+Let $W = (w_0, \dots, w_{N-1})$ be the worlds in time order and $\rho(i)$ the simulation run that
+produced world $w_i$. The original log is a single run ($\rho \equiv 0$, $N = 30$); the generated
+data of Section~\ref{sec:exp-generated} has $R = 5$ independent runs of 30 windows each, run $r$
+simulated with data seed $2026 + r$ on a later pass of the constellation. Each experiment selects
+$n = 20$ training worlds $T$ and a disjoint test set $S$.
+
+\paragraph{Single run.} $T = \{w_0, \dots, w_{19}\}$, $S = \{w_{20}, \dots, w_{N-1}\}$. This was
+also the split of every result on generated data before 2026-12-11; on that data it trains on the
+first 200~s of run~0 only.
+
+\paragraph{Folds over runs.} With several runs, an experiment with GP seed $s$ uses fold
+$f(s) = s \bmod R$. Let $W_r = (w_i : \rho(i) = r)$ in time order and
+$\mathrm{pick}(W_r, k) = \{W_r[\lfloor (i + \tfrac12)\,|W_r| / k \rfloor] : 0 \le i < k\}$ the
+$k$ evenly spaced worlds of run $r$. Then
+\[
+  S(s) = W_{f(s)}, \qquad
+  T(s) = \bigcup_{r \ne f(s)} \mathrm{pick}(W_r, q_r), \qquad \textstyle\sum_r q_r = n,
+\]
+with the quotas $q_r$ as equal as possible ($q_r = 5$ for $R = 5$, windows 3, 9, 15, 21 and 27 of
+each run). The training list is interleaved by run, because the training loop visits
+$T[\lfloor g/10 \rfloor \bmod n]$ in generation $g$ and, with 300 generations, visits the first 10
+entries twice. Over seeds $0, \dots, R-1$ every run is used for training and every run for testing,
+and no rule is tested on a run that contributed a training world. Seeds should be a multiple of
+$R$ so that every run is tested equally often.
+
+\paragraph{Why.} With the single-run split the GP trains on one run only, and some test worlds
+come from the run that gave the training worlds. With folds over runs every run is used for
+training, and the test set of a rule is always a run it has not seen. Worlds of one run are not
+independent of each other: on the generated data, consecutive worlds share 71\% of the
+satellites that serve their tasks, worlds of different runs none (measured after the experiment
+of Section~\ref{sec:exp-runfolds}). Whether testing on a training run makes the score optimistic
+has not been measured; the loader rescales every satellite attribute per world, so shared
+satellites need not mean shared inputs. No paper that was read supports this choice yet, so it is
+a \emph{heuristic choice} of this work (\texttt{thesis/literature\_notes.md}, Section~16).
+Seeds with the same fold share their test set (and, within one configuration, their training
+set), and the runs differ in difficulty, so comparisons between configurations take the test run
+as a block.

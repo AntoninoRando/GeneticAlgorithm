@@ -28,7 +28,7 @@
   <li>We start with 100 random formulas.</li>
   <li>We test each formula by running it inside a simple scheduler (the <em>decoder</em>) on realistic data, and we measure how good the resulting schedule is (its <em>fitness</em>).</li>
   <li>The better formulas get to "reproduce": we mix pieces of them (<em>crossover</em>) and change small parts at random (<em>mutation</em>).</li>
-  <li>We repeat for hundreds of generations. The formulas get better over time.</li>
+  <li>We repeat for hundreds of generations. The formulas get better over time, at least at what the fitness measures; whether that means more jobs done is less clear (<a href="qa.html#does-it-train">Q&amp;A</a>).</li>
 </ol>
 <p>The output is a <strong>scheduling heuristic</strong>, a formula a satellite could evaluate in microseconds, not a one-off schedule. That is what makes this approach a <em>hyper-heuristic</em>: an algorithm that designs algorithms.</p>
 

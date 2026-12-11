@@ -11,7 +11,7 @@ Quick summary
 - Goal: evolve scheduling formulas that minimize average response time and energy while maximizing completed jobs.
 
 What the scheduler does
-- A scheduling formula scores (0..1) how suitable a satellite is for a job.
+- A scheduling formula gives every (job, satellite) pair a score (any real number; only the order matters): the decoder repeatedly assigns the feasible pair with the highest score.
 - For each simulation snapshot, formulas are used to select satellites for jobs; formulas are scored by a fitness combining completed jobs, average completion time, and energy.
 
 How to work on this repo (recommended workflow for an AI)
@@ -41,8 +41,11 @@ Key files & directories
 - `bindings.cpp`: Python bindings / glue.
 - `include/scheduler`: public headers and core types.
 - `data_processing/data_factory.py`: dataset / snapshot helpers.
+- `data_processing/real_units.py`: the opt-in loader of `--real-units` (the log's own values: milliseconds, joules, deadlines, sunset from `visibility.csv`, and the propagation delay of each (job, satellite) pair from `positions.csv` and `entry_points.csv`, stored in `Job.linkDelays` with a negative entry for "no link"), meant for the online decoder (`--online-decoder`, `detail::onlineDecode`). Both are off by default; their results are another problem than those of the default loader and decoder and must never be mixed with them. Every number quoted for this setting comes from `thesis/experiments/online_posthoc.py`. `tests/test_real_units.py` and `tests/test_online_decoder.py` cover them.
 - `data_processing/realistic_trace/`: generator of a realistic task log (real Starlink orbits + a re-implementation of the original simulator) for working without `data/example.csv`. Writes `data/realistic/`; needs the `sgp4` package. Not imported by `main.py`.
 - `main.py`, `run` (launcher script), and `scripts/`: runners and helper scripts.
+- `formula_io.py`: formulas as text (the notation `main.py` prints, with a parser) and as lossless JSON trees, and `FormulaLog`: with metrics on, `main.py` writes `<prefix>_formulas.jsonl` next to the metrics CSV (best formula whenever it changes and at each world change, every world with its seed). Reading trees needs `ExprNode.constValue` (bindings.cpp). Pure Python apart from `to_node`/`from_node`.
+- `formula_test.py`: scores formulas (a run's, typed ones, baselines) on unseen worlds (from held-out simulation runs, `thesis/experiments/world_split.world_runs`, when the data has them) or visited ones with the run's settings, re-checks every logged measurement and flags formulas using excluded (leakage) inputs, reusing `main.load_world` and `main.make_fitness_evaluator`; writes JSON to `metrics/formula_tests/` for the app. Descriptive only (one run, no test). `tests/test_formula_io.py` and `tests/test_formula_test.py` cover both.
 - `menu.py`: interactive menu (`./menu.py`, `--plain`, `--dry-run`) over all commands. It only builds, shows and runs commands. Its `SETTINGS` table must list every option of `main.py`: when you add, rename or change the default of a `main.py` option, update that table (`tests/test_menu.py` checks it).
 - `app/`: desktop app (`python3 -m app`, `scripts/app.sh`, `app.cmd` on Windows): a local web server (standard library only, 127.0.0.1) serving the onboarding guide, a run configurator, live monitoring and analysis. It builds every command with the builders of `menu.py` and checks every value against `menu.SETTINGS`, so it never needs its own list of options. Jobs it starts are recorded in `metrics/app/`. `tests/test_app.py` covers it. When you add a job kind, add its builder to `menu.py`, its checks to `App.build` in `app/server.py`, and a test.
 - `tests/`: unit tests.

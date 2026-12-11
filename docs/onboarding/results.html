@@ -19,9 +19,12 @@
 <h1>Experiments &amp; findings</h1>
 <p class="lede">What has been measured so far, how, and how much weight each number can bear. Sources: <code>thesis/chapters/experiments.tex</code>, <code>thesis/experiments/results/</code> and the ablation notes in <code>scheduler_gp.h</code> and the readme.</p>
 
+<div class="callout"><span class="callout-title">These results include the hop count and the transfer time</span>
+<p>Everything on this page was measured with all 18 inputs. <code>main.py</code> now leaves out <code>job.numberOfHops</code> and <code>job.transferTime</code> by default (<a href="gp-basics.html#leak">why</a>), and these experiments have not been repeated without them. They also use the logged transfer time in the decoder; the opt-in <a href="realistic-data.html#pairtransfer">transfer-time estimate</a> was tested on generated data only.</p></div>
+
 <h2 id="setup">How the experiments are run</h2>
 <ul>
-  <li><strong>Train/test split.</strong> Worlds 0–19 train, worlds 20–29 test. Each world is cut to its first 100 jobs, and satellites use a fixed per-world seed, so every method sees identical scenarios.</li>
+  <li><strong>Train/test split.</strong> Worlds 0–19 train, worlds 20–29 test: the original log is one simulation run, so this is the only split possible on it. On generated data with several runs the scripts now use <a href="realistic-data.html#split">folds over runs</a> instead (<code>thesis/experiments/world_split.py</code>). Each world is cut to its first 100 jobs, and satellites use a fixed per-world seed, so every method sees identical scenarios.</li>
   <li><strong>Training.</strong> The training world changes every 10 generations on a <em>fixed</em> schedule, unlike <code>main.py</code>'s convergence-triggered switch, so runs are comparable. Defaults: population 100, depth 4, hoist 0.05, 300 generations, weights (0.60, 0.25, 0.15).</li>
   <li><strong>Model selection.</strong> Fitness is not comparable across worlds, so the 20 fittest individuals are re-scored on all training worlds with the raw objectives. The one with the highest mean \(C\) (ties: lowest \(R\)) is evaluated on the test worlds.</li>
   <li><strong>Baselines</strong> through the same decoder: FCFS (\(-a_j\)), shortest job first (\(-d_j\)), least-loaded (\(-\)completed), most energy left, and the untrained random population.</li>

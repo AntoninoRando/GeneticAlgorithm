@@ -44,6 +44,7 @@ def snapshot_to_dict(
             "networkCapacity": sat.networkCapacity,
             "latency": sat.latency,
             "bandwidth": sat.bandwidth,
+            "linkRate": getattr(sat, "linkRate", 0.0),
             "remainingEnergy": sat.remainingEnergy,
             "completedTasks": sat.completedTasks,
             "cpuBusyUntil": sat.cpuBusyUntil,
@@ -64,6 +65,8 @@ def snapshot_to_dict(
             "imageSize": job.imageSize,
             "executionTime": job.executionTime,
             "transferTime": job.transferTime,
+            "payload": getattr(job, "payload", 0.0),
+            "linkDelay": getattr(job, "linkDelay", 0.0),
             "numberOfHops": job.numberOfHops,
             "executionServerName": job.executionServerName,
         })

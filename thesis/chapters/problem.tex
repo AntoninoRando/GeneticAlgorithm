@@ -4,8 +4,10 @@
 \section{System Model}
 An access point receives tasks from ground users and assigns each one to a
 satellite. Each task $j$ has an arrival time $a_j$, RAM, disk and image-size
-requirements, an execution time $e_j$, a transfer time $t_j$ and a number of
-hops. Each satellite $s$ has a CPU capacity, network capacity, latency,
+requirements, an execution time $e_j$ and a transfer time $t_j$. The log also gives a number of
+hops, which is not a property of the task: in the public simulator's code as re-implemented here
+(not checked against the original log) it is the length of the route of the result back to an
+access point, known only after execution (Section~\ref{sec:legitimate-inputs}). Each satellite $s$ has a CPU capacity, network capacity, latency,
 bandwidth, elevation angle, remaining energy and an \emph{operational-until}
 time $\omega_s$ (orbital sunset).
 
@@ -17,7 +19,10 @@ with duration $d_j = e_j + t_j$ is feasible only if
   \rho_s\, d_j &\le E_s   && \text{(energy budget)}
 \end{align}
 where $\rho_s$ is the energy rate and $E_s$ the remaining energy. A task is
-processed by one satellite and cannot be interrupted.
+processed by one satellite and cannot be interrupted. This is the \emph{logged} model, used by
+default and in every experiment unless stated otherwise. The optional \emph{estimated} model of
+Section~\ref{sec:estimated-transfer} replaces $d_j$ by a duration per pair,
+$d(j,s)=e_j+\hat\tau(j,s)$, in both constraints and in the energy below.
 
 \section{Objectives}
 Given a schedule $\mathcal{A}$ over $N$ tasks:
@@ -27,7 +32,8 @@ Given a schedule $\mathcal{A}$ over $N$ tasks:
   \text{energy}\;\; \mathcal{E} &= \sum_{(j,s)\in\mathcal{A}} \rho_s d_j,
 \end{align}
 where $c_j$ is the completion time. We maximise $C$ while minimising $R$ and
-$\mathcal{E}$.
+$\mathcal{E}$. (With the opt-in online decoder of Section~\ref{sec:online} energy is a
+constraint and a reported quantity only; the fitness used there is Eq.~\eqref{eq:fon}.)
 
 \section{Simulation Data}
 The raw dataset is the task log of one 300-minute LEO simulation (2960 rows, about 92 distinct
@@ -45,9 +51,9 @@ without it, the project includes a generator (\texttt{data\_processing/realistic
 produces a log with the same columns. It is an independent re-implementation of the simulation
 model of \citet[Chapter~6]{magliarisi2026thesis}, the energy-aware extension of
 \citet{magliarisi2025orbit}, written from the thesis, from the simulator's settings file and from
-the behaviour of its public source code \citep{cosmos2025}. \textbf{No result in this thesis was
-obtained on generated data.} Any future result on it must be labelled as such and kept apart from
-results on the original log. The time unit of this section is the second, as in
+the behaviour of its public source code \citep{cosmos2025}. The results obtained on generated data are those of
+Sections~\ref{sec:exp-generated} to~\ref{sec:exp-online}; they are labelled as such and kept
+apart from results on the original log. The time unit of this section is the second, as in
 \citet[Table~6.3]{magliarisi2026thesis}.
 
 \paragraph{Geometry.}

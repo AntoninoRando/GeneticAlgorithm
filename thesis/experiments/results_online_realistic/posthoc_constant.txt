@@ -1,0 +1,280 @@
+Command: python3 thesis/experiments/online_posthoc.py --worlds-dir data/realistic/worlds --delay-model constant
+
+Worlds: data/realistic/worlds, 150 worlds from 5 simulation run(s), all scored (nothing is trained), first 100 rows of each. GENERATED data: never mix with the original log.
+Code: commit f61991b + uncommitted changes. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff.
+THIS FILE: the CONSTANT-delay model of literature_notes.md section 17 (659 km for every pair, every satellite of the world a candidate). 'default delay' in the titles of sections 4-10 means that model here. It is NOT the loader's default: see posthoc.txt.
+The only random element of a world is the link rate drawn per satellite (seed 1000 + world index, as in run_experiments.py); section 9 repeats the rules with other draws.
+CPU power rho = 4999.949 J/s; visibility file: True; runs: 5 (starts [0.0, 300.0, 600.0, 900.0, 1200.0])
+
+== 1. Default loader against real units (all worlds) ==
+default: job duration (units)      median 8, mean 10.02, min 6, max 38
+default: battery (units)           median 17.52, mean 18.66, min 14, max 26
+default: sunset after snapshot     median 443.2, mean 446.8, min 300.2, max 599.9
+default: batteries / total demand  median 0.1794, mean 0.1947, min 0.06789, max 0.3875   (below 1: energy cannot pay all jobs)
+real:    CPU demand (ms)           median 119, mean 313.5, min 1, max 4403
+real:    battery (J)               median 4.149e+04, mean 4.557e+04, min 1.311, max 1e+05
+real:    sunset after window start (ms)  median 8.894e+04, mean 8.702e+04, min 531, max 1.62e+05
+real:    batteries / total demand  median 2.689, mean 3.025, min 0.4794, max 8.447
+real:    batteries below 1 kJ: 256 of 1484
+real:    deadline (ms)             median 137.5, mean 353.7, min 1.105, max 4951
+real:    jobs whose CPU demand is at the 1 ms floor: 206 of 14359
+
+== 2. Battery at window start: provenance (all worlds) ==
+after     1182  (79.6%)
+before     291  (19.6%)
+idle        11  (0.7%)
+unknown      0  (0.0%)
+satellites entering the dome during the window: 114 of 1484; never in the dome: 0
+
+== G. Geometry: from each request's access point to the satellites of its world ==
+(job, satellite) pairs: 142397; within 659 km 119706 (84.1%); the access point itself 14315 (10.1%); 659 km or more 8376 (5.9%)
+jobs whose access point is one of the world's satellites: 14315 of 14359
+distance access point -> other satellite (km):   median 403, mean 403.6, min 23.66, max 1081
+satellites within range, per job:                median 8, mean 8.337, min 1, max 15; jobs with none: 0
+distance to the node the ORIGINAL run chose (km): median 375.2, mean 366.7, min 43.08, max 658.6
+  as a delay (ms):                               median 1.252, mean 1.223, min 0.1437, max 2.197
+check: logged transfer time lies in [size/3125, size/2150] + distance/c for 10326 of 10326 completed rows (the simulator's own formula)
+  width of that interval (ms): median 0.008586, mean 0.8901, min 0.001451, max 70.29  (as a distance, km: median 3)
+  negative controls, same check with one thing wrong (rows passing of rows tested): another request's access point: 71 of 464; one update later: 3510 of 10326; one update earlier: 3365 of 10235
+  (the generator writes both the log and the geometry files, so this checks that the loader reads them consistently, not the generator)
+completed rows whose logged executor is within range of the access point: 10326 of 10326
+satellites within range, per job, by the job's status in the log: Completed: median 8, mean 8.92, min 1, max 15; Rejected: median 7, mean 6.843, min 1, max 15
+neighbours of the access point in the WHOLE network, per job: median 16, mean 16.03, min 6, max 40
+  of which in the dome (the simulated system's candidates): median 10, mean 9.768, min 1, max 29
+  of which among the world's satellites (what the loader can link): median 8, mean 7.933, min 1, max 15; jobs for which all of them are: 5620 of 14359
+delay of the pairs the default loader links (ms): median 1.294, mean 1.262, min 0.07894, max 2.198  (constant model: 2.20)
+
+== 3.1 Online decoder, estimated transfer, propagation delay: constant 659 km (2.20 ms for every pair), all worlds ==
+rule                             C     R ms     E kJ
+First feasible satellite     0.820    383.2    146.2
+Earliest start               0.820    382.3    146.3
+Least-loaded satellite       0.820    383.4    146.4
+Most energy left             0.823    380.7    146.1
+Fastest link                 0.820    382.5    146.2
+ceiling on C for any rule 0.832; feasible on some satellite alone 0.835
+jobs 14359; infeasible on every idle satellite: no satellite with a link 0.0000, deadline 0.1651, dome (entry or sunset) 0.0000, battery 0.0000
+  of the 2371 deadline cases, status in the log: {'Completed': 1334, 'Rejected': 1037}
+  satellites that could run a job alone, per job: median 6, mean 6.485, min 0, max 16; exactly one: 333
+worlds (of 150) in which the rule reaches that world's upper bound: First feasible satellite 134, Earliest start 136, Least-loaded satellite 136, Most energy left 138, Fastest link 132
+
+== 3.2 Online decoder, estimated transfer, propagation delay: per pair from geometry, neighbours of the access point (default), all worlds ==
+rule                             C     R ms     E kJ
+First feasible satellite     0.870    329.5    135.1
+Earliest start               0.870    329.0    135.1
+Least-loaded satellite       0.867    330.4    135.1
+Most energy left             0.881    323.8    134.8
+Fastest link                 0.861    332.1    135.2
+ceiling on C for any rule 0.930; feasible on some satellite alone 0.932
+jobs 14359; infeasible on every idle satellite: no satellite with a link 0.0000, deadline 0.0438, dome (entry or sunset) 0.0005, battery 0.0240
+  of the 629 deadline cases, status in the log: {'Rejected': 624, 'Completed': 5}
+  satellites that could run a job alone, per job: median 5, mean 5.771, min 0, max 15; exactly one: 1128
+worlds (of 150) in which the rule reaches that world's upper bound: First feasible satellite 90, Earliest start 93, Least-loaded satellite 89, Most energy left 109, Fastest link 62
+
+== 3.3 Online decoder, estimated transfer, propagation delay: per pair from geometry, neighbours and the access point itself, all worlds ==
+rule                             C     R ms     E kJ
+First feasible satellite     0.980    320.5    146.7
+Earliest start               0.980    319.7    146.7
+Least-loaded satellite       0.979    320.8    146.8
+Most energy left             0.985    317.4    146.4
+Fastest link                 0.978    319.4    146.7
+ceiling on C for any rule 0.997; feasible on some satellite alone 1.000
+jobs 14359; infeasible on every idle satellite: no satellite with a link 0.0000, deadline 0.0000, dome (entry or sunset) 0.0000, battery 0.0000
+  of the 0 deadline cases, status in the log: {}
+  satellites that could run a job alone, per job: median 6, mean 6.751, min 1, max 16; exactly one: 1036
+worlds (of 150) in which the rule reaches that world's upper bound: First feasible satellite 106, Earliest start 116, Least-loaded satellite 128, Most energy left 125, Fastest link 90
+
+== 3.4 Online decoder, estimated transfer, propagation delay: per pair from geometry, every satellite, all worlds ==
+rule                             C     R ms     E kJ
+First feasible satellite     0.981    320.9    147.0
+Earliest start               0.981    320.0    147.0
+Least-loaded satellite       0.981    320.9    147.1
+Most energy left             0.986    318.1    146.9
+Fastest link                 0.979    319.8    147.0
+ceiling on C for any rule 0.997; feasible on some satellite alone 1.000
+jobs 14359; infeasible on every idle satellite: no satellite with a link 0.0000, deadline 0.0000, dome (entry or sunset) 0.0000, battery 0.0000
+  of the 0 deadline cases, status in the log: {}
+  satellites that could run a job alone, per job: median 7, mean 7.089, min 1, max 16; exactly one: 1031
+worlds (of 150) in which the rule reaches that world's upper bound: First feasible satellite 106, Earliest start 117, Least-loaded satellite 131, Most energy left 128, Fastest link 91
+
+== 3.5 Online decoder, estimated transfer, propagation delay: constant 330 km (1.10 ms for every pair), all worlds ==
+rule                             C     R ms     E kJ
+First feasible satellite     0.897    350.8    146.8
+Earliest start               0.897    349.8    146.8
+Least-loaded satellite       0.895    351.6    146.9
+Most energy left             0.900    348.6    146.7
+Fastest link                 0.897    350.2    146.8
+ceiling on C for any rule 0.909; feasible on some satellite alone 0.912
+jobs 14359; infeasible on every idle satellite: no satellite with a link 0.0000, deadline 0.0881, dome (entry or sunset) 0.0000, battery 0.0000
+  of the 1265 deadline cases, status in the log: {'Completed': 433, 'Rejected': 832}
+  satellites that could run a job alone, per job: median 7, mean 7.137, min 0, max 16; exactly one: 343
+worlds (of 150) in which the rule reaches that world's upper bound: First feasible satellite 135, Earliest start 135, Least-loaded satellite 136, Most energy left 138, Fastest link 134
+
+== 3.6 Online decoder, estimated transfer, propagation delay: constant 0 (0.00 ms for every pair), all worlds ==
+rule                             C     R ms     E kJ
+First feasible satellite     0.984    318.7    147.0
+Earliest start               0.984    317.9    147.0
+Least-loaded satellite       0.982    319.4    147.1
+Most energy left             0.988    316.8    146.9
+Fastest link                 0.984    318.2    147.0
+ceiling on C for any rule 0.997; feasible on some satellite alone 1.000
+jobs 14359; infeasible on every idle satellite: no satellite with a link 0.0000, deadline 0.0000, dome (entry or sunset) 0.0000, battery 0.0000
+  of the 0 deadline cases, status in the log: {}
+  satellites that could run a job alone, per job: median 8, mean 7.932, min 1, max 16; exactly one: 340
+worlds (of 150) in which the rule reaches that world's upper bound: First feasible satellite 135, Earliest start 135, Least-loaded satellite 136, Most energy left 137, Fastest link 133
+
+== 4. Waiting, response and energy of accepted jobs (default delay, 'First feasible satellite') ==
+accepted jobs 11768; waiting at all: 352; mean wait 1.021 ms
+C pooled over all jobs: 0.8196 (the tables give the mean over worlds of each world's C: 0.8202)
+this decoder against the log, jobs (status in the log / accepted here / rejected here): Completed: 8973 / 1353; Rejected: 2795 / 1238
+  (the logged run and this decoder are different systems: other queues, the access point's choice, a tighter deadline test in the simulator; agreement is not expected)
+response / own deadline: median 0.9191, mean 0.926, min 0.6497, max 0.9999
+CPU load (work / slot-time) per world: median 0.06616, mean 0.07004, min 0.03026, max 0.1706
+Job.energy does not depend on the satellite, so E is the summed energy of the accepted jobs.
+
+== 5. Rules against each other: C per world, 150 paired worlds (default delay) ==
+Exploratory. The worlds are consecutive windows of a few runs, not independent pairs.
+pair                                                   W   L    T mean diff       p    Holm      r
+First feasible satellite vs Earliest start             0   3  147   -0.0002  0.1025  0.6148  -1.00
+First feasible satellite vs Least-loaded satellite     7   5  138   +0.0007  0.1820  0.7280  +0.44
+First feasible satellite vs Most energy left           3   9  138   -0.0030  0.0376  0.3005  -0.68
+First feasible satellite vs Fastest link               7   5  138   -0.0000  0.5047  0.9235  +0.22
+Earliest start vs Least-loaded satellite               7   3  140   +0.0009  0.1394  0.6971  +0.53
+Earliest start vs Most energy left                     3   7  140   -0.0028  0.0469  0.3280  -0.71
+Earliest start vs Fastest link                         8   4  138   +0.0002  0.3078  0.9235  +0.33
+Least-loaded satellite vs Most energy left             1   9  140   -0.0037  0.0093  0.0841  -0.93
+Least-loaded satellite vs Fastest link                 6   6  138   -0.0007  0.4099  0.9235  -0.27
+Most energy left vs Fastest link                      11   2  137   +0.0030  0.0041  0.0414  +0.90
+(W, L, T: worlds won, lost, tied. p: two-sided Wilcoxon signed-rank on the non-tied worlds, normal approximation with tie correction, a rough value with so few non-tied worlds. Holm: adjusted over the 10 pairs. r: matched-pairs rank-biserial, (R+ - R-)/(R+ + R-).)
+mean C per simulation run (number of worlds): run 0: n=30, run 1: n=30, run 2: n=30, run 3: n=30, run 4: n=30
+  First feasible satellite   0.8032  0.8153  0.8390  0.8222  0.8211
+  Earliest start             0.8032  0.8153  0.8390  0.8226  0.8218
+  Least-loaded satellite     0.8032  0.8157  0.8380  0.8218  0.8189
+  Most energy left           0.8112  0.8170  0.8387  0.8233  0.8260
+  Fastest link               0.8052  0.8170  0.8390  0.8215  0.8184
+  upper bound                0.8156  0.8278  0.8400  0.8319  0.8457
+runs (of 5) in which the first rule of the pair has the higher mean C: First feasible satellite vs Earliest start: 0; First feasible satellite vs Least-loaded satellite: 3; First feasible satellite vs Most energy left: 1; First feasible satellite vs Fastest link: 2; Earliest start vs Least-loaded satellite: 3; Earliest start vs Most energy left: 1; Earliest start vs Fastest link: 2; Least-loaded satellite vs Most energy left: 0; Least-loaded satellite vs Fastest link: 2; Most energy left vs Fastest link: 3
+(the runs are the independent units. A two-sided sign test on 5 runs cannot give a p below 0.0625.)
+
+== 6. Same worlds, other settings (default delay) ==
+online decoder, LOGGED transfer time, first feasible: C 0.9664, R 320.5 ms
+BATCH decoder, estimated transfer, FCFS (first-fit)         C 0.9883, R 12802 ms
+BATCH decoder, estimated transfer, Shortest job first       C 0.9959, R 8360 ms
+BATCH decoder, estimated transfer, Least-loaded satellite   C 0.9870, R 7773 ms
+BATCH decoder, estimated transfer, Most energy left         C 0.9925, R 9488 ms
+
+== 7. Propagation delay seen in the log (completed rows, all worlds) ==
+logged transfer time minus payload / link rate, ms (the rate is not logged, so two bounds):
+  with 2150 MB/s: median 1.102, mean 0.5793, min -64.73, max 2.195
+  with 3125 MB/s: median 1.338, mean 1.469, min 0.1474, max 54.52
+  the constant model charges every pair 2.20 ms (659 km); the per-pair model reproduces the logged value (section G)
+  (the log only has the delay to the node its own policy chose, for requests it completed)
+
+== 8. Battery bracket: minus the energy of requests in progress at the window start ==
+satellites with a request in progress at the window start: 230 of 1484; its energy (J): median 4863, mean 6160, min 246.1, max 3.039e+04
+rule                        C upper  C lower
+First feasible satellite     0.8202   0.8185
+Earliest start               0.8204   0.8189
+Least-loaded satellite       0.8195   0.8180
+Most energy left             0.8232   0.8209
+Fastest link                 0.8202   0.8186
+upper bound for any rule     0.8322   0.8316
+(upper: the battery of BatteryTimeline.at; lower: minus all energy of the requests the original run had in progress on that satellite. The true usable battery lies between.)
+
+== 9. Other draws of the link rates (default delay): C over all worlds ==
+First feasible satellite   draw 0 (the tables) 0.8202; 6 draws: min 0.8202, max 0.8205
+Earliest start             draw 0 (the tables) 0.8204; 6 draws: min 0.8204, max 0.8207
+Least-loaded satellite     draw 0 (the tables) 0.8195; 6 draws: min 0.8195, max 0.8197
+Most energy left           draw 0 (the tables) 0.8232; 6 draws: min 0.8232, max 0.8235
+Fastest link               draw 0 (the tables) 0.8202; 6 draws: min 0.8192, max 0.8212
+Most energy left vs Fastest link in draws 1-5 (won, lost, unadjusted p): 13/2, p=0.008; 12/4, p=0.010; 9/2, p=0.037; 10/3, p=0.013; 9/2, p=0.045
+
+== 10. Random trees (default delay, all worlds) ==
+mean C of 120 random trees (SchedulerGP seed 0, ramped half-and-half, depth <= 4): median 0.8202, mean 0.8204, min 0.8174, max 0.8233
+best hand-written rule 0.8232; upper bound 0.8322; first feasible satellite 0.8202
+numeric fields with one value in every real-unit world as loaded (a terminal that only reads one of them carries no information; sat.completedTasks and sat.cpuBusyUntil change while decoding): job.disk=0, job.linkDelay=2.19819, job.ram=0, sat.completedTasks=0, sat.cpuCapacity=5, sat.cpuSlots=5, sat.energyReserved=0, sat.latency=0, sat.networkBusyUntil=0, sat.networkCapacity=0
+
+== 11. Candidate objectives: what each fitness would select among random trees (default delay) ==
+Exploratory, no evolution. 5 populations of 120 random trees (SchedulerGP seeds 0 to 4, ramped half-and-half, depth <= 4) from the search space a run would use (without job.numberOfHops and job.transferTime, as the configuration 'online' of run_ablation.py), scored by the project's own evaluator (FitnessEvaluator.evaluate_many: objectives pooled over the worlds, cost terms normalised over the 120 trees or by the fixed bounds). World sets: the training set of each fold of the folds over runs (world_split.py: 20 worlds, 5 from each of the other runs) and all worlds. In a GP run the population changes every generation, so this shows the direction a fitness pulls in, not a result.
+self-check (training set of fold 0, tree seed 0): the evaluator's fitness with weights (1, 0, 0) equals the pooled C computed here to within 0.0e+00; its default fitness equals 0.60 C - 0.25 (R - min R)/(max R - min R) - 0.15 (E - min E)/(max E - min E), recomputed here from the schedules, to within 1.6e-13
+-- training set of fold 0 (test run 0; 20 worlds from runs [1, 2, 3, 4]), 1902 jobs --
+C over the trees 0.8307 to 0.8333; distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 4 to 5; behaviours sharing the highest C 3 to 7
+Spearman with C over the distinct behaviours (range over the tree seeds): R +0.01 to +0.21; E +0.21 to +0.42; mean wait -0.34 to +0.12; mean overhead +0.29 to +0.39
+scale: E differs by 0.26 to 0.33 % between trees; the whole range of C is worth 0.001 to 0.002 of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative normalisation
+fitness                                                               seeds with a lower-C choice  largest shortfall (jobs)    Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (current default)                          5 / 5                         3     -0.42 to -0.17
+  control: the same without the energy term (0.60/0.25/0)                                   4 / 5                         2     -0.20 to -0.00
+  control: the same without the response term (0.60/0/0.15)                                 5 / 5                         3     -0.42 to -0.21
+weighted sum 0.60/0.25/0.15, fixed bounds                                                   0 / 5                         0     +0.86 to +0.96
+  the same without the energy term (0.60/0.25/0)                                            0 / 5                         0     +0.91 to +0.97
+C alone (weights 1/0/0)                                                                     0 / 5                         0              +1.00
+lexicographic: C, then lower mean overhead                                                  0 / 5                         0     +0.91 to +0.97
+lexicographic: C, then smaller tree                                                         0 / 5                         0     +0.91 to +0.97
+-- training set of fold 1 (test run 1; 20 worlds from runs [0, 2, 3, 4]), 1925 jobs --
+C over the trees 0.8338 to 0.8353; distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 4; behaviours sharing the highest C 16 to 21
+Spearman with C over the distinct behaviours (range over the tree seeds): R -0.13 to +0.08; E +0.93 to +0.98; mean wait -0.59 to -0.29; mean overhead -0.15 to +0.06
+scale: E differs by 0.26 to 0.27 % between trees; the whole range of C is worth 0.001 of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative normalisation
+fitness                                                               seeds with a lower-C choice  largest shortfall (jobs)    Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (current default)                          5 / 5                         2     -0.40 to -0.25
+  control: the same without the energy term (0.60/0.25/0)                                   3 / 5                         2     -0.07 to +0.13
+  control: the same without the response term (0.60/0/0.15)                                 5 / 5                         3     -0.92 to -0.88
+weighted sum 0.60/0.25/0.15, fixed bounds                                                   1 / 5                         1     +0.87 to +0.92
+  the same without the energy term (0.60/0.25/0)                                            0 / 5                         0     +0.87 to +0.93
+C alone (weights 1/0/0)                                                                     0 / 5                         0              +1.00
+lexicographic: C, then lower mean overhead                                                  0 / 5                         0     +0.87 to +0.93
+lexicographic: C, then smaller tree                                                         0 / 5                         0     +0.87 to +0.93
+-- training set of fold 2 (test run 2; 20 worlds from runs [0, 1, 3, 4]), 1932 jobs --
+C over the trees 0.8199 to 0.8225; distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 4 to 5; behaviours sharing the highest C 3 to 7
+Spearman with C over the distinct behaviours (range over the tree seeds): R +0.01 to +0.34; E +0.21 to +0.42; mean wait -0.35 to +0.02; mean overhead +0.32 to +0.52
+scale: E differs by 0.26 to 0.33 % between trees; the whole range of C is worth 0.001 to 0.002 of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative normalisation
+fitness                                                               seeds with a lower-C choice  largest shortfall (jobs)    Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (current default)                          5 / 5                         3     -0.56 to -0.16
+  control: the same without the energy term (0.60/0.25/0)                                   4 / 5                         2     -0.34 to -0.01
+  control: the same without the response term (0.60/0/0.15)                                 5 / 5                         3     -0.42 to -0.21
+weighted sum 0.60/0.25/0.15, fixed bounds                                                   0 / 5                         0     +0.86 to +0.96
+  the same without the energy term (0.60/0.25/0)                                            0 / 5                         0     +0.91 to +0.97
+C alone (weights 1/0/0)                                                                     0 / 5                         0              +1.00
+lexicographic: C, then lower mean overhead                                                  0 / 5                         0     +0.91 to +0.97
+lexicographic: C, then smaller tree                                                         0 / 5                         0     +0.91 to +0.97
+-- training set of fold 3 (test run 3; 20 worlds from runs [0, 1, 2, 4]), 1904 jobs --
+C over the trees 0.8241 to 0.8256; distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 3 to 4; behaviours sharing the highest C 4 to 9
+Spearman with C over the distinct behaviours (range over the tree seeds): R +0.00 to +0.40; E -0.24 to +0.01; mean wait +0.02 to +0.43; mean overhead +0.34 to +0.57
+scale: E differs by 0.25 to 0.30 % between trees; the whole range of C is worth 0.001 to 0.001 of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative normalisation
+fitness                                                               seeds with a lower-C choice  largest shortfall (jobs)    Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (current default)                          5 / 5                         2     -0.11 to +0.06
+  control: the same without the energy term (0.60/0.25/0)                                   2 / 5                         2     -0.40 to -0.00
+  control: the same without the response term (0.60/0/0.15)                                 5 / 5                         2     -0.01 to +0.23
+weighted sum 0.60/0.25/0.15, fixed bounds                                                   0 / 5                         0     +0.85 to +0.94
+  the same without the energy term (0.60/0.25/0)                                            0 / 5                         0     +0.90 to +0.95
+C alone (weights 1/0/0)                                                                     0 / 5                         0              +1.00
+lexicographic: C, then lower mean overhead                                                  0 / 5                         0     +0.90 to +0.95
+lexicographic: C, then smaller tree                                                         0 / 5                         0     +0.91 to +0.96
+-- training set of fold 4 (test run 4; 20 worlds from runs [0, 1, 2, 3]), 1909 jobs --
+C over the trees 0.8177 to 0.8203; distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 4 to 6; behaviours sharing the highest C 4 to 8
+Spearman with C over the distinct behaviours (range over the tree seeds): R +0.00 to +0.34; E +0.07 to +0.30; mean wait -0.08 to +0.30; mean overhead +0.37 to +0.61
+scale: E differs by 0.08 to 0.09 % between trees; the whole range of C is worth 0.001 to 0.002 of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative normalisation
+fitness                                                               seeds with a lower-C choice  largest shortfall (jobs)    Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (current default)                          4 / 5                         2     -0.38 to -0.00
+  control: the same without the energy term (0.60/0.25/0)                                   4 / 5                         2     -0.34 to +0.01
+  control: the same without the response term (0.60/0/0.15)                                 5 / 5                         4     -0.29 to -0.06
+weighted sum 0.60/0.25/0.15, fixed bounds                                                   0 / 5                         0     +0.94 to +0.97
+  the same without the energy term (0.60/0.25/0)                                            0 / 5                         0     +0.94 to +0.97
+C alone (weights 1/0/0)                                                                     0 / 5                         0              +1.00
+lexicographic: C, then lower mean overhead                                                  0 / 5                         0     +0.94 to +0.97
+lexicographic: C, then smaller tree                                                         0 / 5                         0     +0.94 to +0.97
+-- all 150 worlds, 14359 jobs --
+C over the trees 0.8168 to 0.8229; distinct behaviours (C, R, E) among 120 trees 34 to 40; distinct values of C among them 21 to 28; behaviours sharing the highest C 1
+Spearman with C over the distinct behaviours (range over the tree seeds): R -0.75 to -0.35; E -0.06 to +0.11; mean wait -0.15 to +0.07; mean overhead -0.06 to +0.24
+scale: E differs by 0.17 to 0.20 % between trees; the whole range of C is worth 0.003 to 0.004 of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative normalisation
+fitness                                                               seeds with a lower-C choice  largest shortfall (jobs)    Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (current default)                          5 / 5                         3     +0.13 to +0.48
+  control: the same without the energy term (0.60/0.25/0)                                   5 / 5                         3     +0.35 to +0.76
+  control: the same without the response term (0.60/0/0.15)                                 5 / 5                        65     -0.10 to +0.06
+weighted sum 0.60/0.25/0.15, fixed bounds                                                   0 / 5                         0     +0.99 to +1.00
+  the same without the energy term (0.60/0.25/0)                                            0 / 5                         0     +1.00 to +1.00
+C alone (weights 1/0/0)                                                                     0 / 5                         0              +1.00
+lexicographic: C, then lower mean overhead                                                  0 / 5                         0     +1.00 to +1.00
+lexicographic: C, then smaller tree                                                         0 / 5                         0     +1.00 to +1.00
+(seeds with a lower-C choice: tree seeds in which a tree ranked first by the fitness accepts fewer jobs than the best tree of that population. largest shortfall: by how many jobs, at most. Spearman: over the distinct behaviours, range over the tree seeds. With fixed bounds the response term is R~ = 1 - C (1 - Rbar/Rmax) for one world, so it mostly restates C. The lexicographic rows are ranked by C by construction.)
+-- the energy term works against C by construction --
+E is the sum of the accepted jobs' energies, so accepting one more job always raises it. With fixed bounds and one world, accepting job j, everything else unchanged, changes the fitness by [w_C + w_R (1 - r_j/Rmax)]/J - w_E e_j/Emax: negative for certain when e_j > 5.67 Emax/J and never when e_j < 4 Emax/J (default weights; derived here from the definition).
+e_j / (Emax/J) over the 14359 jobs of all worlds: median 0.3994, mean 1.02, min 5.574e-06, max 15.62; above 4: 693 jobs; above 5.67: 238 jobs. Emax equals the summed energy of the world's jobs in 141 of 150 worlds.

@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Questions and Answers</title>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script defer src="assets/site.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" onload="onboardingRenderMath()"></script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+
+<div class="eyebrow">Start here</div>
+<h1>Questions &amp; answers</h1>
+<p class="lede">Five questions every newcomer asks in the first week, answered short first and then with the evidence. Each answer links to the page that has the details.</p>
+
+<div class="toc"><strong>On this page</strong>
+<ol>
+  <li><a href="#data-source">Where do the simulation data come from?</a></li>
+  <li><a href="#formula-values">Which values can the scheduling formula use, and why?</a></li>
+  <li><a href="#does-it-train">Does the scheduler actually train?</a></li>
+  <li><a href="#data-use">How are the data used during a training run?</a></li>
+  <li><a href="#fitness-ceiling">Why does the best fitness always stop around 0.2?</a></li>
+</ol></div>
+
+<!-- ───────────────────────────────────────────────────────────────────── -->
+<h2 id="data-source">1. Where do the simulation data come from?</h2>
+
+<div class="callout why"><span class="callout-title">Short answer</span>
+<p>From the task log of a satellite edge-computing simulator: the one of Magliarisi et al. (<a href="references.html#magliarisi2025orbit">magliarisi2025orbit</a>), which uses real Starlink orbits. We never run that simulator during training. We read its log once, cut it into small scenarios called <strong>worlds</strong>, and the genetic programming (GP) search learns on those. If you do not have the original log, this project can generate one with the same columns from a re-implementation of the same model.</p></div>
+
+<p>A <strong>task log</strong> is a CSV file with one row per request (a <em>task</em> or <em>job</em>) that users on the ground sent to the satellites. Each row gives the task type, how long it ran, how long its data took to transfer, its data size, its number of routing hops, the queue length, and the satellite (the <em>server</em>) that ran it, with that satellite's remaining battery.</p>
+
+<h3>Three kinds of data</h3>
+<div class="table-wrap"><table>
+<tr><th>Data</th><th>Folder</th><th>Where it comes from</th><th>Use it for</th></tr>
+<tr><td><strong>Original log</strong></td><td><code>data/example.csv</code> → <code>data/worlds/</code></td><td>One run of the simulator of Magliarisi et al. (its code is public as COSMOS, <a href="references.html#cosmos2025">cosmos2025</a>). Its settings are in <a href="../../config.json5"><code>config.json5</code></a>. The file is not in git: ask your supervisor.</td><td>The results in the thesis</td></tr>
+<tr><td><strong>Generated ("realistic")</strong></td><td><code>data/realistic/</code></td><td>This project's re-implementation of that simulator (<a href="../../data_processing/realistic_trace/"><code>data_processing/realistic_trace</code></a>), run on real Starlink orbits downloaded from CelesTrak. By default 5 independent runs of 30 worlds each, so 150 worlds.</td><td>Training and experiments when the original is out of reach. Always label results as generated, and never put them in a table with results on the original.</td></tr>
+<tr><td><strong>Demo</strong></td><td><code>data/demo/</code></td><td>A toy generator (<a href="../../data_processing/demo_data.py"><code>demo_data.py</code></a>) with the right columns and made-up satellites</td><td>Showing that the program runs. Never for results</td></tr>
+</table></div>
+<p>The <em>Data, build &amp; tests</em> page of the app shows which of the three are on your machine, with buttons to generate or split them.</p>
+
+<h3>From a log to the worlds the GP sees</h3>
+<ol>
+  <li><strong>Split.</strong> <a href="../../data_processing/csv_preprocessing/world_splitter.py"><code>world_splitter.py</code></a> cuts the log into 10-unit time windows. Each window is one world of about 100 tasks; one simulator run gives 30 of them. Inside a world, arrival times are shifted so the first one is 0.</li>
+  <li><strong>Jobs.</strong> <code>create_jobs_from_csv</code> in <a href="../../data_processing/data_factory.py"><code>data_factory.py</code></a> turns each row into a <code>Job</code>. Values are rescaled <em>per world</em> into fixed ranges, for example execution time into 5–30.</li>
+  <li><strong>Satellites.</strong> The log has no table of satellites, so <code>create_satellites_from_csv</code> builds one satellite for each server that appears in the world, from the averages of that server's rows.</li>
+  <li><strong>Snapshot.</strong> <code>main.py</code> freezes the world at the time of its last arrival. A <strong>snapshot</strong> is that frozen picture: every job, every satellite, and the current time. The GP scores formulas on snapshots.</li>
+</ol>
+<p>Details, formulas and gotchas: <a href="data.html">Data pipeline</a>. How the generator works and how close it is to the published figures: <a href="realistic-data.html">Realistic data</a>.</p>
+
+<div class="callout warn"><span class="callout-title">What is real in a world, and what is not</span>
+<ul>
+  <li><strong>Real (from the log):</strong> the tasks, their order and spacing, their sizes and run times, which satellites served them, the batteries.</li>
+  <li><strong>Made up by the loader:</strong> each satellite's <em>sunset</em> (when it leaves the area it can serve) is drawn at random, 300–600 units after the snapshot. Its "elevation angle" is computed from its mean queue length, not from its orbit. Its battery is rescaled to 14–26 units. With <code>--estimated-transfer</code>, its link rate is drawn from the simulator's range. So the real orbits shape the log but never reach the formula directly (<a href="quirks.html#orbits-unused">quirk</a>). All of this is the <em>default</em> loader. The opt-in <code>--real-units</code> loader reads the real sunset and elevation from <code>visibility.csv</code> instead (<a href="#real-units">answer 4</a>). Only generated data have that file: the original log has no such column.</li>
+  <li><strong>The time unit.</strong> The code says "minutes", but the simulator very likely works in seconds: a run would then be 300 s, and a world 10 s (<a href="quirks.html#seconds">quirk</a>). Results do not change, because every time is rescaled per world.</li>
+</ul></div>
+
+<!-- ───────────────────────────────────────────────────────────────────── -->
+<h2 id="formula-values">2. Which values can the scheduling formula use, and why?</h2>
+
+<div class="callout why"><span class="callout-title">Short answer</span>
+<p>A formula is a tree. Its leaves read <strong>19 possible inputs</strong> (7 about the job, 11 about the satellite, 1 about the pair). A default run draws from <strong>16</strong> of them; the other 3 are off because a real scheduler could not know them when it decides. Its inner nodes are <strong>9 operators</strong>: \(+\), \(-\), \(\times\), protected \(\div\), max, min, neg, abs and inv. There are no numeric constants. The inputs and operators are the ones used by published GP schedulers for cloud and edge computing, mapped to the fields our data has.</p></div>
+
+<h3>What the formula computes</h3>
+<p>For every pair of a job \(j\) and a satellite \(s\), the tree gives a <strong>score</strong> \(f(j,s)\): any real number, not a value between 0 and 1. The <a href="decoder.html">decoder</a> then repeats: among the pairs that are feasible (the satellite has the energy and stays in range long enough), pick the pair with the <em>highest</em> score, assign that job to that satellite, update the satellite, and go on until nothing fits. Only the <em>order</em> of the scores matters, so \(f\) and \(2f + 7\) schedule exactly the same way. Code: <code>greedyDecode</code> in <a href="../../include/scheduler/fitness_evaluator.h"><code>fitness_evaluator.h</code></a>.</p>
+<p>Two one-leaf examples:</p>
+<ul>
+  <li>\(f = -\,\texttt{job.executionTime}\): the shortest job gets the highest score, so this is "shortest job first".</li>
+  <li>\(f = \texttt{job.arrivalTime}\): the <em>latest</em> arrival wins, so this is "last in, first out", not "first come, first served" (<a href="quirks.html#lifo">quirk</a>).</li>
+</ul>
+
+<h3 id="inputs">The inputs (terminals)</h3>
+<p>A <strong>terminal</strong> is a leaf of the tree: a name plus a small function that reads one number from the job or the satellite. They are listed, in this order, in <code>buildTerminalRegistry()</code> in <a href="../../include/scheduler/registry.h"><code>registry.h</code></a>. The "range" column is what the formula sees after the loader has rescaled a world (<a href="data.html">Data pipeline</a>). The "comparable input in the papers" column comes from the literature table in <code>registry.h</code>.</p>
+<div class="table-wrap"><table>
+<tr><th>Terminal</th><th>Meaning</th><th>Range</th><th>Default</th><th>Comparable input in the papers</th></tr>
+<tr><td><code>job.arrivalTime</code></td><td>When the job arrived, from the start of the world</td><td class="num">0–10</td><td>on</td><td>AT (<a href="references.html#zhang2025mtgper">zhang2025mtgper</a> Table 2)</td></tr>
+<tr><td><code>job.ram</code></td><td>Memory the job needs (from its type and the queue length)</td><td class="num">1–16</td><td>on</td><td>resource demand in the feasibility constraints (<a href="references.html#magliarisi2025orbit">magliarisi2025orbit</a> Eqs. 8–9)</td></tr>
+<tr><td><code>job.disk</code></td><td>Storage the job needs (1.5–3 × image size)</td><td class="num">12–72</td><td>on</td><td>as above</td></tr>
+<tr><td><code>job.imageSize</code></td><td>Size of the job's data</td><td class="num">8–24</td><td>on</td><td>TS, task size (zhang2025mtgper Table 2)</td></tr>
+<tr><td><code>job.executionTime</code></td><td>How long the job computes</td><td class="num">5–30</td><td>on</td><td>ET (<a href="references.html#mtgp_multicloud">mtgp_multicloud</a> Table 2)</td></tr>
+<tr><td><code>job.transferTime</code></td><td>How long its data took to transfer, as logged</td><td class="num">1–8</td><td><strong>off</strong></td><td>VCT (mtgp_multicloud Table 2); transmission delay (zhang2025mtgper §2.1.2)</td></tr>
+<tr><td><code>job.numberOfHops</code></td><td>Links its result crossed on the way back, as logged</td><td class="num">1–5</td><td><strong>off</strong></td><td>none</td></tr>
+<tr><td><code>sat.elevationAngle</code></td><td>Called an angle, but computed from the server's mean queue length</td><td class="num">6–13</td><td>on</td><td>none named</td></tr>
+<tr><td><code>sat.latency</code>, <code>sat.bandwidth</code>, <code>sat.networkCapacity</code></td><td>Link quality, built from the server's mean logged transfer time</td><td>small positive</td><td>on</td><td>none named</td></tr>
+<tr><td><code>sat.cpuCapacity</code></td><td>Speed: the faster the server ran its tasks, the higher</td><td>small positive</td><td>on</td><td>CC (zhang2025mtgper Table 2)</td></tr>
+<tr><td><code>sat.remainingEnergy</code></td><td>Battery left</td><td class="num">14–26</td><td>on</td><td>RE (zhang2025mtgper Table 2)</td></tr>
+<tr><td><code>sat.completedTasks</code></td><td>Jobs given to this satellite so far in this decode: a live queue length</td><td class="num">0, 1, 2, …</td><td>on</td><td>NT, tasks at the satellite (zhang2025mtgper Table 2)</td></tr>
+<tr><td><code>sat.cpuBusyUntil</code></td><td>When the CPU is free (live only with <code>--track-busy-until</code>)</td><td class="num">always 0</td><td>on</td><td>available time (mtgp_multicloud Table 2)</td></tr>
+<tr><td><code>sat.networkBusyUntil</code>, <code>sat.energyReserved</code>, <code>sat.loadRatio</code></td><td>Network backlog, promised energy, load</td><td class="num">always 0</td><td>on</td><td>none named</td></tr>
+<tr><td><code>pair.transferEstimate</code></td><td>Estimated transfer time of this job to this satellite, \(\tau(j,s)\) (<a href="data.html#transfer-estimate">how</a>)</td><td>median 0.03, up to about 9</td><td><strong>off</strong> (on with <code>--estimated-transfer</code>)</td><td>none named: this project's own model (<code>thesis/literature_notes.md</code> section 15)</td></tr>
+</table></div>
+
+<h3>Why three inputs are off and four do nothing</h3>
+<ul>
+  <li><strong><code>job.numberOfHops</code></strong> is only known <em>after</em> a job has run, so a real scheduler could not read it. Using it would be <strong>information leakage</strong>: training on information that is not available when the decision is made (<a href="references.html#kaufman2011leakage">kaufman2011leakage</a>). Turn it back on with <code>--hop-count-input</code>.</li>
+  <li><strong><code>job.transferTime</code></strong> was logged for the satellite the original simulator chose, and is 0 for a task it rejected, so it gives away the outcome of that run. Turn it back on with <code>--transfer-time-input</code>. The decoder still uses it in the job's duration unless <code>--estimated-transfer</code> is on (<a href="gp-basics.html#leak">the whole story</a>).</li>
+  <li><strong><code>pair.transferEstimate</code></strong> is offered only when the decoder uses the same estimate (<code>--estimated-transfer</code>).</li>
+  <li>Four satellite inputs are <strong>always 0</strong> in our data, because the loader never sets a backlog, reserved energy or a task list. <code>--prune-constant-terminals</code> stops GP from drawing them.</li>
+</ul>
+<p>Applying the leakage rule to GP inputs is this project's own choice; the papers on GP scheduling we follow do not discuss it (<a href="gp-basics.html#leak">GP basics</a>). Note too that <code>job.executionTime</code> includes queueing on the server the original simulator chose, and it is still used.</p>
+
+<h3 id="operators">The operators (function set)</h3>
+<div class="table-wrap"><table>
+<tr><th>Operator</th><th>Printed as</th><th>Definition</th><th>Source</th></tr>
+<tr><td>add, subtract, multiply</td><td><code>+ - *</code></td><td>\(a+b,\ a-b,\ a\times b\)</td><td rowspan="3">The function set of <a href="references.html#mtgp_multicloud">mtgp_multicloud</a> §4.2 and <a href="references.html#zhang2025mtgper">zhang2025mtgper</a> §3.2.2</td></tr>
+<tr><td>protected divide</td><td><code>/?</code></td><td>\(a/b\), and 0 when \(|b| &lt; 10^{-9}\)</td></tr>
+<tr><td>max, min</td><td><code>MAX MIN</code></td><td>\(\max(a,b),\ \min(a,b)\)</td></tr>
+<tr><td>negate, absolute value, inverse</td><td><code>NEG ABS INV</code></td><td>\(-a,\ |a|,\ 1/a\) (0 when \(|a| &lt; 10^{-9}\))</td><td>Added by this project</td></tr>
+</table></div>
+<ul>
+  <li><strong>Why "protected"?</strong> GP combines operators at random, so every operator must give a number for every input. Koza calls this <strong>closure</strong> (<a href="references.html#koza1994gp">koza1994gp</a> §4). The papers return 1 when dividing by 0; this project returns 0. Closure holds either way. It was kept at 0 so that evolved formulas and the thesis results keep their meaning (<a href="../../include/scheduler/tree_builder.h"><code>tree_builder.h</code></a>).</li>
+  <li><strong>Why no constants?</strong> The papers we follow build their formulas from terminals only (mtgp_multicloud Table 2, zhang2025mtgper Table 2). Since only the order of the scores matters, a constant added to the whole score would change nothing anyway; inside the tree it could still change the order.</li>
+</ul>
+<p>More: <a href="gp-basics.html">Genetic programming from zero</a> (trees, terminals, operators) and <a href="theory.html">Theory &amp; maths</a>. To add an input or an operator: <a href="where-to-start.html">Where do I start if…</a></p>
+
+<!-- ───────────────────────────────────────────────────────────────────── -->
+<h2 id="does-it-train">3. Does the scheduler actually train?</h2>
+
+<div class="callout why"><span class="callout-title">Short answer</span>
+<p><strong>Yes, the search learns, but with the default fitness it learns the wrong thing.</strong> On the original data the evolved formulas cut the mean response time by about 30% against random formulas, but they do <em>not</em> complete more jobs. With the fixed-bound fitness, on generated data, it completes as many jobs as is possible there. That is about as many as the one-line rule "shortest job first" already reaches, because there is very little room to improve.</p></div>
+
+<p><strong>Training</strong> here means: start from random formulas (generation 0), score each one by scheduling some worlds with it, keep and recombine the better ones, and repeat (<a href="evolution.html">One generation, step by step</a>). A formula is scored by its <strong>fitness</strong>, a weighted mix of three objectives: the completion ratio \(C\) (share of jobs scheduled, higher is better), the mean response time \(R\) (lower is better) and the energy \(\mathcal E\) (lower is better). "Does it train?" therefore has two parts: does the fitness go up, and does a higher fitness mean a better schedule?</p>
+
+<h3>Evidence 1: original data, default fitness</h3>
+<p>From the main study (<a href="results.html#main">Experiments &amp; findings</a>): 1000 generations, 10 seeds, scored on 10 test worlds the GP never trained on.</p>
+<div class="table-wrap"><table>
+<tr><th>Method</th><th class="num">\(C\) ↑</th><th class="num">\(R\) ↓</th><th class="num">\(\mathcal E\) ↓</th></tr>
+<tr><td>Random formulas (generation 0)</td><td class="num">0.198 ± 0.003</td><td class="num">19.29 ± 0.19</td><td class="num">159.0 ± 0.2</td></tr>
+<tr class="hl"><td>Evolved formulas</td><td class="num">0.197 ± 0.018</td><td class="num"><strong>13.69 ± 0.34</strong></td><td class="num">156.8 ± 0.2</td></tr>
+<tr><td>Shortest job first (fixed rule)</td><td class="num"><strong>0.268</strong></td><td class="num">16.75</td><td class="num">159.0</td></tr>
+</table></div>
+<p>Response time falls from 19.3 to 13.7 with almost no spread between seeds, which is a sign of real learning, not luck. No statistical test was run for this comparison, though, and these runs still used the hop count and transfer time as inputs (both are off by default now). Completion does not move at all.</p>
+
+<h3>Why it learns the wrong thing</h3>
+<ul>
+  <li><strong>The fitness rewards scheduling few, fast jobs.</strong> \(R\) is averaged only over the jobs that were scheduled, and the cost terms are normalised to the best and worst formula of the current population, so they outweigh any realistic gain in \(C\). Being the costliest formula costs 0.40 fitness; a lead of 0.1 in \(C\) (10 more jobs scheduled out of 100) earns only 0.06 (<a href="quirks.html#misalignment">quirk</a>, <a href="theory.html#multiobjective">proof</a>). Longer runs therefore lower \(R\) <em>and</em> \(C\).</li>
+  <li><strong>Some runs collapse.</strong> In 16 of 40 default runs the search ended on a one-leaf formula such as <code>job.arrivalTime</code>. <code>--clone-retries 3</code> or <code>--worlds-per-eval 3</code> prevent most of these collapses (<a href="results.html">ablation</a>).</li>
+  <li><strong>The best fitness value can go down</strong> from one generation to the next even though the best formula is kept, because it is re-normalised against each new population (<a href="quirks.html#best-fitness">quirk</a>). So a falling curve on the <em>Training runs</em> page does not by itself mean the search got worse.</li>
+</ul>
+
+<h3>Evidence 2: generated data, with the fix</h3>
+<p><code>--fixed-bounds</code> divides the costs by fixed bounds for each world instead of the population's best and worst, and charges every unscheduled job the worst response time (<a href="theory.html#fixed-bounds">theory</a>). On the 130 generated test worlds, 10 seeds each (<a href="realistic-data.html">Realistic data</a>):</p>
+<div class="table-wrap"><table>
+<tr><th>Configuration</th><th class="num">\(C\) mean</th><th class="num">\(R\)</th></tr>
+<tr><td>Default fitness</td><td class="num">0.256</td><td class="num">14.37</td></tr>
+<tr class="hl"><td>Fixed-bound fitness</td><td class="num"><strong>0.271</strong></td><td class="num">15.76</td></tr>
+<tr><td>Shortest job first (fixed rule)</td><td class="num">0.272</td><td class="num">17.29</td></tr>
+<tr><td>Upper bound for <em>any</em> rule</td><td class="num">0.280</td><td class="num">–</td></tr>
+</table></div>
+<p>Every fixed-bound run schedules more jobs than every default run (Mann–Whitney U, \(p = 0.0002\)). It reaches the ceiling with about 9% lower response time than shortest job first. The ceiling is low because each satellite's battery pays for only two or three jobs (<a href="quirks.html#energy">quirk</a>): the best possible schedule completes about 28% of the jobs, and a one-line rule already gets 27%.</p>
+<p>With today's default inputs (hop count and transfer time off), the default fitness reaches a median \(C\) of 0.254 on generated data, against 0.270 for "shortest execution first". With <code>--estimated-transfer</code> it reaches 0.309, against 0.313 (20 seeds each, 2026-12-11, <a href="realistic-data.html">Realistic data</a>).</p>
+
+<div class="callout warn"><span class="callout-title">So, in one sentence</span>
+<p>The GP search works: it reliably finds formulas that do well on its fitness, and better than random. But on this data it has not yet found a formula that completes clearly more jobs than shortest job first. The reasons are a fitness that rewards the wrong thing (fixed by <code>--fixed-bounds</code>, still off by default and not yet measured on the original data) and batteries so small that there is almost no room to beat that rule.</p></div>
+
+<h3>Check it yourself</h3>
+<ul>
+  <li>In the app: start a run on <em>Configure a run</em>, watch its curves on <em>Jobs</em>, and open it on <em>Training runs</em>. The final \(C\), \(R\) and \(\mathcal E\) and the best formula are shown there.</li>
+  <li>For a claim like "it learns", one run is not enough. Use <em>Experiments &amp; statistics</em>: it trains with many seeds, scores on held-out worlds and compares against the fixed rules with a Mann–Whitney test.</li>
+  <li>The fixed rules and the ceiling for any set of worlds: <code>python3 thesis/experiments/run_experiments.py --worlds-dir data/realistic/worlds --baselines-only</code>.</li>
+</ul>
+
+<!-- ───────────────────────────────────────────────────────────────────── -->
+<h2 id="data-use">4. How are the data used during a training run?</h2>
+
+<div class="callout why"><span class="callout-title">Short answer</span>
+<p>No simulator runs during training. A training run reads a world (about 100 log rows) once. It turns each row into a job and each server named in those rows into a satellite. Then it replays that frozen snapshot with every formula of every generation. Only a few fields change the outcome: the arrival time, the job's duration (execution time plus transfer time), the satellite's battery and its sunset. Every other field is only an input that the formula can read. Columns that record what the original simulator decided are ignored on purpose.</p></div>
+
+<h3>Step 1: what is read from each row (the job)</h3>
+<p>Code: <code>create_jobs_from_csv</code> in <a href="../../data_processing/data_factory.py"><code>data_factory.py</code></a>. It reads the first <code>--csv-row-limit</code> rows of the world (default 100).</p>
+<div class="table-wrap"><table>
+<tr><th>Log column</th><th>Job field</th><th>How it is transformed</th></tr>
+<tr><td><code>Arrival Time (Normalized)</code>, or <code>(System)</code> shifted to start at 0</td><td><code>arrivalTime</code></td><td>Rounded to a whole unit, so 0–10 in a world</td></tr>
+<tr><td><code>Execution time</code></td><td><code>executionTime</code></td><td>Rescaled linearly to 5–30, using the world's own minimum and maximum</td></tr>
+<tr><td><code>transfer_time</code></td><td><code>transferTime</code></td><td>Rescaled to 1–8</td></tr>
+<tr><td><code>Image_Size_MB</code></td><td><code>imageSize</code></td><td>Rescaled to 8–24. The raw MB also give <code>payload</code>, which <code>--estimated-transfer</code> uses</td></tr>
+<tr><td><code>Num Hops Routing</code></td><td><code>numberOfHops</code></td><td>Clipped to 1–5</td></tr>
+<tr><td><code>Task Type</code> + <code>Queue length</code></td><td><code>ram</code>, <code>disk</code></td><td>Made up from the task type and the rescaled queue length. For example, a CPU-and-data job gets RAM 8–16 and disk 3 × image size</td></tr>
+</table></div>
+<p>A missing value gets the middle of the world's range.</p>
+
+<h3>Step 2: what is read for each server (the satellite)</h3>
+<p>Code: <code>create_satellites_from_csv</code>. The log has no table of satellites. Every distinct <code>Server Name</code> becomes one satellite, built from the averages over that server's rows:</p>
+<div class="table-wrap"><table>
+<tr><th>Averaged over the server's rows</th><th>Satellite field</th></tr>
+<tr><td><code>Remaining_energy [J]</code></td><td><code>remainingEnergy</code>, rescaled to 14–26: this is the <strong>battery</strong></td></tr>
+<tr><td><code>Execution time</code></td><td><code>cpuCapacity</code> (the faster the server, the higher)</td></tr>
+<tr><td><code>transfer_time</code></td><td><code>latency</code>, <code>bandwidth</code>, <code>networkCapacity</code></td></tr>
+<tr><td><code>Queue length</code></td><td><code>elevationAngle</code>, despite the name</td></tr>
+</table></div>
+<p><strong>Not from the log:</strong></p>
+<ul>
+  <li>The sunset (<code>operationalUntil</code>) is drawn at random, 300–600 units after the snapshot.</li>
+  <li>The link rate is drawn from the simulator's range.</li>
+  <li>Each satellite gets a random nudge of ±2%, so no two are identical.</li>
+  <li><code>cpuBusyUntil</code>, <code>energyReserved</code> and the task lists start at 0.</li>
+</ul>
+
+<h3>Step 3: what is ignored, and why</h3>
+<p>The loader drops <code>Task ID</code>, <code>Status</code>, <code>Start Time</code>, <code>End Time</code>, <code>Time in system</code>, <code>Rejection Reason</code>, <code>Routing Init/End Time</code>, <code>Exec_after_set</code> and <code>Arrival Time (Queue)</code> (<code>_IGNORED_CSV_COLUMNS</code>). They are outcomes of the original simulator's own scheduling. A formula that read them would be copying the answer. This is <strong>information leakage</strong> (<a href="references.html#kaufman2011leakage">kaufman2011leakage</a>).</p>
+<p><code>Server Name</code> is used only to group the rows into satellites. The hop count and the logged transfer time are loaded but are hidden from formulas by default, for the same reason (<a href="#formula-values">answer 2</a>).</p>
+
+<h3>Step 4: how each field is used when a formula is scored</h3>
+<p><code>main.py</code> sets the snapshot time to the latest arrival, so every job has arrived. The <a href="decoder.html">decoder</a> then assigns jobs one at a time. Each time it picks the feasible (job, satellite) pair with the highest score.</p>
+<div class="table-wrap"><table>
+<tr><th>Field</th><th>Role in the decoder</th></tr>
+<tr><td><code>arrivalTime</code></td><td>Response time = completion − arrival. Jobs that arrive after the snapshot are skipped</td></tr>
+<tr><td><code>executionTime + transferTime</code> = duration \(d\)</td><td>The job starts when the satellite is free and ends \(d\) later. It costs \(d\) energy (a rate of 1 per unit)</td></tr>
+<tr><td><code>remainingEnergy</code></td><td><strong>Constraint:</strong> the job must fit in the battery, which is then reduced by \(d\)</td></tr>
+<tr><td><code>operationalUntil</code></td><td><strong>Constraint:</strong> the job must finish before the sunset</td></tr>
+<tr><td><code>completedTasks</code></td><td>Goes up by one with each assignment, so the formula sees the queue grow</td></tr>
+<tr><td><code>ram</code>, <code>disk</code>, <code>imageSize</code>, <code>numberOfHops</code>, <code>elevationAngle</code>, <code>latency</code>, <code>bandwidth</code>, <code>cpuCapacity</code>, <code>networkCapacity</code></td><td><strong>Formula inputs only.</strong> No constraint or objective uses them</td></tr>
+</table></div>
+<p>A surprise for most newcomers: by default a job lasts the same time on every satellite, because <code>cpuCapacity</code> does not speed it up. It also never needs the RAM or disk it "requires".</p>
+<p>Each decode ends with three numbers: the completion ratio \(C\), the mean response time \(R\) and the energy \(\mathcal E\). These go into the fitness (<a href="#fitness-ceiling">answer 5</a>).</p>
+
+<h3>Step 5: across the generations</h3>
+<ul>
+  <li>Every formula of a generation is scored on the same snapshot.</li>
+  <li>After 10 generations with no new best (<code>convergence_threshold</code>), <code>main.py</code> loads the next world and carries on. With <code>--worlds-per-eval N</code>, each formula is scored on N worlds at once instead.</li>
+  <li>The thesis experiments instead change world every 10 generations on a fixed schedule. They then score the final formula on worlds it never trained on (<a href="results.html">Experiments</a>).</li>
+</ul>
+
+<h3 id="real-units">Opt-in: the log's real values and an online decoder</h3>
+<p>Both options are off by default. Their results are a different problem from the default one, so never put them in the same table.</p>
+<ul>
+  <li><strong><code>--real-units</code></strong> (<a href="../../data_processing/real_units.py"><code>real_units.py</code></a>) reads each world without rescaling:
+    <ul>
+      <li>times in milliseconds and energy in joules;</li>
+      <li>the battery at the start of the window, reconstructed from the whole simulation run;</li>
+      <li>the real sunset and elevation, from <code>visibility.csv</code> (generated data only; without that file there is no sunset);</li>
+      <li>a deadline for each job, and 5 parallel slots on each satellite;</li>
+      <li>with <code>--estimated-transfer</code>, a propagation delay for each (job, satellite) pair, from the satellites' positions. A job can then go only to satellites near its access point (<a href="data.html#pair-delay">details</a>).</li>
+    </ul></li>
+  <li><strong><code>--online-decoder</code></strong> dispatches jobs one at a time, in order of arrival. The formula only picks the satellite. A job that would miss its deadline, the sunset or the battery on every satellite is rejected.</li>
+</ul>
+<p>More: <a href="data.html">Data pipeline</a> and <a href="realistic-data.html#real-units-results">Realistic data</a>.</p>
+
+<!-- ───────────────────────────────────────────────────────────────────── -->
+<h2 id="fitness-ceiling">5. Why does the best fitness always stop around 0.2?</h2>
+
+<div class="callout why"><span class="callout-title">Short answer</span>
+<p>The fitness has a hard ceiling that comes from the data, not from the search. A formula earns at most 0.6 times the share of jobs it schedules. In a typical world, the satellites' batteries let at most about 28% of the jobs be scheduled. So the ceiling is about 0.17 in a typical world, and anywhere from 0.07 to 0.34 depending on the world. The GP finds formulas close to that ceiling quickly, and after that it cannot climb any higher. The fitness can never reach values like 1 or 2: its maximum is 0.6.</p></div>
+
+<h3>The formula</h3>
+<p>Code: <code>FitnessEvaluator::evaluatePopulation</code> in <a href="../../include/scheduler/fitness_evaluator.h"><code>fitness_evaluator.h</code></a>; the derivation is in <a href="theory.html#multiobjective">Theory &amp; maths</a>.</p>
+<p>$$F = 0.6\,C \;-\; 0.25\,\tilde R \;-\; 0.15\,\tilde{\mathcal E}$$</p>
+<ul>
+  <li>\(C\) is the completion ratio, between 0 and 1.</li>
+  <li>\(\tilde R\) (response time) and \(\tilde{\mathcal E}\) (energy) are rescaled to 0–1 across the current population: 0 for the formula with the lowest cost, 1 for the one with the highest.</li>
+</ul>
+<p>So \(F\) always lies between −0.4 and 0.6, and is never above \(0.6\,C\).</p>
+
+<h3>The ceiling comes from the batteries</h3>
+<ul>
+  <li>A job uses one unit of energy per unit of time.</li>
+  <li>Batteries hold 14–26 units, and jobs last 6–38 units.</li>
+  <li>So no formula can schedule more than the \(k\) shortest jobs whose durations, added up, fit into the total battery of the world. This is the bound <code>completion_ceiling</code> in <a href="../../thesis/experiments/run_experiments.py"><code>run_experiments.py</code></a> (<a href="quirks.html#energy">quirk</a>).</li>
+</ul>
+<p>That bound \(C^*\), computed for each of the 150 generated worlds (first 100 rows of each, default loader):</p>
+<div class="table-wrap"><table>
+<tr><th></th><th class="num">Lowest</th><th class="num">Median</th><th class="num">Highest</th></tr>
+<tr><td>\(C^*\), the largest share any formula can schedule</td><td class="num">0.110</td><td class="num">0.281</td><td class="num">0.563</td></tr>
+<tr><td>Fitness ceiling \(0.6\,C^*\)</td><td class="num">0.066</td><td class="num">0.169</td><td class="num">0.338</td></tr>
+</table></div>
+
+<h3>Two example runs (generated data, 2026-12-11)</h3>
+<ul>
+  <li><strong>Run <code>run_20261211_154053</code></strong> ended on worlds 78–80. Their bounds are \(C^* =\) 0.40, 0.33 and 0.34, so the fitness ceiling is about 0.21. The run reached \(C = 0.326\) and \(F = 0.157\). The gap of 0.04 below \(0.6\,C = 0.196\) is the response-time and energy penalty.</li>
+  <li><strong>Run <code>run_20261211_145814</code></strong> ended on worlds 110–114. They have 4 to 8 satellites and \(C^*\) between 0.11 and 0.24. It ended at \(F = 0.063\) after 10,000 generations. Most of that low value comes from the small worlds, not from a worse search. It also scheduled only \(C = 0.072\), well below its bound, which is the misalignment described below.</li>
+</ul>
+<p>Those runs used up to 500 rows per world, and these worlds have about 100–120 jobs, so their bounds are close to the table's but not exact. Each is one run on generated data: an illustration, not a result.</p>
+
+<h3>Why it goes up and down instead of settling</h3>
+<ol>
+  <li><strong>The world changes.</strong> After 10 generations with no new best, <code>main.py</code> loads new worlds. Their ceiling can be lower or higher, so the curve jumps.</li>
+  <li><strong>The penalties depend on the population.</strong> \(\tilde R\) and \(\tilde{\mathcal E}\) are measured against the current population's best and worst. The same formula therefore scores differently from one generation to the next, and the best fitness can fall even though the best formula is kept (<a href="quirks.html#best-fitness">quirk</a>).</li>
+  <li><strong>Doing more jobs costs fitness.</strong> Each extra job adds energy and usually response time. In the default fitness, scheduling 10% more of the jobs (\(C\) up by 0.1) earns only 0.06, while being the costliest formula loses up to 0.40 (<a href="quirks.html#misalignment">quirk</a>). So the best formula often sits below the ceiling, and long runs can drift toward formulas that schedule fewer, faster jobs (<a href="#does-it-train">answer 3</a>).</li>
+</ol>
+
+<h3>What to look at instead</h3>
+<ul>
+  <li><strong>Do not compare fitness values across runs or worlds.</strong> They are on different scales.</li>
+  <li><strong>Compare \(C\) with the bound of the same worlds.</strong> <code>python3 thesis/experiments/run_experiments.py --worlds-dir data/realistic/worlds --baselines-only</code> prints the bound and what "shortest job first" reaches.</li>
+  <li><strong>For a curve you can read across generations, use <code>--fixed-bounds</code>.</strong> It divides the costs by fixed limits for each world, so the value no longer depends on the population. As long as the worlds stay the same, the best fitness can then no longer fall (<a href="theory.html#fixed-bounds">theory</a>).</li>
+</ul>
+
+<p class="updated">Last checked against the code on 2026-12-11.</p>
+</main>
+</div>
+</body>
+</html>

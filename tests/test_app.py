@@ -296,6 +296,19 @@ class Server(unittest.TestCase):
                      "/app/../menu.py", "/nothing.exe", "/build/x.py"):
             self.assertEqual(self.request(path)[0], 404, path)
 
+    def test_qa_page_is_in_the_app_and_the_guide(self):
+        """The app's Q&A entry opens a guide page that exists and is in the
+        guide's own navigation, so the answers live in one place."""
+        status, page = self.request("/app/")
+        self.assertIn(b'href="#/guide/qa.html" data-route="qa"', page)
+        status, qa = self.request("/docs/onboarding/qa.html")
+        self.assertEqual(status, 200)
+        for anchor in (b'id="data-source"', b'id="formula-values"', b'id="does-it-train"',
+                       b'id="data-use"', b'id="fitness-ceiling"'):
+            self.assertIn(anchor, qa)
+        site = (ROOT / "docs" / "onboarding" / "assets" / "site.js").read_text(encoding="utf-8")
+        self.assertIn('href: "qa.html"', site)
+
     def test_guide_links_to_the_app_sources_work(self):
         """/app/ is the app's pages (app/static), but the guide links to the
         sources of the app with ../../app/server.py, which is /app/server.py."""
@@ -310,24 +323,54 @@ class Server(unittest.TestCase):
         kind, body = get("/app/app.js")                    # a page of the app keeps its own type
         self.assertIn("javascript", kind)
         self.assertEqual(body, (ROOT / "app" / "static" / "app.js").read_bytes())
-        for path in ("/app/nothing.py", "/app/static/app.css", "/app/static/",
+        for path in ("/app/nothing.py", "/app/static/app.css",
                      "/app/__pycache__/server.cpython-312.pyc", "/app/%2e%2e/menu.py"):
             self.assertEqual(self.request(path)[0], 404, path)
 
+    def test_a_folder_is_shown_as_a_list_of_its_source_files(self):
+        """The guide links to folders (../../scripts): the app lists them."""
+        for path in ("/scripts", "/scripts/"):
+            status, page = self.request(path)
+            self.assertEqual(status, 200, path)
+            self.assertIn(b'href="/scripts/app.sh"', page)       # absolute: right with or without the slash
+        status, page = self.request("/tests/")
+        self.assertIn(b'href="/tests/test_app.py"', page)
+        self.assertNotIn(b"__pycache__", page)
+        status, page = self.request("/data_processing/")
+        self.assertIn(b'href="/data_processing/realistic_trace"', page)      # a sub-folder
+        status, page = self.request("/data_processing/realistic_trace/")
+        self.assertIn(b'href="/data_processing"', page)                        # the way up
+        # every file a listing links to is served
+        import re
+        for href in re.findall(rb'href="(/scripts/[^"]+)"', self.request("/scripts/")[1]):
+            self.assertEqual(self.request(href.decode())[0], 200, href)
+        # never data, build output, metrics, hidden or missing folders
+        for path in ("/data/", "/data/realistic/", "/build/", "/metrics/", "/metrics/app/", "/snapshots/",
+                     "/.git/", "/.claude/", "/tests/__pycache__/", "/tests/../data/", "/tests/%2e%2e/data/",
+                     "/nothing/"):
+            self.assertEqual(self.request(path)[0], 404, path)
+        # /app/ stays the app, not a list of its folder
+        self.assertIn(b"<title>GP Scheduler</title>", self.request("/app/")[1])
+        self.assertIsNone(self.app.folder_listing("/"))
+
     def test_every_source_link_of_the_guide_is_served(self):
-        """A link ../../path/file in a guide page must not be a 404 in the app."""
+        """A link ../../path in a guide page, to a file or to a folder, must not
+        be a 404 in the app."""
         import re
         missing = []
         for page in sorted((ROOT / "docs" / "onboarding").glob("*.html")):
             for href in set(re.findall(r'href="\.\./\.\./([^"#?]+)', page.read_text(encoding="utf-8"))):
-                if href.endswith("/") or "." not in href.rsplit("/", 1)[-1]:
-                    continue                               # a folder, or a file without a suffix
                 if any(part.startswith(".") for part in href.split("/")):
                     continue                               # hidden files are refused on purpose
-                if not (ROOT / href).is_file():
-                    continue                               # not on this machine (data, results)
-                if self.app.file_for("/" + href) is None:
-                    missing.append(f"{page.name}: {href}")
+                if href.strip("/") == "app":               # /app/ is the app, not its folder
+                    missing.append(f"{page.name}: {href} opens the app; link to app.html#change")
+                elif (ROOT / href).is_file():
+                    if self.app.file_for("/" + href) is None:
+                        missing.append(f"{page.name}: {href}")
+                elif (ROOT / href).is_dir():
+                    if self.app.folder_listing("/" + href) is None:
+                        missing.append(f"{page.name}: {href}")
+                # else: not on this machine (data, results)
         self.assertEqual(missing, [])
 
     def test_unknown_run_and_results_are_404(self):
@@ -337,9 +380,103 @@ class Server(unittest.TestCase):
         self.assertEqual(self.request("/api/jobs/none")[0], 404)
 
 
+class Formulas(unittest.TestCase):
+    """The formula log of a run on its page, and formula_test.py jobs."""
+
+    def setUp(self):
+        import formula_io
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        (self.tmp / "metrics").mkdir()
+        write_csv(self.tmp / "metrics" / "r_metrics.csv", ROWS)
+        a, b = {"term": "job.arrivalTime"}, {"op": "NEG", "args": [{"term": "job.arrivalTime"}]}
+        log = formula_io.FormulaLog(self.tmp / "metrics" / "r_formulas.jsonl",
+                                    {"worlds_dir": "data/realistic/worlds", "demo": False,
+                                     "terminals": ["job.arrivalTime", "sat.cpuBusyUntil"]})
+        log.world(0, 0, 0, "w0.csv", 5)
+        log.best(1, 0, 0.10, a, (0.20, 17.0, 180.0), False)
+        log.best(2, 0, 0.12, b, (0.25, 16.0, 176.0), False)
+        log.best(3, 0, 0.12, b, (0.25, 16.0, 176.0), True, (0.22, 18.0, 150.0))
+        log.world(1, 0, 1, "w1.csv", 6)
+        log.best(4, 1, 0.05, a, (0.30, 14.0, 140.0), False)
+        log.close()
+        self.app = App(self.tmp, jobs_folder=self.tmp / "jobs")
+
+    def test_history_has_ids_world_changes_and_every_generation(self):
+        run = self.app.run("metrics/r_metrics.csv")
+        f = run["formulas"]
+        self.assertEqual([c["id"] for c in f["changes"]], ["F1", "F2", "F2", "F1"])   # F1 comes back
+        self.assertEqual(f["distinct"], 2)
+        [wc] = f["world_changes"]
+        self.assertEqual((wc["generation"], wc["world"], wc["id"], wc["file_index"],
+                          wc["next_file_index"]), (3, 0, "F2", 0, 1))
+        self.assertEqual(wc["before"], {"C": 0.25, "R": 16.0, "E": 176.0})
+        self.assertEqual(wc["after"], {"C": 0.22, "R": 18.0, "E": 150.0})
+        self.assertEqual([p["id"] for p in f["per_generation"]], ["F1", "F2", "F2", "F1", "F1"])
+        self.assertEqual(run["formula_tests"], [])
+
+    def test_a_run_without_log_says_so(self):
+        write_csv(self.tmp / "metrics" / "old_metrics.csv", ROWS)
+        self.assertIsNone(self.app.run("metrics/old_metrics.csv")["formulas"])
+        with self.assertRaises(Exception) as caught:
+            self.app.build({"kind": "formula_test", "run": "metrics/old_metrics.csv"}, "ftest_1")
+        self.assertIn("no formula log", str(caught.exception))
+
+    def test_the_command_is_built_by_menu_and_checked(self):
+        kind, _title, command, info = self.app.build(
+            {"kind": "formula_test", "run": "metrics/r_metrics.csv", "baselines": True,
+             "formulas": ["sat.cpuBusyUntil * 2"], "worlds": "20-39"}, "ftest_1")
+        self.assertEqual(kind, "formula_test")
+        self.assertEqual(command, ["python3", "formula_test.py", "--log", "metrics/r_formulas.jsonl",
+                                   "--formula", "(sat.cpuBusyUntil * 2)", "--baselines",
+                                   "--worlds", "20-39", "--run", "metrics/r_metrics.csv",
+                                   "--out", "metrics/formula_tests/ftest_1.json"])
+        self.assertEqual(info["data"], "realistic")
+        for body in ({"formulas": ["job.nope"]}, {"formulas": ["(job.arrivalTime"]},
+                     {"worlds": "1-2; rm -rf /"}, {"which": "best"}, {"count": 0},
+                     {"which": "none"}, {"run": "../x_metrics.csv"}):
+            with self.assertRaises(Exception, msg=body):
+                self.app.build(dict({"kind": "formula_test", "run": "metrics/r_metrics.csv"}, **body),
+                               "ftest_1")
+
+    def test_a_run_still_training_is_not_tested(self):
+        self.assertTrue(self.app.run("metrics/r_metrics.csv")["formulas"]["complete"])
+        running = mock.Mock(info={"metrics_csv": "metrics/r_metrics.csv"})
+        with mock.patch.object(self.app.jobs, "running", return_value=[running]):
+            with self.assertRaises(Exception) as caught:
+                self.app.build({"kind": "formula_test", "run": "metrics/r_metrics.csv"}, "ftest_1")
+        self.assertIn("still training", str(caught.exception))
+
+    def test_results_are_listed_with_their_run(self):
+        folder = self.tmp / "metrics" / "formula_tests"
+        folder.mkdir()
+        (folder / "ftest_1.json").write_text(json.dumps({
+            "run": "metrics/r_metrics.csv", "formulas": [{}, {}],
+            "worlds": {"mode": "unseen", "indices": [4, 5], "in_sample": [False, False]},
+            "check": None}), encoding="utf-8")
+        (folder / "ftest_2.json").write_text(json.dumps({"run": "metrics/other_metrics.csv"}),
+                                             encoding="utf-8")
+        [t] = self.app.run("metrics/r_metrics.csv")["formula_tests"]
+        self.assertEqual((t["path"], t["formulas"], t["worlds"], t["in_sample"]),
+                         ("metrics/formula_tests/ftest_1.json", 2, 2, False))
+        self.assertEqual(self.app.formula_test("metrics/formula_tests/ftest_1.json")["worlds"]["mode"],
+                         "unseen")
+        for bad in ("metrics/r_metrics.csv", "metrics/formula_tests/../r_metrics.csv"):
+            with self.assertRaises(Exception):
+                self.app.formula_test(bad)
+
+
 class MetricsWithoutMatplotlib(unittest.TestCase):
     def test_the_csv_is_written_without_matplotlib(self):
         import metrics_tracker
+        try:
+            # numpy first imported inside patch.dict would be dropped from
+            # sys.modules on exit, and numpy cannot be loaded twice in one
+            # process: later tests that need it (e.g. the trace generator)
+            # would then skip.
+            import numpy  # noqa: F401
+        except ImportError:
+            pass
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp)
         with mock.patch.dict(sys.modules, {"matplotlib": None, "matplotlib.pyplot": None}):

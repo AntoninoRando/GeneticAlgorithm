@@ -2,6 +2,11 @@
 \label{ch:exp}
 
 \section{Setup}
+\paragraph{Terminal set.} The results of this chapter, except
+Section~\ref{sec:exp-generated}, were obtained with all 18 terminals, including the number of
+hops and the transfer time, which are now excluded by default
+(Section~\ref{sec:legitimate-inputs}). They have not been repeated without them.
+
 \paragraph{Data.} The 30 pre-processed worlds in \texttt{data/worlds} (10-minute
 windows of one simulated trace, 2959 tasks in total) are split into 20
 \emph{training} worlds (0--19) and 10 \emph{test} worlds (20--29). Each world is
@@ -123,10 +128,320 @@ an FCFS-like ordering with the decoder's first-fit satellite choice; the larger
 rules combine task execution time and arrival time (a shortest-job-like term)
 with satellite load and bandwidth.
 
+\section{Generated Data: Excluding the Transfer Time}
+\label{sec:exp-generated}
+\emph{These results are on generated data} (\texttt{data/realistic/worlds}: 150 worlds from a
+re-implementation of the original simulator on real Starlink orbits, one data seed, half the
+constellation) \emph{and are not comparable with the rest of this chapter.} Training on worlds
+0--19 and testing on the other 130, 20 seeds each (0--19), configuration \texttt{nohops} (hop count
+excluded) against \texttt{noleak} (hop count and transfer time excluded, the current default).
+Two-sided Mann--Whitney U test \citep{mann1947test} and Vargha--Delaney $A_{12}$
+\citep{vargha2000a12}; R and E are secondary metrics, not corrected for multiple comparisons.
+\begin{table}[h]\centering
+\begin{tabular}{lcccc}\toprule
+Metric & \texttt{nohops}, median [IQR] & \texttt{noleak}, median [IQR] & $p$ & $A_{12}$\\\midrule
+$\mathcal{C}$ & 0.2604 [0.2577, 0.2651] & 0.2544 [0.2374, 0.2586] & 0.012 & 0.27\\
+$\bar{R}$     & 14.46 [14.26, 15.31]   & 14.35 [14.26, 14.60]   & 0.38  & 0.42\\
+$\mathcal{E}$ & 165.8 [164.1, 166.6]   & 165.5 [165.3, 165.8]   & 0.32  & 0.41\\\midrule
+\multicolumn{5}{l}{Fixed rules, $\mathcal{C}$ on the same test worlds: $-(e_j+t_j)$ 0.2715;
+  $-e_j$ 0.2697 (no transfer time).}\\\bottomrule
+\end{tabular}
+\caption{Excluding the transfer time, generated data, 20 runs per configuration.}\label{tab:noleak}
+\end{table}
+Excluding the transfer time lowers mean completion significantly (0.2590 against 0.2435). The
+fixed shortest-job-first rule $-e_j$, which needs no transfer time, beats all 40 GP runs (best
+0.2685 in both configurations), so the small gap between the two fixed rules says little about what
+GP loses. 5 of the 20 \texttt{noleak} runs ended below $\mathcal{C} = 0.24$ (three with the rule
+\texttt{job.arrivalTime} alone), against 1 of the 20 \texttt{nohops} runs; the threshold was chosen
+after seeing the data. One possible reading is a search effect, more runs ending on a trivial rule;
+it has not been tested. The exclusion is kept on validity grounds
+(Section~\ref{sec:legitimate-inputs}), not for its performance. All numbers are reproduced by
+\texttt{thesis/experiments/results\_noleak\_realistic/posthoc.py}.
+
+\section{Generated Data: the Estimated Transfer Time}
+\label{sec:exp-pairtransfer}
+\emph{Generated data, as in Section~\ref{sec:exp-generated}.} Configuration \texttt{noleak} (logged
+model) against \texttt{pairtransfer} (estimated model of Section~\ref{sec:estimated-transfer}, same
+inputs plus $\hat\tau(j,s)$), 20 seeds each, worlds 0--19 for training and the other 130 for
+testing. The two decoders define different problems, so every selected rule was scored with both,
+and the primary comparison is $\mathcal{C}$ under the estimated model. It was written down before
+the run, in a file that was not committed then, so the order cannot be checked from the
+repository. Two-sided Mann--Whitney U \citep{mann1947test}, $A_{12}$ \citep{vargha2000a12}; all
+six planned tests (three metrics, two decoders) hold after Holm's step-down correction at 0.05
+(the reference could not be verified and is not cited).
+\begin{table}[h]\centering
+\begin{tabular}{llcccc}\toprule
+Scored with & Metric & \texttt{noleak}, median [IQR] & \texttt{pairtransfer}, median [IQR] & $p$ & $A_{12}$\\\midrule
+estimated & $\mathcal{C}$ & 0.2925 [0.2690, 0.2977] & 0.3085 [0.3003, 0.3121] & $<0.001$ & 0.86\\
+estimated & $\bar{R}$     & 13.96 [13.78, 14.05]   & 14.86 [13.91, 15.40]   & 0.021 & 0.71\\
+estimated & $\mathcal{E}$ & 162.3 [161.1, 163.2]   & 158.8 [157.5, 159.2]   & $<0.001$ & 0.12\\
+logged    & $\mathcal{C}$ & 0.2544 [0.2374, 0.2586] & 0.2681 [0.2606, 0.2691] & $<0.001$ & 0.87\\
+logged    & $\bar{R}$     & 14.35 [14.26, 14.60]   & 15.36 [14.44, 15.89]   & 0.008 & 0.75\\
+logged    & $\mathcal{E}$ & 165.5 [165.3, 165.8]   & 163.2 [162.0, 164.7]   & $<0.001$ & 0.17\\\midrule
+\multicolumn{6}{l}{Fixed rules, $\mathcal{C}$ logged\,$|$\,estimated: FCFS 0.1968\,$|$\,0.2227;
+  $-e_j$ 0.2697\,$|$\,0.3129; $-(e_j+\hat\tau)$ 0.2689\,$|$\,0.3142.}\\\bottomrule
+\end{tabular}
+\caption{Logged against estimated transfer model, generated data, 20 runs per configuration.}\label{tab:pairtransfer}
+\end{table}
+On the same problem the rules evolved under the estimated model complete more tasks and spend less
+energy, at a higher mean response time ($\bar R$ is a mean over scheduled tasks only), under
+either decoder; scored with the logged model, on which \texttt{noleak} was trained, the difference
+has the same direction. This does \emph{not} show that a decision-time estimate helps. The
+conversion of Section~\ref{sec:estimated-transfer} keeps time differences, not ratios: on these
+worlds $\hat\tau/e_j$ is 0.026 at the median in seconds but 0.0042 in decoder units, while the
+logged $t_j$, rescaled to $[1,8]$, adds at least one unit to every task. Controls run \emph{after}
+seeing these results, and after a review, show what the estimated model amounts to here; they
+are a separate family of 20 post-hoc tests, Holm-corrected on their own. With $\hat\tau\equiv0$,
+i.e.\ $d=e$, the fixed rule $-e_j$ reaches $\mathcal{C}=0.3171$ (0.3129 with the estimate, 0.2697
+with the logged model). Scored with the logged model, GP rules trained with $d=e$ reach a median
+$\mathcal{C}$ of 0.2619 against 0.2681 for \texttt{pairtransfer} ($p=0.011$, $A_{12}=0.74$,
+difference of means $+0.004$ [$+0.001$, $+0.007$], not significant after correction) and 0.2652
+for the estimated decoder without the new terminal ($p=0.13$). No equivalence margin was fixed,
+so these show approximation, not equality: on this data the estimated model is close to $d=e$,
+with at most a small gain from the estimate, and most of the table is the removal of the inflated
+logged transfer. Choosing the satellite by the new terminal changes the duration by less than
+the rounding of $e_j$ for 98.5\% of tasks; only 5 of 20 rules read it, and removing it gives no
+detectable difference in $\mathcal{C}$ ($p=0.72$, 95\% interval of the difference
+$[-0.003, +0.010]$). The logged transfer converted to the same scale as the estimate does as well
+as $d=e$ ($p=0.94$); 4 of its 20 GP runs end below $\mathcal{C}=0.24$ against none with $d=e$
+(Fisher exact $p=0.11$; threshold chosen in Section~\ref{sec:exp-generated} after seeing those
+results). That rules trained under the estimated decoder do better even under the logged model
+is post hoc and partly due to the five collapsed \texttt{noleak} runs (on the other 15 seeds the
+estimated decoder wins 11, exact signed-rank $p=0.013$ \citep{wilcoxon1945individual}). GP does
+not beat the fixed rules under any model. The
+estimated model is off by default and, with its conversion kept by choice, labelled ``in practice
+$d\approx e$''; every other result in
+this chapter uses the logged model. Reproduce with
+\texttt{thesis/experiments/results\_pairtransfer\_realistic/posthoc.py}.
+
+\section{Generated Data: Training on Several Simulation Runs}
+\label{sec:exp-runfolds}
+\emph{Generated data, as in Section~\ref{sec:exp-generated}.} The two previous sections train on
+worlds 0--19, i.e.\ on the first 200~s of one of the five simulation runs. Under the folds over
+runs of Section~\ref{sec:split}, configuration \texttt{noleak} trains on 20 worlds from the four
+runs other than the test run $f(s)=s \bmod 5$ and is tested on the 30 worlds of run $f(s)$. It is
+compared with the same configuration trained on 20 evenly spaced worlds of the single run
+$(f(s)+1) \bmod 5$ (primary comparison, fixed before the run) and on the first 20 worlds of that run
+(secondary). Seeds 0--19, so each run is the test run of four seeds, and seed $s$ has the same
+test set in all three configurations. Because the runs differ in difficulty (shortest job first:
+$\mathcal{C}$ from 0.233 to 0.321), the primary test is the paired two-sided Wilcoxon signed-rank
+test \citep{wilcoxon1945individual} on the 20 per-seed differences; Mann--Whitney U
+\citep{mann1947test} and $A_{12}$ \citep{vargha2000a12} are given for comparison.
+\begin{table}[h]\centering\small
+\begin{tabular}{lcccc}\toprule
+Training worlds & $\mathcal{C}$, median [IQR] & paired diff.\ [95\% CI] & Wilcoxon $p$ & $A_{12}$\\\midrule
+4 runs (folds)          & 0.2287 [0.2142, 0.2450] & & & \\
+1 run, evenly spaced    & 0.2386 [0.2250, 0.2500] & $-0.0122$ [$-0.0229$, $-0.0014$] & 0.033 & 0.36\\
+1 run, first 20 worlds  & 0.2406 [0.2282, 0.2684] & $-0.0174$ [$-0.0273$, $-0.0073$] & 0.006 & 0.34\\\bottomrule
+\end{tabular}
+\caption{Training on four simulation runs against one run, tested on the same unseen run,
+generated data, 20 paired runs per configuration (difference: four runs minus one run, bootstrap
+interval).}\label{tab:runfolds}
+\end{table}
+The expectation that more varied training worlds generalise better is not supported: the planned
+test points the other way ($p = 0.033$; $A_{12}$ is the unpaired effect size, and the bootstrap
+intervals treat the seeds as independent). That $p$-value, however, rests on a pairing the design
+does not provide. Within a test run the four seeds of an arm share one training set, and seed $s$
+of two arms trains on different worlds, so the independent units are the five pairs of training
+set and test run. An analysis added after the run, and therefore exploratory, takes the test run as
+the block. The per-run differences in mean $\mathcal{C}$ (four runs minus one run, evenly spaced)
+are $+0.001$, $-0.001$, $-0.024$, $-0.040$ and $+0.003$. The Wilcoxon test over these five gives
+$p = 0.625$, and with five units it cannot fall below $0.0625$. Over 2000 random pairings of the
+seeds inside each test run, the planned $p$ lies between 0.026 and 0.066 (5th and 95th
+percentiles) and is above 0.05 in 27.5\% of them. The experiment therefore gives no evidence that
+training on several runs raises $\mathcal{C}$ on an unseen run, and it does not establish that it
+lowers it: the difference comes from two of the five test runs. Mean response time is lower for
+the rules trained on four runs, but it is a secondary metric and a mean over scheduled tasks
+only, so it is reported as a description, not as a trade-off. The one-run arm always trains on
+run $(f(s)+1) \bmod 5$, so ``one run'' is confounded with that particular run. A further check made
+after the run found that the five runs share no satellite, so the one-run arms gain nothing from
+satellites in common with the test run. On average over its seeds, every configuration stays below
+shortest job first on every test run. The split of Section~\ref{sec:split} is kept on the grounds
+stated before the run (every run is trained on, and no rule is tested on a run that gave it a
+training world); it is a heuristic choice and is not supported by a gain in performance.
+Reproduce with \texttt{thesis/experiments/results\_runfolds\_realistic/posthoc.py}.
+
+\section{Generated Data: Physical Units and the Online Decoder}
+\label{sec:exp-online}
+This section uses the generated data of Section~\ref{sec:generated-data} loaded in physical
+units (Section~\ref{sec:real-units}) and the online decoder with the estimated transfer time
+(Sections~\ref{sec:online} and~\ref{sec:estimated-transfer}). It is another problem than the
+one of the preceding sections, and its numbers must not be compared with theirs. \textbf{No GP
+run has been made in this setting.} Table~\ref{tab:online-base} gives hand-written rules.
+Nothing is trained, so all 150 worlds are scored (first 100 requests of each), and the five
+simulation runs, which are the test sets of the folds of Section~\ref{sec:exp-runfolds}, are
+also shown one by one. A rule is deterministic on a given world; a world contains one random
+draw, the link rate of each satellite (Section~\ref{sec:estimated-transfer}), and the tables use
+one draw (others are reported below). All figures of this section are printed by
+\texttt{thesis/experiments/online\_posthoc.py} and stored in
+\texttt{results\_online\_realistic/}. The analysis is exploratory: it was designed after looking
+at these same worlds, which come from five simulated runs and are not independent.
+
+\begin{table}[h]\centering
+\begin{tabular}{lrrrr}\toprule
+ & \multicolumn{2}{c}{Delay per pair (Section~\ref{sec:pair-delay})} & \multicolumn{2}{c}{Constant delay}\\
+Rule (score to maximise) & neighbours & and access point & 2.20~ms & 0\\\midrule
+First feasible satellite (constant score) & 0.870 & 0.980 & 0.820 & 0.984\\
+Earliest start & 0.870 & 0.980 & 0.820 & 0.984\\
+Least-loaded satellite & 0.867 & 0.979 & 0.820 & 0.982\\
+Most energy left & 0.881 & 0.985 & 0.823 & 0.988\\
+Fastest link & 0.861 & 0.978 & 0.820 & 0.984\\\midrule
+Upper bound for any rule & 0.930 & 0.997 & 0.832 & 0.997\\\bottomrule
+\end{tabular}
+\caption{Task success rate $C$ of hand-written rules under the online decoder, generated data in
+physical units, 150 worlds. First column: the default, a request can go to the neighbours of its
+access point, at their real distance. Second: the access point may also run it itself. Third and
+fourth: every satellite of the world at one constant delay (2.20~ms is the longest single
+hop). $C$ is the mean over the worlds of each world's success rate; pooled over all requests
+the first entry is $0.8695$.}\label{tab:online-base}
+\end{table}
+
+\begin{table}[h]\centering
+\begin{tabular}{lrrrrr}\toprule
+Rule & run 0 & run 1 & run 2 & run 3 & run 4\\\midrule
+First feasible satellite & 0.857 & 0.840 & 0.922 & 0.870 & 0.863\\
+Earliest start & 0.858 & 0.838 & 0.922 & 0.871 & 0.863\\
+Least-loaded satellite & 0.858 & 0.832 & 0.921 & 0.863 & 0.862\\
+Most energy left & 0.874 & 0.856 & 0.930 & 0.871 & 0.874\\
+Fastest link & 0.847 & 0.826 & 0.917 & 0.858 & 0.855\\\midrule
+Upper bound for any rule & 0.920 & 0.916 & 0.966 & 0.901 & 0.944\\\bottomrule
+\end{tabular}
+\caption{The first column of Table~\ref{tab:online-base} per simulation run, 30 worlds
+each.}\label{tab:online-runs}
+\end{table}
+
+The upper bound is a relaxation inside this model: per world, a request counts only if some
+linked satellite could serve it alone within deadline, dome and battery, and the cheapest such
+requests must fit in the pooled batteries. It need not be attainable. Five observations follow.
+
+\emph{The per-pair delay removes an artefact of the constant.} With one delay of 2.20~ms for
+every pair, $16.5\%$ of the requests miss their deadline on every idle satellite, although the
+simulated system completed $1334$ of those $2371$ requests: the constant, not the system,
+rejected them. With the delay of each pair (median $1.29$~ms over the linked pairs, from $0.08$
+to $2.20$) that share is $4.4\%$, and of those $629$ requests the simulated system rejected
+$624$. That agreement is expected and goes one way only: the simulator's own deadline test is
+stricter than the decoder's (it counts the payload's time on the link twice), so a request the
+decoder cannot place is one the simulator could not place either. The converse does not hold.
+Under the first-feasible rule the decoder accepts $2437$ of the $4033$ requests the simulated
+system rejected and rejects $278$ of the $10\,326$ it completed: the two are different systems.
+The distances are consistent with the logged transfer times (Section~\ref{sec:pair-delay}).
+
+\emph{Who may run a request now decides the level.} If the access point may run a request
+itself, every request has a candidate without propagation delay, no request is infeasible, and
+the rules reach $0.98$, as with no delay at all; letting every satellite of the world receive it
+at its straight-line distance gives the same ($0.979$ to $0.986$, bound $0.997$). Two things
+must be said about this comparison. First, the public simulator never runs a request on the
+access point it entered through, and the default follows that behaviour, but the behaviour is a
+side effect of its code and not a stated rule (Section~\ref{sec:pair-delay}). Second, the
+$0.98$ is helped by selection: the logged system chose each access point among those that could
+themselves serve the request in time and pay for it, so the access point is feasible for every
+logged request almost by construction. The candidate rule is therefore a modelling decision, not
+a measurement: this work uses the neighbours only, as the simulator behaves, and reports the
+other rule as a sensitivity analysis; the level of $C$ should be read with it. The candidate set is
+also smaller than the simulated system's, because a world only contains the satellites its rows
+name (Section~\ref{sec:pair-delay}).
+
+\emph{A rule now matters, within limits.} Under the default the five rules span $0.020$ in $C$,
+the best is $0.049$ below the bound, and a rule reaches the bound of the world in $62$ to $109$
+of the $150$ worlds, against $132$ to $138$ under the constant delay. $120$ random trees (ramped
+half-and-half, depth at most 4) score between $0.855$ and $0.881$, with a median of $0.870$.
+Batteries now exclude requests on their own ($2.4\%$ of the requests cannot be paid by any
+satellite that could otherwise serve them), which is a possible reason why the rules now differ
+(not tested); the load is still light ($287$ of $12\,485$ accepted requests wait at all). Of the ten paired
+comparisons between rules (Wilcoxon signed-rank test \citep{wilcoxon1945individual} over the 150
+worlds, normal approximation, Holm's adjustment over the ten), seven have an adjusted $p$ below
+$0.05$: most energy left is ahead of each of the other four, and fastest link behind each of the
+other four (for example most energy left against fastest link: better in 75 worlds, worse in 2,
+equal in 73; mean difference $0.020$; matched-pairs rank-biserial correlation $r=0.97$, the
+difference between the positive and the negative rank sum over their total). The worlds are
+consecutive windows of five runs, not independent pairs, and the analysis was not planned in
+advance, so this is a description of these worlds, not a ranking of rules. The independent units
+are the five runs: most energy left has the higher mean in all five against each other rule, and
+fastest link the lower mean in all five, but a two-sided sign test on five runs cannot give a
+$p$ below $0.0625$. (Holm's step-down adjustment and the rank-biserial correlation are used as
+defined here; references for them have not been verified for this thesis yet.) The mean of $C$ per
+run ranges from $0.83$ to $0.93$, more than the rules differ.
+
+\emph{$R$ and $\mathcal{E}$ still do not measure placement.} Accepted requests respond within
+$0.65$ to $1.00$ of their own deadline (median $0.92$), and $\varepsilon_j$ is the same on every
+satellite, so both follow from which requests were accepted (Section~\ref{sec:online}). They are
+not reported in the tables. The fitness used with this decoder (Eq.~\eqref{eq:fon}) was chosen
+on the evidence of the next paragraph.
+
+\emph{What the fitness would select.} To see in which direction each candidate fitness pulls,
+five populations of 120 random trees (depth at most 4, from the search space a run would use)
+were scored by the evaluator itself on the training set of each of the five folds of
+Section~\ref{sec:split} (20 worlds, about 1900 requests) and on all worlds. Nothing is evolved;
+in a run the population changes every generation. Four observations. (i) Among the distinct
+behaviours (34 to 41 of the 120 trees; the others repeat one of them) a higher $C$ goes with a
+lower $R$ in every case (Spearman's $\rho$ from $-0.64$ to $-0.99$) and, on the training sets,
+with a higher $\mathcal{E}$ ($\rho$ from $+0.23$ to $+0.66$), as Section~\ref{sec:online}
+predicts for a sum. (ii) The default fitness of Chapter~\ref{ch:method} (weights
+$0.60/0.25/0.15$, normalised over the population) ranks first a tree that accepts fewer
+requests than the best tree of its population in 25 of the 25 cases (fold $\times$ population),
+by up to 17 requests; its ranking agrees with that of $C$ with $\rho$ between $0.28$ and
+$0.83$. The whole range of $C$ is worth $0.012$ to $0.021$ of fitness, against $0.25$ and
+$0.15$ for the ranges of $R$ and $\mathcal{E}$ once they are stretched to $[0,1]$, although
+$\mathcal{E}$ differs by $0.4$ to $1.2\%$ between trees. Without the energy term the same happens in
+20 of 25 cases (by up to 9 requests), without the response term in 25 of 25 (by up to 66,
+$\rho$ from $-0.59$ to $+0.01$): the normalisation and the energy term both contribute.
+(iii) With the fixed bounds of Section~\ref{sec:fixed} it happens in 3 of 25 cases (by up to 3
+requests), and in none once the energy term is dropped; there the response term,
+$\tilde R = 1 - C\,(1-\bar R/R^{\max})$, mostly restates $C$, so the agreement with $C$
+($\rho\ge 0.97$) is not an independent finding. Of the $14\,359$ requests, 693 have an energy
+above $4\,\mathcal{E}^{\max}/N$ of their world and 238 above $5.67\,\mathcal{E}^{\max}/N$, the thresholds of
+Section~\ref{sec:online} beyond which the fixed-bound fitness can, respectively must, fall when
+such a request is accepted. (iv) $C$ alone takes 17 to 27 distinct values among the 34 to 39
+behaviours of a training set, and the highest is shared by one or two of them (one to seven in
+one fold), so ties at the top are rare in these populations. These are properties of random
+trees on worlds that were also used to design the setting; they motivate the choice of
+objectives and are not results about evolved rules. On this evidence the fixed-bound fitness
+without the energy term, Eq.~\eqref{eq:fon}, was adopted for the online decoder (none of the 25
+cases, like $C$ alone and unlike the default); whether it leads the search to better rules
+than $C$ alone or than the default has not been tested.
+
+\emph{Two estimates move the figures in the third decimal.} The battery estimate is an upper one
+(Section~\ref{sec:real-units}): subtracting the energy of the requests in progress at the start
+of each window lowers $C$ of the five rules by $0.006$ to $0.007$ and the bound by $0.001$. With
+five other draws of the link rates, $C$ of each rule stays within $0.001$ of the draw used in the
+tables, and most energy left stays ahead of fastest link in each draw.
+
 \section{Threats to Validity}
 \begin{itemize}
+  \item By default the decoder reads the logged transfer time $t_j$ in its feasibility checks and
+        completion times, and charges it in the duration, although that value is not legitimate at
+        decision time (Section~\ref{sec:legitimate-inputs}); excluding it from the terminal set does
+        not remove this. The opt-in estimated model (Section~\ref{sec:estimated-transfer}) does,
+        with two modelled inputs (link rates, delay), but on this data it is in practice close to
+        $d=e$, and every result except Section~\ref{sec:exp-pairtransfer} uses the default. Its
+        conversion factor $k_w$ comes from the logged execution times of the whole world. Under both
+        models $e_j$ includes the original simulator's queueing, and the satellites' energy budgets
+        $E_s$ and the terminals CPU capacity, bandwidth, latency and network capacity are built
+        from logged outcomes of the original run.
+  \item The setting of Section~\ref{sec:exp-online} has its own threats. Its level of $C$
+        depends on which satellites may run a request (the neighbours of its access point, as in
+        the simulated system, or the access point as well), a modelling decision. The access
+        point of a request is the one the logged run chose with its own batteries and queues,
+        among access points that could serve the request themselves; requests with no such
+        access point are not in the log. That the access point never runs its own request is a
+        side effect of the simulator's code, not a stated rule.
+        The battery at the start of a window is reconstructed from the log and ignores requests
+        in progress. The candidate satellites of a world are those the logged run named, so they
+        depend on that run's policy. The decoder is a one-stage simplification of the simulator
+        (Section~\ref{sec:online}). The rule cannot read the deadline, the sunset or the energy
+        of a request, which are what the feasibility test uses. The fitness for this decoder
+        was chosen from random trees on these same worlds and no evolution has been run with it,
+        so the setting is not yet one on which GP has been evaluated.
+        All 150 worlds were used to design it; they come from five runs of one data
+        seed on half the constellation, and no rule has been evolved on it.
   \item One trace, split into consecutive windows: train and test worlds come from the same
-        distribution and test worlds are temporally adjacent to training ones.
+        distribution and test worlds are temporally adjacent to training ones. On generated data,
+        consecutive worlds of one run share 71\% of their satellites (Jaccard index), worlds of
+        different runs none. Under the split of Sections~\ref{sec:exp-generated}
+        and~\ref{sec:exp-pairtransfer}, 120 of the 130 test worlds come from runs that gave no
+        training world. The other 10 (worlds 20--29) have 22--100\% of their satellites in the
+        training worlds. Whether this overlap raises the test scores has not been measured: the
+        loader rescales every satellite attribute per world.
   \item Worlds are limited to 100 tasks and completion ratios are low
         ($\approx0.2$--$0.3$) because the operational window and energy constraints of the
         decoder reject most pairs; conclusions may change with other loads.

@@ -160,6 +160,44 @@ SETTINGS: List[Setting] = [
             "On: never use inputs that have the same value for every job and satellite in "
             "the loaded worlds. Such an input cannot help a formula tell candidates apart.",
             "Operators"),
+    Setting("hop_count_input", "Hop count input", "bool", False,
+            "--hop-count-input",
+            "On: formulas can read the number of hops logged for a job. It is known only "
+            "after the job has run, so a real scheduler could not use it. Off (default): "
+            "formulas never see it.",
+            "Operators"),
+    Setting("transfer_time_input", "Transfer time input", "bool", False,
+            "--transfer-time-input",
+            "On: formulas can read the transfer time logged for a job. The log records it for "
+            "the satellite the original simulator chose, and as 0 for a job it rejected, so it "
+            "gives that run's outcome away. Off (default): formulas never see it. The job's "
+            "duration includes it either way.",
+            "Operators"),
+    Setting("estimated_transfer", "Estimated transfer time", "bool", False,
+            "--estimated-transfer",
+            "On: the time to send a job's data is estimated for each satellite from the data "
+            "size and that satellite's link rate, instead of taking the logged value. The "
+            "decoder uses the estimate in the job's duration and formulas can read it. Off "
+            "(default): the logged transfer time, the same on every satellite. A modelling "
+            "choice of this project: the link rates are drawn, not taken from the log. On "
+            "the generated worlds it is in practice close to d = e: the time conversion "
+            "makes the estimate tiny next to the execution time.",
+            "Fitness"),
+    Setting("real_units", "Real units", "bool", False, "--real-units",
+            "On: each world is loaded with the values the trace contains: times in "
+            "milliseconds, batteries and job energy in joules, the real time each satellite "
+            "stays in view, a deadline per job and five parallel slots per satellite. Needs the "
+            "energy columns of the simulator's log (the generated worlds have them, the demo "
+            "data does not). Off (default): values rescaled to fixed ranges, with a random "
+            "sunset. Turn it on together with the online decoder and the estimated transfer time.",
+            "Fitness"),
+    Setting("online_decoder", "Online decoder", "bool", False, "--online-decoder",
+            "On: jobs are dispatched one by one as they arrive. The formula chooses the "
+            "satellite; a job that would miss its deadline, the sunset or the battery on every "
+            "satellite is rejected, so the share of scheduled jobs is the task success rate. "
+            "Off (default): all jobs of a window are scheduled together at its end, one job at "
+            "a time per satellite, without deadlines. Results of the two are not comparable.",
+            "Fitness"),
     # ── decoder and fitness ─────────────────────────────────────────────────
     Setting("fixed_bounds", "Fixed-bound fitness", "bool", False, "--fixed-bounds",
             "Changes how formulas are scored. Off: response time and energy are compared "
@@ -167,6 +205,19 @@ SETTINGS: List[Setting] = [
             "by fixed limits of the world, and every job left unscheduled is charged the "
             "worst response time, so scheduling more jobs pays.",
             "Fitness"),
+    Setting("weight_jobs", "Fitness weight: jobs scheduled", "float", 0.60, "--weight-jobs",
+            "How much the share of scheduled jobs counts in a formula's score. The three "
+            "fitness weights are compared with each other, so only their proportions matter.",
+            "Fitness", minimum=0.0),
+    Setting("weight_time", "Fitness weight: response time", "float", 0.25, "--weight-time",
+            "How much a long response time (from a job's arrival to its completion) lowers a "
+            "formula's score. 0 leaves response time out of the score.",
+            "Fitness", minimum=0.0),
+    Setting("weight_energy", "Fitness weight: energy", "float", 0.15, "--weight-energy",
+            "How much the energy used lowers a formula's score. 0 leaves energy out of the "
+            "score. With the online decoder use 0 together with the fixed-bound fitness: there "
+            "every accepted job adds energy, so this term rewards rejecting jobs.",
+            "Fitness", minimum=0.0),
     Setting("track_busy_until", "Live 'busy until' input", "bool", False, "--track-busy-until",
             "On: formulas can read, for each satellite, the time at which it becomes free "
             "given the jobs already placed on it. Off: that input is always 0 and tells a "
@@ -366,6 +417,33 @@ def ablation_command(worlds_dir: str, configs: Sequence[str], seeds: int, seed_s
     return command
 
 
+FORMULA_TEST_COUNT = 20          # default --count of formula_test.py
+
+
+def formula_test_command(log: str, which: str = "champions", formulas: Sequence[str] = (),
+                         baselines: bool = False, worlds: str = "unseen",
+                         count: int = FORMULA_TEST_COUNT, run: str = "",
+                         out: Optional[str] = None) -> List[str]:
+    """``formula_test.py`` command: score formulas of a run (its formula log)
+    on worlds, see the docstring of formula_test.py."""
+    command = [PY, "formula_test.py", "--log", log]
+    if which != "champions":
+        command += ["--which", which]
+    for text in formulas:
+        command += ["--formula", text]
+    if baselines:
+        command.append("--baselines")
+    if worlds != "unseen":
+        command += ["--worlds", worlds]
+    if count != FORMULA_TEST_COUNT:
+        command += ["--count", str(count)]
+    if run:
+        command += ["--run", run]
+    if out:
+        command += ["--out", out]
+    return command
+
+
 def display(command: Sequence[str]) -> str:
     return shlex.join(command)
 
@@ -417,6 +495,13 @@ class Project:
             return json.loads((self.root / "data/realistic/report.json").read_text("utf-8"))
         except (OSError, ValueError):
             return None
+
+    def formula_logs(self) -> List[str]:
+        """Formula logs of training runs (formula_io.FormulaLog) in metrics/."""
+        folder = self.root / "metrics"
+        return sorted((str(p.relative_to(self.root)).replace(os.sep, "/")
+                       for p in folder.glob("*_formulas.jsonl")), reverse=True) \
+            if folder.is_dir() else []
 
     def snapshot_files(self) -> List[str]:
         folder = self.root / "snapshots"
@@ -1335,16 +1420,25 @@ def screen_docs(ui: PlainUI, project: Project, runner: Runner) -> None:
 def screen_tools(ui: PlainUI, project: Project, runner: Runner) -> None:
     while True:
         snapshots = project.snapshot_files()
+        logs = project.formula_logs()
         items = [
             Item("Plot the timeline of a saved world", f"{len(snapshots)} file(s) in snapshots/",
                  "" if snapshots else "No snapshots yet: train with 'Save worlds as JSON' on."),
             Item("Debug the C++ code with gdb", "builds a debug module, then starts gdb",
                  "" if shutil.which("gdb") else "gdb is not installed on this machine."),
+            Item("Test the formulas of a run on unseen worlds",
+                 f"{len(logs)} formula log(s) in metrics/",
+                 "" if logs else "No formula logs yet: train with metrics on."),
             Item("Back"),
         ]
         answer = ui.select("Tools", items)
-        if answer is None or answer == 2:
+        if answer is None or answer == 3:
             return
+        if answer == 2:
+            picked = ui.select("Which run?", [Item(name) for name in logs])
+            if picked is not None:
+                runner.run(formula_test_command(logs[picked]))
+            continue
         if answer == 0:
             picked = ui.select("Which snapshot?", [Item(name) for name in snapshots])
             if picked is not None:

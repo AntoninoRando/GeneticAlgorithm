@@ -31,15 +31,23 @@ user's choice: the decision is theirs.
 
 ## 2. The decision record
 
-Add a numbered section to `thesis/literature_notes.md` (as section 12, "Which
-inputs a rule may read", does), with these headings:
+Add a numbered section to `thesis/literature_notes.md` (as sections 16 and 18
+do), with these headings:
 
 - **Question.**
 - **Options considered**, with their sources and reading levels.
 - **What supports the choice**: papers, maths, or both. Say which parts are
   your own derivation or transfer from another setting.
-- **Experiment**: command, seeds, data set, results table, test, effect size,
-  where the results are stored. Or "not run yet".
+- **Scope of the criterion.** If the choice rests on a criterion that applies
+  to a whole class of components (e.g. "an input is legitimate only if it is
+  known at decision time"), apply it to **every** member of the class and
+  record the result for each, not only to the one that prompted the change.
+  The referee review of 2026-12-11 found that excluding two inputs for leakage
+  while not testing the others left two leaky inputs in the default set.
+- **Experiment**: link to the plan in the results folder's README, written
+  before the run (`experiment-protocol` skill), then command, seeds, split,
+  data set, results table, test, effect size, where the results are stored.
+  Or "not run yet".
 - **Reading** of the results, including what they do *not* show.
 - **Decision (date)**: who decided, and what is now the default. Note what
   stays reproducible (old flags, old configurations).

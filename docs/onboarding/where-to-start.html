@@ -57,6 +57,15 @@
   <li>The guide has two JavaScript copies of the selection rule: the playground at the bottom of <code>docs/onboarding/decoder.html</code> and part 1 of <code>docs/onboarding/assets/viz3d.js</code>. Update them, then open <a href="visualization.html">the 3D view</a>, press F12 and run <code>Viz3D.selfTest()</code>: it must answer <code>ok: true</code>.</li>
 </ol>
 
+<h3>…I want the scheduler to see the log's real values, or to change the online decoder</h3>
+<ul>
+  <li>Read <a href="data.html#real-units">Real units</a> and <a href="decoder.html#online">The online decoder</a> first; the decision and its limits are in <code>thesis/literature_notes.md</code>, section 17.</li>
+  <li>The loader is <a href="../../data_processing/real_units.py"><code>data_processing/real_units.py</code></a>: one function, <code>load_real_world</code>. Every constant names its source. Tests: <code>tests/test_real_units.py</code>.</li>
+  <li>The propagation delay of each (job, satellite) pair and the rule for who may run a job are in the class <code>Geometry</code> of the same file (<code>link_delays_ms</code>, argument <code>reach</code>). The core reads the result from <code>Job.linkDelays</code> through <code>pairLinkDelay</code> in <a href="../../include/scheduler/types.h"><code>types.h</code></a>. The positions come from the generator (<code>positions.csv</code>, <code>entry_points.csv</code>, written by <code>data_processing/realistic_trace/generate.py</code>). See <a href="data.html#pair-delay">Propagation delay per pair</a>.</li>
+  <li>The decoder is <code>detail::onlineDecode</code> in <a href="../../include/scheduler/fitness_evaluator.h"><code>fitness_evaluator.h</code></a>, its bounds <code>detail::computeOnlineBounds</code>. If you change a feasibility test, change the bounds and Proposition 4 of <code>thesis/chapters/method.tex</code> with it; <code>tests/test_online_decoder.py</code> has a randomised check of the bounds.</li>
+  <li>Every number quoted for this setting comes from <a href="../../thesis/experiments/online_posthoc.py"><code>thesis/experiments/online_posthoc.py</code></a> (hand-written rules, the per-pair delay with its three candidate rules against three constant delays, causes of rejection, rule-against-rule tests, and what each candidate fitness would select among random formulas). Re-run it after any change to the loader or the decoder and update the pages that quote it. With <code>--delay-model constant</code> it writes the figures of the old constant-delay model to <code>posthoc_constant.txt</code>.</li>
+  <li>Baselines for this setting: <code>python3 thesis/experiments/run_experiments.py --worlds-dir data/realistic/worlds --real-units --baselines-only</code>. GP runs: <code>run_ablation.py --real-units --configs online</code>, with its own <code>--out</code> folder.</li>
+</ul>
 <h3>…I want to change a constraint or the energy model</h3>
 <ol>
   <li>Constraints are checked inside the inner loop of <code>detail::greedyDecode</code>; energy is deducted at commit.</li>
@@ -103,8 +112,15 @@
 <ol>
   <li>Start the <a href="app.html">desktop app</a>: <code>app.cmd</code> on Windows, <code>bash scripts/app.sh</code> elsewhere.</li>
   <li><em>Training runs</em> shows every metrics CSV; tick runs and press <em>Compare</em> for a world-by-world comparison.</li>
-  <li>For a claim that one setting is better, run an ablation from <em>Experiments &amp; statistics</em> and set the number of seeds to at least 20 (the app's default is 10, enough to try things out but not for a claim), then read its p-values and \(A_{12}\). The full protocol (plan before running, tests, reporting) is in <a href="../../.claude/skills/experiment-protocol/SKILL.md"><code>.claude/skills/experiment-protocol/SKILL.md</code></a>.</li>
+  <li>For a claim that one setting is better, run an ablation from <em>Experiments &amp; statistics</em> and set the number of seeds to at least 20 (a project convention, not a rule from a paper; the app's default is 10, enough to try things out but not for a claim). Then read its p-values and \(A_{12}\) with two cautions. First, the app's p-values are <em>not corrected</em> for multiple comparisons: with several configurations or metrics, some small p-values appear by chance, so correct them before claiming anything. Second, every configuration uses the same seeds, so its runs are paired, and the protocol asks for a paired test. Write the plan down before running. The full protocol (plan, design and test, power, reporting) is in <a href="../../.claude/skills/experiment-protocol/SKILL.md"><code>.claude/skills/experiment-protocol/SKILL.md</code></a>.</li>
   <li>To change the app itself, see "Changing the app" on <a href="app.html#change">its page</a>.</li>
+</ol>
+
+<h3>…I want to see which formulas a run found, or try a formula</h3>
+<ol>
+  <li>Open the run in the <a href="app.html">desktop app</a>: section <em>Formulas and world changes</em> shows the best formula at every generation and the one held at each world change, with how it did on the next world (<a href="app.html#formulas">explained here</a>).</li>
+  <li>Press <em>Start the test</em> under it to score those formulas on worlds the run never saw, with your own formulas and the hand-written rules next to them, and to see the schedule each one builds (<a href="app.html#formula-test">explained here</a>). The script behind it is <a href="../../formula_test.py"><code>formula_test.py</code></a>; the notation of a formula is in <a href="../../formula_io.py"><code>formula_io.py</code></a>.</li>
+  <li>To record something else about the formulas during training, change <code>FormulaLog</code> in <code>formula_io.py</code> and its calls in the metrics block of <code>main.py</code>, then <code>formula_history</code> in <code>app/analysis.py</code>.</li>
 </ol>
 
 <h3>…I want to change the 3D view</h3>
@@ -120,7 +136,7 @@
   <li>Never write a reference from memory. Look the DOI up with <code>python3 scripts/check_bib.py --doi 10.xxxx/yyyy</code>: it asks Crossref (the registry of DOIs) and prints authors, title, venue and year, ready to copy.</li>
   <li>Add the entry to <code>thesis/references.bib</code> with a <code>%</code> comment saying what it is cited for and how much of it you read: <em>metadata only</em>, <em>abstract</em>, <em>sections X–Y</em> or <em>full text</em>. A paper you only know by title supports only "a paper on this subject exists".</li>
   <li>Write a reading note in <code>thesis/literature_notes.md</code>, add the entry to <a href="references.html">References</a>, and cite it in code as <code>[key]</code> next to the implementation.</li>
-  <li>Run <code>python3 scripts/check_bib.py</code> (errors: a cited key not in the bib, a duplicate key, a malformed DOI; warnings: no DOI, TODO fields, uncited entries, no reading note) and, for new DOIs, <code>python3 scripts/check_bib.py --online</code>, which compares title, year and first author with Crossref. On Windows, run Python inside WSL.</li>
+  <li>Run <code>python3 scripts/check_bib.py</code>. Errors: a cited key that is not in the bib (in the thesis, in code, in Markdown such as the skills and notes, or in a guide link to <code>references.html#key</code>), a duplicate key, a malformed DOI, a bib file that cannot be read. Warnings: no DOI, TODO fields, uncited entries, no reading note, an entry missing from <a href="references.html">references.html</a>. For new DOIs also run <code>python3 scripts/check_bib.py --online</code>, which compares title, year and first author with Crossref; a DOI Crossref does not know is an error, and the summary says "INCOMPLETE" if a lookup failed. On Windows, run Python inside WSL.</li>
   <li>The step-by-step rules are in <a href="../../.claude/skills/cite-verify/SKILL.md"><code>.claude/skills/cite-verify/SKILL.md</code></a>.</li>
 </ol>
 
@@ -130,7 +146,7 @@
   <li><a href="../../CLAUDE.md"><code>CLAUDE.md</code></a>: the two standing goals (keep this guide current; back every algorithm choice with verified literature, maths and experiments).</li>
   <li><code>.claude/skills/</code>: procedures loaded when a task needs them. <code>cite-verify</code> (adding and checking references), <code>experiment-protocol</code> (planning, testing and reporting experiments), <code>formalize</code> (notation, definitions and known properties of an operator or objective), <code>design-decision</code> (presenting options and recording an algorithm decision).</li>
   <li><a href="../../.claude/agents/referee.md"><code>.claude/agents/referee.md</code></a>: a reviewer that plays the thesis examiner. It reads a change and lists unsupported claims, wrong maths, weak statistics and leakage, most serious first. It never edits.</li>
-  <li><code>.claude/settings.json</code>: a <em>Stop hook</em> (a command Claude Code runs every time the assistant tries to finish) that runs the offline bibliography check through <code>scripts/check_bib_hook.sh</code>. If a citation does not resolve, the assistant must fix it before it stops.</li>
+  <li><code>.claude/settings.json</code>: a <em>Stop hook</em> (a command Claude Code runs every time the assistant tries to finish) that runs the offline bibliography check through <code>scripts/check_bib_hook.sh</code>. If a citation does not resolve, the stop is blocked once and the assistant is told what to fix. It is a reminder, not a guarantee: it does not block the same stop twice, and if no Python can be found it lets the stop through.</li>
 </ul>
 <p>Good requests ask for options and a recommendation rather than a yes/no, ask what an examiner would attack, and keep one question per task. Use plan mode for any change to the algorithm.</p>
 

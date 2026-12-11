@@ -596,7 +596,8 @@ class EarliestFreeTieBreak(unittest.TestCase):
             j.ram, j.disk, j.imageSize = 1.0 + j.id % 4, 2.0 + j.id % 7, 3.0 + j.id % 5
         snap = SimulationSnapshot(0.0, [make_sat(s) for s in range(5)], jobs)
         job_terminals = [i for i, t in enumerate(REG) if t.name.startswith("job.")]
-        satellite_terminals = [i for i, t in enumerate(REG) if t.name.startswith("sat.")]
+        # Every input that depends on the satellite (sat.*, pair.*).
+        satellite_terminals = [i for i, t in enumerate(REG) if not t.name.startswith("job.")]
 
         gp = SchedulerGP([], [], seed=4)
         gp.initialize(populationSize=20, crossoverRate=0.8, mutationRate=0.08, maxDepth=4,

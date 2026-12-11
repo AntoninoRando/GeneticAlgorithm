@@ -15,7 +15,11 @@ given or explicitly marked as unknown.
   `thesis/chapters/method.tex` before writing a new symbol. Reuse symbols;
   never give one symbol two meanings or one quantity two symbols.
   (Example of existing notation: in `method.tex`, $\delta_a(u)$ is the depth of
-  node $u$ in tree $a$, $\eta_a(u)$ the height of its subtree, $D = D_{\max}$.)
+  node $u$ in tree $a$, $\eta_a(u)$ the height of its subtree, $D_{\max}$ the
+  depth cap.) Search both chapters and `docs/onboarding/theory.html` for a
+  symbol before using it: on 2026-12-11 $D$, $R$, $\rho$, $\delta$, $C$ and $c$
+  each had more than one meaning across sections (referee review). Do not add
+  to these clashes; propose a renaming to the user when you meet one.
 - Define every symbol at first use: what it is, its type or domain (set,
   integer, probability, seconds, joules), and its range.
 - The thesis has no global notation table yet. If a change adds several
@@ -34,6 +38,15 @@ given or explicitly marked as unknown.
   `include/scheduler/fitness_evaluator.h`.
 
 ## 3. Properties to give, when they apply
+
+The keys below are where to look, not permission to cite a specific result.
+Before attributing a result (a takeover time, a bound, a theorem) to a paper,
+check its reading level in `thesis/literature_notes.md` (see the
+`cite-verify` skill). If the note says "metadata only" or "not re-read" (for
+example `braun2001comparison`, and the theory references of section 7), then
+either derive the result yourself and say so, or state it and write that it
+was not checked in the source. Never cite such a paper for the specific
+result.
 
 | Component | Give |
 |---|---|

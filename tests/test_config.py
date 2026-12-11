@@ -136,5 +136,147 @@ class ConfigLayering(unittest.TestCase):
             self.assertEqual(config["max_depth"], 4)
 
 
+class HopCountInput(unittest.TestCase):
+    """job.numberOfHops is only known after a task has run, so formulas do not
+    get it unless --hop-count-input is given."""
+
+    HOPS = [t.name for t in main.buildTerminalRegistry()].index("job.numberOfHops")
+    # Both other optional inputs on, so the lists below show the hop count only.
+    OTHERS_ON = dict(transfer_time_input=True, estimated_transfer=True)
+
+    def test_left_out_by_default(self):
+        self.assertFalse(main.default_config()["hop_count_input"])
+        self.assertIn(self.HOPS, main.excluded_terminal_indices(False))
+
+    def test_flag_brings_it_back(self):
+        config, _ = main.resolve_config(["--hop-count-input"])
+        self.assertTrue(config["hop_count_input"])
+        self.assertEqual(main.excluded_terminal_indices(True, **self.OTHERS_ON), [])
+
+    def test_combines_with_constant_terminals(self):
+        other = self.HOPS + 1
+        self.assertEqual(main.excluded_terminal_indices(False, [other], **self.OTHERS_ON),
+                         [self.HOPS, other])
+        self.assertEqual(main.excluded_terminal_indices(True, [other], **self.OTHERS_ON),
+                         [other])
+
+
+class TransferTimeInput(unittest.TestCase):
+    """job.transferTime is logged for the satellite another scheduler chose and
+    as 0 for the tasks it rejected, so formulas do not get it unless
+    --transfer-time-input is given."""
+
+    NAMES = [t.name for t in main.buildTerminalRegistry()]
+    TRANSFER = NAMES.index("job.transferTime")
+    HOPS = NAMES.index("job.numberOfHops")
+    PAIR = NAMES.index("pair.transferEstimate")
+
+    def test_left_out_by_default(self):
+        self.assertFalse(main.default_config()["transfer_time_input"])
+        self.assertEqual(main.excluded_terminal_indices(False),
+                         sorted([self.TRANSFER, self.HOPS, self.PAIR]))
+
+    def test_flag_brings_it_back(self):
+        config, _ = main.resolve_config(["--transfer-time-input"])
+        self.assertTrue(config["transfer_time_input"])
+        self.assertFalse(config["hop_count_input"])
+        self.assertEqual(main.excluded_terminal_indices(False, transfer_time_input=True,
+                                                        estimated_transfer=True),
+                         [self.HOPS])
+
+    def test_independent_of_hop_count(self):
+        self.assertEqual(main.excluded_terminal_indices(True, estimated_transfer=True),
+                         [self.TRANSFER])
+
+    def test_registry_indices_unchanged(self):
+        # Every input stays in the registry and the new one is appended, so old
+        # trees and results still map.
+        self.assertEqual(len(self.NAMES), 19)
+        self.assertEqual(self.TRANSFER, 5)
+        self.assertEqual(self.HOPS, 6)
+        self.assertEqual(self.PAIR, 18)
+
+
+class EstimatedTransfer(unittest.TestCase):
+    """pair.transferEstimate is only given to formulas when the decoder uses
+    the estimated transfer model (--estimated-transfer)."""
+
+    PAIR = [t.name for t in main.buildTerminalRegistry()].index("pair.transferEstimate")
+
+    def test_off_by_default(self):
+        self.assertFalse(main.default_config()["estimated_transfer"])
+        self.assertIn(self.PAIR, main.excluded_terminal_indices())
+
+    def test_flag_turns_the_input_on(self):
+        config, _ = main.resolve_config(["--estimated-transfer"])
+        self.assertTrue(config["estimated_transfer"])
+        self.assertNotIn(self.PAIR, main.excluded_terminal_indices(estimated_transfer=True))
+        # The logged transfer time stays out unless asked for separately.
+        names = [t.name for t in main.buildTerminalRegistry()]
+        self.assertIn(names.index("job.transferTime"),
+                      main.excluded_terminal_indices(estimated_transfer=True))
+
+
+class RealUnitsAndOnlineDecoder(unittest.TestCase):
+    """--real-units and --online-decoder are opt-in (literature_notes.md section 17)."""
+
+    def test_off_by_default(self):
+        config = main.default_config()
+        self.assertFalse(config["real_units"])
+        self.assertFalse(config["online_decoder"])
+
+    def test_flags(self):
+        config, _ = main.resolve_config(["--real-units", "--online-decoder"])
+        self.assertTrue(config["real_units"] and config["online_decoder"])
+        config, _ = main.resolve_config(["--no-online-decoder"])
+        self.assertFalse(config["online_decoder"])
+
+    def test_the_shipped_configuration_turns_all_three_on(self):
+        config, _ = main.resolve_config(["-c", "realistic-online"])
+        self.assertTrue(config["real_units"] and config["online_decoder"]
+                        and config["estimated_transfer"])
+        self.assertEqual(config["worlds_dir"], "data/realistic/worlds")
+
+    def test_the_shipped_configuration_uses_the_chosen_fitness(self):
+        # literature_notes.md section 19: fixed bounds, no energy term.
+        config, _ = main.resolve_config(["-c", "realistic-online"])
+        weights = (config["weight_jobs"], config["weight_time"], config["weight_energy"])
+        self.assertEqual(weights, (0.60, 0.25, 0.0))
+        self.assertTrue(main.online_fitness_is_the_chosen_one(config["fixed_bounds"], weights))
+
+
+class FitnessWeights(unittest.TestCase):
+    def test_defaults_are_the_evaluators(self):
+        config, _ = main.resolve_config([])
+        weights = (config["weight_jobs"], config["weight_time"], config["weight_energy"])
+        self.assertEqual(weights, main.DEFAULT_FITNESS_WEIGHTS)
+        evaluator = main.make_fitness_evaluator()
+        self.assertEqual((evaluator.weightJobs, evaluator.weightTime, evaluator.weightEnergy),
+                         main.DEFAULT_FITNESS_WEIGHTS)
+
+    def test_flags_reach_the_evaluator(self):
+        config, _ = main.resolve_config(["--weight-jobs", "1", "--weight-time", "0.5",
+                                         "--weight-energy", "0"])
+        weights = (config["weight_jobs"], config["weight_time"], config["weight_energy"])
+        self.assertEqual(weights, (1.0, 0.5, 0.0))
+        evaluator = main.make_fitness_evaluator(fixed_bounds=True, fitness_weights=weights)
+        self.assertEqual((evaluator.weightJobs, evaluator.weightTime, evaluator.weightEnergy),
+                         (1.0, 0.5, 0.0))
+        self.assertTrue(evaluator.fixedBounds)
+
+    def test_bad_weights_are_refused(self):
+        for bad in ((-0.1, 0.25, 0.15), (0.0, 0.0, 0.0), (float("nan"), 0.25, 0.15),
+                    (float("inf"), 0.25, 0.15)):
+            with self.assertRaises(SystemExit):
+                main.check_fitness_weights(bad)
+        self.assertEqual(main.check_fitness_weights((1, 0, 0)), (1.0, 0.0, 0.0))
+
+    def test_which_fitness_counts_as_the_chosen_one(self):
+        chosen = main.online_fitness_is_the_chosen_one
+        self.assertTrue(chosen(True, (0.60, 0.25, 0.0)))
+        self.assertFalse(chosen(False, (0.60, 0.25, 0.0)))        # population-relative
+        self.assertFalse(chosen(True, (0.60, 0.25, 0.15)))        # energy term kept
+
+
 if __name__ == "__main__":
     unittest.main()

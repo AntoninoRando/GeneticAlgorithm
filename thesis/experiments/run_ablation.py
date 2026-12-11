@@ -1,10 +1,17 @@
 """Ablation of the literature-based GP options on held-out worlds.
 
-Every configuration is trained on worlds 0..19 and scored on the held-out worlds
-(20..), exactly like thesis/experiments/run_experiments.py (same world seeds,
-same population/depth/generations, same "best of the top-K by training
-completion" selection), changing only the options under test.  Seeds are paired:
-seed s uses the same random stream start for every configuration.
+Every configuration is trained on 20 training worlds and scored on held-out
+worlds, exactly like thesis/experiments/run_experiments.py (same split, same
+world seeds, same population/depth/generations, same "best of the top-K by
+training completion" selection), changing only the options under test.  Seeds
+are paired: seed s uses the same random stream start, and the same test worlds,
+for every configuration; the training worlds are the same too, except for the
+noleak_onerun* arms, which train on other worlds by design.
+
+The split (world_split.py, --split): on worlds from several simulation runs
+(data/realistic) seed s is tested on run s mod R and trained on worlds of the
+other runs; on one run (data/worlds) worlds 0..19 train and 20.. test.  Results
+from before 2026-12-11 on data/realistic used --split first20.
 
 Run from the project root, with the compiled `scheduler` module importable:
 
@@ -37,6 +44,24 @@ Where each option comes from (see include/scheduler/*.h for section numbers):
                  finish time, Topcuoglu et al. 2002, Braun et al. 2001).  The
                  rule is trained and scored with this decoder, so compare it
                  with baselines scored the same way.
+  nohops         no job.numberOfHops terminal: it is only known after a task
+                 has run (Kaufman et al. 2011, information leakage)
+  pairtransfer   noleak, with the estimated transfer model: the decoder's duration
+                 is e_j + payload_j / linkRate_s + linkDelay_j for each pair, and
+                 the rule may read that estimate (pair.transferEstimate).  The rule
+                 is trained and scored with this decoder (literature_notes.md
+                 section 15); compare it with noleak: --reference noleak
+  pairtransfer_noinput  pairtransfer without the pair.transferEstimate input
+                 (added after seeing the pairtransfer results)
+  noleak         nohops, and no job.transferTime terminal either: it is logged
+                 for the satellite the original simulator chose and as 0 for
+                 a task it rejected (same source).  Compare it with nohops:
+                 --configs nohops,noleak --reference nohops
+  noleak_onerun, noleak_onerun_spaced
+                 noleak, tested on the same held-out run as noleak under folds
+                 over runs, but trained on 20 worlds of one other run (its first
+                 20, or 20 evenly spaced).  Only on multi-run worlds; compare
+                 with --reference noleak (literature_notes.md section 16)
 
 To measure only the fixed-bound fitness against the baseline, with 30 seeds:
 
@@ -57,6 +82,7 @@ sys.path.insert(0, os.getcwd())
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import run_experiments as rx  # noqa: E402  (thesis harness: worlds, metrics, helpers)
+import transfer_controls as tc  # noqa: E402  (post-hoc controls, literature_notes.md section 15)
 from scheduler import FitnessEvaluator, SchedulerGP  # noqa: E402
 
 POP, DEPTH, GENS, HOIST, SWITCH = 100, 4, 300, 0.05, 10
@@ -96,36 +122,119 @@ CONFIGS = {
     "tiebreak":    dict(earliestFreeTieBreak=True),
     "tiebreak+fixed+clones+worlds3": dict(earliestFreeTieBreak=True, fixedBounds=True,
                                           cloneRetries=3, worldsPerEval=3),
+    # Baseline without the job.numberOfHops terminal (added 2026-12-11).  The
+    # value is logged after another scheduler placed and ran the task, so it is
+    # not known when the rule decides [kaufman2011leakage].
+    "nohops":      dict(dropTerminals=("job.numberOfHops",)),
+    # Neither job.numberOfHops nor job.transferTime (added 2026-12-11): the
+    # terminal set of main.py's defaults.  The transfer time stays in the
+    # decoder's duration; only the rule's view of it is removed.
+    "noleak":      dict(dropTerminals=("job.numberOfHops", "job.transferTime")),
+    # The estimated transfer model (added 2026-12-11): main.py's
+    # --estimated-transfer with its default inputs.  It changes the decoder, so
+    # C here and C of the logged-model configurations are not the same quantity.
+    "pairtransfer": dict(dropTerminals=("job.numberOfHops", "job.transferTime"),
+                         estimatedTransfer=True),
+    # pairtransfer without the new input (added 2026-12-11, AFTER seeing the
+    # pairtransfer results): the estimated decoder, the terminal set of noleak.
+    # The new input is the last registry entry, so the initial populations are
+    # those of noleak and only the decoder used for selection differs.
+    "pairtransfer_noinput": dict(dropTerminals=("job.numberOfHops", "job.transferTime",
+                                                "pair.transferEstimate"),
+                                 estimatedTransfer=True),
+    # Post-hoc controls of section 15 (added 2026-12-11 after the referee's
+    # review; transfer_controls.py): the estimated decoder with the transfer
+    # set to 0 (d = e), or to the LOGGED transfer converted with the same
+    # factor k_w as the estimate.  Terminal set of noleak.
+    "transfer_zero":   dict(dropTerminals=("job.numberOfHops", "job.transferTime",
+                                           "pair.transferEstimate"),
+                            estimatedTransfer=True, transferControl="zero"),
+    "transfer_logged_scaled": dict(dropTerminals=("job.numberOfHops", "job.transferTime",
+                                                  "pair.transferEstimate"),
+                                   estimatedTransfer=True, transferControl="logged_scaled"),
+    # Comparison arms for the train/test split (added 2026-12-11,
+    # literature_notes.md section 16): noleak, tested on the same held-out run
+    # as under folds over runs, but trained on 20 worlds of ONE other run:
+    # its first 20 (the old protocol moved to another run) or 20 evenly spaced.
+    "noleak_onerun":        dict(dropTerminals=("job.numberOfHops", "job.transferTime"),
+                                 split="onerun"),
+    "noleak_onerun_spaced": dict(dropTerminals=("job.numberOfHops", "job.transferTime"),
+                                 split="onerun_spaced"),
+    # The online decoder (added 2026-12-11): main.py's --online-decoder with
+    # --estimated-transfer.  Meant for real-unit worlds (--real-units here).  It
+    # changes the decoder and the meaning of C (task success rate), so compare
+    # it only with rules scored the same way (literature_notes.md section 17).
+    "online":      dict(dropTerminals=("job.numberOfHops", "job.transferTime"),
+                        estimatedTransfer=True, onlineDecoder=True),
+    "online+fixed": dict(dropTerminals=("job.numberOfHops", "job.transferTime"),
+                         estimatedTransfer=True, onlineDecoder=True, fixedBounds=True),
+    # The fitness CHOSEN for the online decoder (user's decision of 2026-12-11,
+    # heuristic choice, literature_notes.md section 19): fixed bounds, completion
+    # ratio and response time, no energy term.  "weights" = (jobs, time, energy).
+    "online+cr":   dict(dropTerminals=("job.numberOfHops", "job.transferTime"),
+                        estimatedTransfer=True, onlineDecoder=True, fixedBounds=True,
+                        weights=(0.60, 0.25, 0.0)),
+    # The other arm of that decision: the task success rate alone, the objective
+    # of [zhang2025mtgper].
+    "online+c":    dict(dropTerminals=("job.numberOfHops", "job.transferTime"),
+                        estimatedTransfer=True, onlineDecoder=True,
+                        weights=(1.0, 0.0, 0.0)),
 }
 
-_TRAIN = _TEST = None
+_SNAPS = None
 
 
 def _init():
-    global _TRAIN, _TEST
-    _TRAIN, _TEST = rx.load_worlds()
+    global _SNAPS
+    _SNAPS = rx.load_all_worlds()[0]
 
 
 def train_one(args):
     name, opts, seed = args
     opts = dict(opts)
+    # The split of this seed; a configuration may name its own (the arms above).
+    split = rx.split_for(seed, opts.pop("split", None))
+    _TRAIN = [_SNAPS[i] for i in split["train"]]
+    _TEST = [_SNAPS[i] for i in split["test"]]
+    control = opts.pop("transferControl", None)
+    if control:
+        # Worlds whose transfer is rewritten (transfer_controls.py); scored on
+        # the same rewritten test worlds.
+        paths = tc.world_paths()
+        _TRAIN = tc.override(_TRAIN, [paths[i] for i in split["train"]], control, rx.ROW_LIMIT)
+        _TEST = tc.override(_TEST, [paths[i] for i in split["test"]], control, rx.ROW_LIMIT)
     prune = opts.pop("prune", False)
     track = opts.pop("trackBusyUntil", False)
     k = opts.pop("worldsPerEval", 1)
     fixed = opts.pop("fixedBounds", False)
+    weights = opts.pop("weights", None)
     tiebreak = opts.pop("earliestFreeTieBreak", False)
+    drop = opts.pop("dropTerminals", ())
+    estimated = opts.pop("estimatedTransfer", False)
+    online = opts.pop("onlineDecoder", False)
+    if not estimated:
+        # The estimate exists only for the estimated model.  Being the last
+        # registry entry, leaving it out keeps every earlier run reproducible.
+        drop = tuple(drop) + ("pair.transferEstimate",)
 
     fe = FitnessEvaluator(rx.REG)
     fe.trackBusyUntil = track
     if fixed:
         fe.fixedBounds = True
+    if weights:
+        fe.weightJobs, fe.weightTime, fe.weightEnergy = weights
     if tiebreak:
         fe.earliestFreeTieBreak = True
+    if estimated:
+        fe.estimatedTransfer = True
+    if online:
+        fe.onlineDecoder = True
 
     excluded = []
     if prune:
         # Constant in every training world (see main.py, --prune-constant-terminals).
         excluded = sorted(set.intersection(*[set(fe.constant_terminals(s)) for s in _TRAIN]))
+    excluded = sorted(set(excluded) | {rx.TERM[n] for n in drop})
 
     t0 = time.time()
     ga = SchedulerGP([], [], seed=seed)
@@ -150,9 +259,27 @@ def train_one(args):
         ranked.append((-m[0], m[1], i))
     i = min(ranked)[2]
     C, R, E = rx.mean_metrics(fe, P[i], _TEST)
-    return dict(config=name, seed=seed, C=C, R=R, E=E, size=P[i].tree.size(),
+    # The same rule scored with the other transfer-time model (logged <->
+    # estimated), so that rules trained under either model can also be
+    # compared on one problem (literature_notes.md section 15).  Extra fields
+    # only: C, R, E and the training are unchanged.
+    other = FitnessEvaluator(rx.REG)
+    other.trackBusyUntil = track
+    other.earliestFreeTieBreak = tiebreak
+    other.estimatedTransfer = not estimated
+    if online:
+        other.onlineDecoder = True
+    C2, R2, E2 = rx.mean_metrics(other, P[i], _TEST)
+    return dict(config=name, seed=seed, split=split["split"], fold=split["fold"],
+                train_runs=split["train_runs"], n_test=len(_TEST), C=C, R=R, E=E,
+                size=P[i].tree.size(),
                 excluded=len(excluded), diversity=ga.structuralDiversity(),
-                tree=rx.tostr(P[i].tree), seconds=time.time() - t0)
+                tree=rx.tostr(P[i].tree), seconds=time.time() - t0,
+                estimated=estimated, online=online, real_units=rx.real_units_on(),
+                fixed_bounds=bool(fixed), weights=list(weights) if weights else [0.60, 0.25, 0.15],
+                link_delay_s=os.environ.get(rx.LINK_DELAY_ENV),      # None: per pair if the data has geometry
+                reach=os.environ.get(rx.REACH_ENV, "neighbours"),
+                C_other=C2, R_other=R2, E_other=E2)
 
 
 def mann_whitney_p(a, b):
@@ -181,21 +308,54 @@ def mann_whitney_p(a, b):
     return math.erfc(z / math.sqrt(2))
 
 
+def a12(a, b):
+    """Vargha-Delaney effect size P(a > b) + P(a = b) / 2; 0.5 means no
+    difference [vargha2000a12]."""
+    return sum((x > y) + 0.5 * (x == y) for x in a for y in b) / (len(a) * len(b))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--seed-start", type=int, default=0,
                     help="First seed. Use a fresh range to confirm a result found with seeds 0..n-1.")
     ap.add_argument("--out", default="thesis/experiments/results_ablation")
-    ap.add_argument("--configs", default=",".join(CONFIGS))
+    ap.add_argument("--configs",
+                    default=",".join(n for n, c in CONFIGS.items() if not c.get("onlineDecoder")),
+                    help="Comma-separated configurations (default: all that use the batch "
+                         "decoder; the online ones must be asked for by name).")
     ap.add_argument("--procs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    ap.add_argument("--reference", default="baseline",
+                    help="Configuration the others are tested against (p, A12, wins).")
     ap.add_argument("--worlds-dir", default=None,
                     help="Directory of pre-split worlds (default data/worlds, or $GA_WORLDS_DIR).")
+    ap.add_argument("--split", choices=rx.SPLITS, default=None,
+                    help="Train/test split (world_split.py; default auto, or $GA_SPLIT). "
+                         "'first20' reproduces results from before 2026-12-11.")
+    ap.add_argument("--real-units", action="store_true",
+                    help="Load the worlds with the trace's real values (data_processing/"
+                         "real_units.py). Another problem: keep its results in their own --out.")
     a = ap.parse_args()
     if a.worlds_dir:
         os.environ[rx.WORLDS_DIR_ENV] = a.worlds_dir     # inherited by the workers
-    os.makedirs(a.out, exist_ok=True)
+    if a.split:
+        os.environ[rx.SPLIT_ENV] = a.split               # inherited by the workers
+    if a.real_units:
+        os.environ[rx.REAL_UNITS_ENV] = "1"              # inherited by the workers
     names = [n for n in a.configs.split(",") if n]
+    # Completion, response and energy mean different things under the two
+    # decoders (literature_notes.md section 17): never test one against the other.
+    online = [n for n in names if CONFIGS[n].get("onlineDecoder")]
+    if online and len(online) != len(names):
+        raise SystemExit("--configs mixes online-decoder configurations (%s) with batch ones: "
+                         "they are different problems, run them separately." % ", ".join(online))
+    if (online or rx.real_units_on()) and a.out == ap.get_default("out"):
+        raise SystemExit("--real-units and the online configurations are another problem: give "
+                         "their results their own --out, e.g. thesis/experiments/results_online_realistic.")
+    if online and not rx.real_units_on():
+        print("NOTE: online-decoder configurations on rescaled worlds (no deadlines, one slot "
+              "per satellite). They are meant for --real-units.")
+    os.makedirs(a.out, exist_ok=True)
 
     jobs = [(n, CONFIGS[n], s) for n in names
             for s in range(a.seed_start, a.seed_start + a.seeds)]
@@ -209,21 +369,25 @@ def main():
     json.dump(runs, open(os.path.join(a.out, "ablation.json"), "w"), indent=1)
 
     by = {n: sorted([r for r in runs if r["config"] == n], key=lambda r: r["seed"]) for n in names}
-    base = by.get("baseline")
-    print(f"\n{a.seeds} seeds, {len(rx.load_worlds()[1])} held-out worlds, total {time.time() - t0:.0f}s")
+    base = by.get(a.reference)
+    tested = sorted({r["n_test"] for r in runs})
+    splits = sorted({r["split"] for r in runs})
+    print(f"\n{a.seeds} seeds, split {', '.join(splits)}, "
+          f"{'/'.join(map(str, tested))} held-out worlds per seed, total {time.time() - t0:.0f}s")
     print(f"{'config':12s} {'C mean':>8s} {'C sd':>7s} {'R mean':>8s} {'E mean':>8s} "
-          f"{'size':>6s} {'div':>5s} {'p(C)':>7s} {'wins':>5s}")
+          f"{'size':>6s} {'div':>5s} {'p(C)':>7s} {'A12(C)':>6s} {'wins':>5s}")
     for n in names:
         C = [r["C"] for r in by[n]]
         R = [r["R"] for r in by[n]]
         E = [r["E"] for r in by[n]]
-        p = wins = ""
-        if base and n != "baseline":
+        p = effect = wins = ""
+        if base and n != a.reference:
             p = f"{mann_whitney_p(C, [r['C'] for r in base]):.3f}"
+            effect = f"{a12(C, [r['C'] for r in base]):.2f}"
             wins = f"{sum(c > b['C'] for c, b in zip(C, base))}/{len(C)}"
         print(f"{n:12s} {st.fmean(C):8.4f} {st.pstdev(C):7.4f} {st.fmean(R):8.2f} {st.fmean(E):8.1f} "
               f"{st.fmean(r['size'] for r in by[n]):6.1f} "
-              f"{st.fmean(r['diversity'] for r in by[n]):5.2f} {p:>7s} {wins:>5s}")
+              f"{st.fmean(r['diversity'] for r in by[n]):5.2f} {p:>7s} {effect:>6s} {wins:>5s}")
 
 
 if __name__ == "__main__":

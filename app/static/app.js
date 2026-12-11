@@ -121,9 +121,9 @@
 
   // The raw metrics of a training run (metrics_tracker.GenerationMetrics).
   var METRICS = [
-    { key: "best_completion_ratio", short: "C", label: "Completion ratio", unit: "share of jobs", better: "higher", f: pct },
-    { key: "best_mean_response", short: "R", label: "Mean response time", unit: "minutes", better: "lower", f: function (v) { return fmt(v, 2); } },
-    { key: "best_energy", short: "E", label: "Energy", unit: "Wmin", better: "lower", f: function (v) { return fmt(v, 1); } }
+    { key: "best_completion_ratio", short: "C", label: "Completion ratio", unit: "share of jobs", better: "higher", hint: "share of the jobs that get scheduled", about: "The share of the world's jobs the formula schedules.", f: pct },
+    { key: "best_mean_response", short: "R", label: "Mean response time", unit: "minutes", better: "lower", hint: "over the jobs scheduled: read it with C", about: "From arrival to completion, averaged over the jobs scheduled: read it with the completion ratio.", f: function (v) { return fmt(v, 2); } },
+    { key: "best_energy", short: "E", label: "Energy", unit: "Wmin", better: "lower", hint: "over the jobs scheduled: read it with C", about: "Spent on the jobs scheduled: read it with the completion ratio.", f: function (v) { return fmt(v, 1); } }
   ];
 
   function callout(kind, title, body) {
@@ -223,16 +223,20 @@
     stopTimers();
     var r = parseHash(), v = view();
     v.className = "content app-content";
+    // The Q&A is a guide page (docs/onboarding/qa.html) with its own sidebar
+    // entry, so that the answers exist once and also open from the folder.
+    var isQa = r.page === "guide" && /^qa\.html/.test(r.rest);
     Array.prototype.forEach.call(document.querySelectorAll(".nav-list a"), function (a) {
-      var on = a.getAttribute("data-route") === r.page ||
+      var on = a.getAttribute("data-route") === (isQa ? "qa" : r.page) ||
         (r.page === "job" && a.getAttribute("data-route") === "jobs") ||
-        (r.page === "run" && a.getAttribute("data-route") === "runs") ||
+        ((r.page === "run" || r.page === "ftest") && a.getAttribute("data-route") === "runs") ||
         (r.page === "experiment" && a.getAttribute("data-route") === "experiments");
       if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
     document.getElementById("sidebar").classList.remove("open");
     var page = PAGES[r.page] || PAGES.home;
     clear(v);
+    if (window.Charts) window.Charts.resetViews();         // a zoom belongs to the page it was made on
     try { page(v, r); } catch (e) { append(v, callout("warn", "This page failed", e.message)); }
     if (r.page !== "guide") window.scrollTo(0, 0);
   }
@@ -628,6 +632,12 @@
           go("#/configure");
         });
       } }));
+      if (job.kind === "formula_test") {
+        if (job.status === "finished") links.push(h("a", { "class": "btn btn-primary", href: "#/ftest?path=" + encodeURIComponent(job.info.out) }, icon("chart"), "Open the results"));
+        // exit status 1: the self-check failed, the results are written and marked invalid
+        else if (job.status === "failed") links.push(h("a", { "class": "btn", href: "#/ftest?path=" + encodeURIComponent(job.info.out) }, icon("chart"), "Open the results, if written (self-check failed?)"));
+        links.push(h("a", { "class": "btn", href: "#/run?name=" + encodeURIComponent(job.info.run), text: "The run" }));
+      }
       if (job.kind === "experiment" && job.info.out) links.push(h("a", { "class": "btn", href: "#/experiments", text: "Open the results" }));
       var top = pageHead("Job · " + job.kind, job.title, null, [links, running ? stop : null]);
       append(top.firstChild, h("div", { "class": "page-meta" }, statusPill(job.status),
@@ -690,34 +700,284 @@
     append(box, prog);
     if (bf) append(box, h("div", { "class": "panel" }, h("h4", { text: "Best formula at generation " + bf.generation }), h("div", { "class": "formula", text: bf.tree })));
     append(box, runCharts(run, job.info.values));
+    append(box, h("h2", { text: "Formulas and world changes" }), formulaSection(run));
+  }
+
+  // The worlds of a run as spans of generations, for the charts: a stripe per
+  // world with its number, and "World k" in the tooltip.
+  function worldSpans(run) {
+    return (run.worlds || []).map(function (w) {
+      return { from: w.first, to: w.last, tag: w.world, label: "World " + w.world + " · generations " + w.first + " to " + w.last };
+    });
+  }
+
+  // How to read the charts of a run, in two or three sentences.
+  function chartsHelp(run) {
+    var n = (run.worlds || []).length;
+    return h("p", { "class": "small muted chart-help" },
+      "Each chart follows the best formula, generation by generation. ",
+      n > 1 ? "The run trained on " + n + " worlds, one after the other, and a value is measured on the world of its generation: the line jumps when the world changes, and a jump says the new world is easier or harder, not that the formula got better or worse. " : "",
+      h("b", { text: "Drag across a chart to zoom in" }), " on a stretch of generations (every chart follows); double-click to zoom out. Zoomed in, each world is a stripe with its number on top.");
   }
 
   // The four charts of one run: fitness, then the three raw metrics.
   function runCharts(run, values) {
     var c = run.columns, g = c.generation || [];
-    var refs = [];
-    g.forEach(function (x, i) { if (c.world_reset && c.world_reset[i] > 0.5) refs.push({ x: x, label: "moved to the next world" }); });
-    // More than 24 world changes: full-height lines would hide the curves, so
-    // the charts mark them with short ticks on the x axis instead.
-    var refStyle = refs.length > 24 ? "ticks" : "lines";
-    var refText = refStyle === "ticks" ? "Ticks on the x axis: world changes." : "Dashed lines: world changes.";
+    var spans = worldSpans(run);
     var grid = h("div", { "class": "grid-2" });
     var fit = h("div"), cs = METRICS.map(function () { return h("div"); });
     append(grid, fit, cs);
     setTimeout(function () {
-      window.Charts.line(fit, { title: "Fitness", subtitle: "Population-relative score: compare it within one world only. " + refText,
-        xLabel: "generation", xName: "Generation", refs: refs, refStyle: refStyle, series: [
-          { name: "Best", slot: 1, points: g.map(function (x, i) { return [x, c.best_fitness[i]]; }) },
-          { name: "Mean ± sd", slot: 2, points: g.map(function (x, i) { return [x, c.mean_fitness[i]]; }),
+      window.Charts.line(fit, { title: "Fitness", better: "higher", subtitle: "The score the GP optimises. It is relative to the population of its world: compare it within one world only.",
+        xLabel: "generation", xName: "Generation", sync: "generation", spans: spans, spanName: "world", series: [
+          { name: "Best formula", slot: 1, points: g.map(function (x, i) { return [x, c.best_fitness[i]]; }) },
+          { name: "Population mean ± sd", slot: 2, points: g.map(function (x, i) { return [x, c.mean_fitness[i]]; }),
             band: g.map(function (x, i) { return [x, c.mean_fitness[i] - c.fitness_std[i], c.mean_fitness[i] + c.fitness_std[i]]; }) }] });
       METRICS.forEach(function (m, k) {
-        window.Charts.line(cs[k], { title: m.label + " of the best formula", subtitle: m.better + " is better · measured on the world of that generation",
-          yLabel: m.unit, xLabel: "generation", xName: "Generation", refs: refs, refStyle: refStyle, yFmt: m.f, yMin: m.short === "C" ? 0 : null,
+        window.Charts.line(cs[k], { title: m.label + " of the best formula", better: m.better, subtitle: m.about,
+          yLabel: m.unit, xLabel: "generation", xName: "Generation", sync: "generation", spans: spans, spanName: "world", yFmt: m.f, yMin: m.short === "C" ? 0 : null,
           series: [{ name: m.label, slot: 1, points: g.map(function (x, i) { return [x, c[m.key][i]]; }) }] });
       });
     }, 0);
-    return grid;
+    return h("div", null, chartsHelp(run), grid);
   }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // Formulas and world changes (the formula log main.py writes next to the
+  // metrics CSV, read by app/analysis.py formula_history)
+  // ═══════════════════════════════════════════════════════════════════════
+  function shortText(t, n) { return t.length > n ? t.slice(0, n - 1) + "…" : t; }
+
+  function formulaSection(run) {
+    var F = run.formulas, box = h("div");
+    if (!F) {
+      append(box, h("p", { "class": "small muted", text: "No formula log for this run, so the formulas over the generations are not known. Runs record them since main.py writes <prefix>_formulas.jsonl next to the metrics CSV (metrics on): train again to see them here." }));
+      return box;
+    }
+    if (!F.changes.length) { append(box, h("p", { "class": "small muted", text: "No generation recorded yet." })); return box; }
+    var c = run.columns, g = c.generation || [];
+    var spans = worldSpans(run);
+    var textOf = {}, sinceOf = {}, changed = [], prev = null, worldAt = {};
+    F.changes.forEach(function (ch) {
+      textOf[ch.id] = ch.text;
+      if (ch.id !== prev) { changed.push(ch.generation); sinceOf[ch.generation] = ch.generation; }
+      prev = ch.id;
+    });
+    var per = F.per_generation, since = null, idAt = {}, sizeAt = {};
+    per.forEach(function (p, i) {
+      if (i === 0 || p.id !== per[i - 1].id) since = p.generation;
+      idAt[p.generation] = p.id; sizeAt[p.generation] = p.size; sinceOf[p.generation] = since;
+    });
+    F.world_changes.forEach(function (w) { worldAt[w.generation] = w; });
+
+    append(box, h("p", { "class": "small muted" },
+      F.distinct + " different formulas were the best at some generation. Each gets an id F1, F2, … in order of first appearance; a formula that comes back keeps its id. ",
+      "The size is the number of nodes of the tree. Hover a chart for the formula; the crosshair follows on every chart of this page."),
+      (F.settings && F.settings.worlds_per_eval > 1) ? h("p", { "class": "small muted", text: "This run evaluated " + F.settings.worlds_per_eval + " worlds per generation: the C, R, E below are measured on the first of them." }) : null,
+      F.complete === false ? callout("", null, "The log has no end line: the run is still going, or it stopped early. It shows the generations written so far.") : null);
+    var grid = h("div", { "class": "grid-2" }), sizeBox = h("div"), wcBox = h("div"), wcTools = h("div", { "class": "toolbar" });
+    var metricSel = h("select", { "aria-label": "Metric of the world-change chart" }, METRICS.map(function (m, i) { return h("option", { value: i, text: m.label }); }));
+    append(wcTools, h("label", { "class": "field-label", text: "World changes, metric" }), metricSel);
+    append(grid, sizeBox, h("div", null, wcTools, wcBox));
+    append(box, grid);
+
+    function noteAt(x) {
+      var id = idAt[x];
+      if (!id) return null;
+      var lines = [id + " · size " + sizeAt[x] + " · best since generation " + sinceOf[x]];
+      if (worldAt[x]) lines[0] += " · held when world " + worldAt[x].world + " ended";
+      lines.push(shortText(textOf[id], 220));
+      return lines;
+    }
+    setTimeout(function () {
+      window.Charts.line(sizeBox, { title: "Best formula over the generations", sync: "generation",
+        subtitle: "Size of the best formula, in nodes of its tree. A dot where a new formula takes over, when there are few enough to tell apart.",
+        xLabel: "generation", xName: "Generation", yLabel: "nodes", yMin: 0, yFmt: function (v) { return fmt(v, 0); }, spans: spans, spanName: "world",
+        note: noteAt, series: [{ name: "Size of the best formula", slot: 1, dots: changed,                    // the chart leaves them out when there are too many in view
+          points: per.filter(function (p) { return p.size != null; }).map(function (p) { return [p.generation, p.size]; }) }] });
+      drawChanges();
+    }, 0);
+
+    function drawChanges() {
+      var m = METRICS[+metricSel.value], W = F.world_changes;
+      clear(wcBox);
+      if (!W.length) { append(wcBox, h("div", { "class": "chart-empty", text: "No world change yet: the run is still on its first world." })); return; }
+      var el = h("div"); append(wcBox, el);
+      window.Charts.line(el, { title: m.label + " of the formula held at each world change", sync: "generation", better: m.better, pointName: "world change",
+        subtitle: "One pair of dots per world change: the formula on the world it leaves, and on the next one before the population adapts.",
+        xLabel: "generation", xName: "Generation", yLabel: m.unit, yFmt: m.f, yMin: m.short === "C" ? 0 : null,
+        xMin: g.length ? g[0] : null, xMax: g.length ? g[g.length - 1] : null,
+        note: function (x) { var w = worldAt[x]; return w ? [w.id + " · world " + w.world + " → " + (w.world + 1), shortText(w.text, 220)] : null; },
+        series: [
+          { name: "On the world it was trained on", slot: 1, line: false, points: W.map(function (w) { return [w.generation, w.before[m.short]]; }) },
+          { name: "On the next world", slot: 2, line: false, points: W.map(function (w) { return [w.generation, w.after[m.short]]; }) }] });
+    }
+    metricSel.addEventListener("change", drawChanges);
+
+    if (F.world_changes.length) {
+      var tbody = h("tbody"), shown = F.world_changes.slice(-200);
+      shown.forEach(function (w) {
+        append(tbody, h("tr", null, h("td", { "class": "num", text: w.world + " → " + (w.world + 1) }), h("td", { "class": "num", text: w.generation }),
+          h("td", { "class": "mono", text: w.id }), h("td", { "class": "num", text: w.size }),
+          METRICS.map(function (m) { return h("td", { "class": "num", text: m.f(w.before[m.short]) + " → " + m.f(w.after[m.short]) }); }),
+          h("td", { "class": "mono small formula-cell", title: w.text, text: shortText(w.text, 90) })));
+      });
+      append(box, h("details", { "class": "panel" }, h("summary", { text: "The formula at each world change (" + F.world_changes.length + ")" }),
+        h("p", { "class": "small muted", text: "Before → after: on the world it leaves, then on the next world, before the population adapts. A gap mixes two effects. The formula was picked as the best on the world it leaves, by the fitness, so on another world it is expected to do worse on that fitness (selection bias, the winner's curse: our reasoning, not a measured effect); C, R and E need not each move that way. And the next world may simply be easier or harder. R and E are over the jobs scheduled, so read them with C. One run, one seed: a description, not a conclusion." + (F.world_changes.length > 200 ? " The last 200 are shown." : "") }),
+        h("div", { "class": "table-wrap" }, h("table", null, h("thead", null, h("tr", null, h("th", { "class": "num", text: "World" }), h("th", { "class": "num", text: "Generation" }),
+          h("th", { text: "Formula" }), h("th", { "class": "num", text: "Size" }), METRICS.map(function (m) { return h("th", { "class": "num", text: m.short }); }), h("th", { text: "Text" }))), tbody))));
+    }
+    return box;
+  }
+
+  // How a scored world relates to the training (formula_test.py world_plan).
+  function relationLabel(r) {
+    return { trained: "trained on", same_run: "same run, not trained on", other_run: "held-out run" }[r] || r;
+  }
+
+  // The form that starts formula_test.py for one run, and its earlier results.
+  function formulaTestPanel(run) {
+    var box = h("div", { "class": "panel" });
+    append(box, h("h4", { text: "Test formulas on worlds" }),
+      h("p", { "class": "small muted", text: "Runs the decoder with each formula on other worlds and reports C, R and E, with the decoder settings of this run. Unseen worlds are world files the run never trained on, taken from simulation runs it never touched when the data has some (generated data), otherwise neighbouring windows of the same simulation (correlated with training). Visited worlds are rebuilt with the very seeds of the run. Test a run once it has finished." }));
+    if (!run.formulas) { append(box, h("p", { "class": "small muted", text: "Needs the formula log of the run (see above)." })); return box; }
+    var which = h("select", null, [["champions", "the formula at each world change, and the last one"], ["all", "every formula that was the best"], ["last", "the last best formula"], ["none", "none of the run's formulas"]].map(function (o) { return h("option", { value: o[0], text: o[1] }); }));
+    var worlds = h("select", null, [["unseen", "unseen worlds"], ["visited", "the worlds the run trained on"], ["chosen", "world files by index"]].map(function (o) { return h("option", { value: o[0], text: o[1] }); }));
+    var indices = h("input", { type: "text", "class": "mono", placeholder: "e.g. 20-39 or 3,5,8", hidden: true, "aria-label": "World file indices" });
+    var count = h("input", { type: "number", min: 1, value: 20, style: "width:6em", "aria-label": "How many unseen worlds" });
+    var baselines = h("input", { type: "checkbox" });
+    var typed = h("textarea", { rows: 3, "class": "mono", placeholder: "Own formulas, one per line, e.g.  (-job.arrivalTime)  or  MAX(sat.remainingEnergy, 0.5) /? job.executionTime", style: "width:100%" });
+    var cmd = h("div", { "class": "cmd", text: "…" }), msg = h("div");
+    var start = h("button", { "class": "btn btn-primary", type: "button" }, icon("play"), "Start the test");
+    function body() {
+      return { kind: "formula_test", run: run.name, which: which.value, baselines: baselines.checked,
+        worlds: worlds.value === "chosen" ? indices.value.trim() : worlds.value, count: +count.value || 20,
+        formulas: typed.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean) };
+    }
+    function preview() {
+      indices.hidden = worlds.value !== "chosen"; count.disabled = worlds.value !== "unseen";
+      api.post("preview", body()).then(function (p) { cmd.textContent = "$ " + p.command; clear(msg); start.disabled = false; })
+        .catch(function (e) { cmd.textContent = "…"; clear(msg); append(msg, callout("warn", null, e.message)); start.disabled = true; });
+    }
+    [which, worlds, indices, count, baselines, typed].forEach(function (e) { e.addEventListener("input", preview); e.addEventListener("change", preview); });
+    start.addEventListener("click", function () {
+      api.post("jobs", body()).then(function (j) { go("#/job/" + j.id); }).catch(function (e) { toast(e.message, true); });
+    });
+    append(box, h("div", { "class": "form-rows" },
+      h("div", { "class": "row" }, h("label", { "class": "field-label", text: "Formulas of the run" }), which),
+      h("div", { "class": "row" }, h("label", { "class": "field-label", text: "Worlds" }), worlds, indices, h("span", { "class": "small muted", text: "how many" }), count),
+      h("div", { "class": "row" }, h("label", { "class": "check" }, baselines, "Also the hand-written rules (FCFS, shortest job first, …)")),
+      h("div", { "class": "row" }, typed)), msg, withCopy(cmd), h("div", { "class": "toolbar" }, start));
+    preview();
+    var tests = run.formula_tests || [];
+    if (tests.length) {
+      var tbody = h("tbody");
+      tests.forEach(function (t) {
+        append(tbody, h("tr", { onclick: function () { go("#/ftest?path=" + encodeURIComponent(t.path)); } },
+          h("td", null, when(t.modified)), h("td", { "class": "num", text: t.formulas }), h("td", { "class": "num", text: t.worlds }),
+          h("td", null, t.mode + (t.relations && t.relations.length ? " (" + t.relations.map(relationLabel).join(", ") + ")" : t.in_sample ? " (in-sample)" : ""))));
+      });
+      append(box, h("h4", { text: "Earlier tests of this run" }), h("div", { "class": "table-wrap" }, h("table", { "class": "clickable" },
+        h("thead", null, h("tr", null, h("th", { text: "When" }), h("th", { "class": "num", text: "Formulas" }), h("th", { "class": "num", text: "Worlds" }), h("th", { text: "Which worlds" }))), tbody)));
+    }
+    return box;
+  }
+
+  // Results of one formula_test.py job.
+  PAGES.ftest = function (v, r) {
+    api.get("formula_tests/one?path=" + encodeURIComponent(r.params.path || "")).then(function (d) {
+      var W = d.worlds, units = d.units || { R: "min", E: "Wmin" };
+      var MS = [
+        { short: "C", label: "Completion ratio", unit: "share of jobs", better: "higher", hint: "share of the jobs that get scheduled", f: pct },
+        { short: "R", label: "Mean response time", unit: units.R, better: "lower", hint: "over the jobs scheduled: read it with C", f: function (x) { return fmt(x, 2); } },
+        { short: "E", label: "Energy", unit: units.E, better: "lower", hint: "over the jobs scheduled: read it with C", f: function (x) { return fmt(x, 1); } }];
+      var rel = W.relation || W.in_sample.map(function (x) { return x ? "trained" : "same_run"; });
+      var relCount = function (r) { return rel.filter(function (x) { return x === r; }).length; };
+      var prefix = d.run ? d.run.split("/").pop().replace(/_metrics\.csv$/, "") : "";
+      append(v, pageHead("Analyse · formula test", "Formulas on " + W.indices.length + " " + W.mode + " world(s)",
+        "Each formula drives the decoder on each world; the numbers are its raw metrics there. Worlds: " + W.indices.slice(0, 20).join(", ") + (W.indices.length > 20 ? ", …" : "") + ".",
+        [d.run ? h("a", { "class": "btn", href: "#/run?name=" + encodeURIComponent(d.run) }, icon("chart"), "Run " + prefix) : null,
+          h("a", { "class": "btn", href: "/" + d.path, download: "" }, icon("download"), "JSON")]));
+      if (d.settings.demo) append(v, callout("warn", "Demo data", "These numbers show that the pipeline works, nothing more."));
+      else if (d.settings.worlds_dir === "data/realistic/worlds") append(v, callout("", null, "Generated data: report these numbers as results on generated worlds, never mixed with results on the original log."));
+      if (relCount("trained")) append(v, callout("warn", "In-sample", relCount("trained") + " of " + rel.length + " of these worlds were used in training: on them the run's formulas were selected, so they say nothing about other worlds."));
+      if (relCount("same_run")) append(v, callout("warn", "Same simulation run", relCount("same_run") + " of " + rel.length + " world(s) were not trained on but come from the simulation run the training used: neighbouring time windows, correlated with the training worlds. A weak test of how the formulas do elsewhere."));
+      if (relCount("other_run")) append(v, callout("", "Held-out simulation runs", relCount("other_run") + " of " + rel.length + " world(s) come from simulation runs the training never touched (run " + W.runs.filter(function (r, i) { return rel[i] === "other_run"; }).filter(function (r, i, a) { return a.indexOf(r) === i; }).join(", ") + "). On generated data these are other runs of the same generated scenario (one generator seed), not independent data."));
+      var ck = d.check;
+      var ckTail = ck ? (ck.not_comparable ? "; " + ck.not_comparable + " not comparable (a logged value was not finite)" : "") + (ck.skipped ? "; " + ck.skipped + " skipped (world not in the log)" : "") : "";
+      if (!ck) append(v, callout("warn", "No self-check", "This result was written before formula_test.py checked itself against the log. Run the test again to have it."));
+      else if (ck.checked && ck.valid !== false && ck.same === ck.checked) append(v, callout("", "Self-check against the run",
+        ck.same + " of " + ck.checked + " logged measurement(s) recomputed within " + ck.tolerance + " (relative, absolute below 1) on their rebuilt world (slot 0)" + ckTail + ": the rebuilt training worlds and the decoder are those of the run. Worlds the run never saw cannot be checked this way."));
+      else if (ck.checked) append(v, callout("warn", "Self-check failed: results invalid",
+        ck.same + " of " + ck.checked + " logged measurement(s) agree" + ckTail + ". The worlds or the decoder differ from training, so these numbers do not describe this run's formulas."));
+      else append(v, callout("warn", "Self-check compared nothing", "No logged measurement could be recomputed" + ckTail + ", so nothing confirms these worlds and this decoder are the ones of training."));
+      if (d.log_complete === false) append(v, callout("warn", "Incomplete log", "The run's log has no end line: the run was still going or stopped early when this test ran."));
+      (d.warnings || []).forEach(function (w) { if (w.indexOf("no end line") < 0) append(v, callout("", null, w)); });
+      append(v, callout("why", "Do not pick a formula here", "Choosing the formula to report by its score on these worlds turns them into a validation set, and its score here is then optimistic. Choose it from training (for example the last champion), and keep a separate test untouched."));
+      if (d.formulas.some(function (f) { return f.excluded_inputs && f.excluded_inputs.length; }))
+        append(v, callout("warn", "Inputs the GP could not use", "Formulas marked ⚠ use an input the run's GP could not draw (" + (d.excluded_terminals || []).join(", ") + "): leakage inputs (outcomes of the run that produced the log), an input for a decoder option the run had off, or pruned constants. They see more than the evolved formulas did, so comparing them is not fair. \"Shortest execution first\" uses only inputs the GP could also draw, but that does not make it leakage-free: job.executionTime is itself a logged outcome (it includes queueing on the server the original run chose)."));
+      append(v, callout("why", "What this can and cannot say", h("p", null, "The formulas are scored on the same worlds, so their values are paired per world. But they come from one training run and one seed: a difference here is a description, not evidence that one setting is better. For that, train several seeds and use ",
+        h("a", { href: "#/experiments", text: "Experiments & statistics" }), ".")));
+
+      var tbody = h("tbody");
+      d.formulas.forEach(function (f) {
+        append(tbody, h("tr", null, h("td", { "class": "mono", text: f.id }), h("td", null, f.label + (f.excluded_inputs && f.excluded_inputs.length ? " ⚠ uses " + f.excluded_inputs.join(", ") : "")), h("td", { "class": "num", text: f.size }),
+          MS.map(function (m) { var s = f.summary[m.short]; return h("td", { "class": "num", title: m.short !== "C" && f.summary.none_scheduled ? "over " + s.n + " world(s); " + f.summary.none_scheduled + " with no job scheduled left out" : null, text: (s.n ? m.f(s.mean) + (s.sd != null ? " ± " + m.f(s.sd) : "") : "–") + (m.short !== "C" && f.summary.none_scheduled ? " °" : "") }); }),
+          h("td", { "class": "mono small formula-cell", title: f.text, text: shortText(f.text, 90) })));
+      });
+      append(v, h("h2", { text: "Summary" }), h("div", { "class": "table-wrap" }, h("table", null, h("thead", null, h("tr", null,
+        h("th", { text: "Id" }), h("th", { text: "Which" }), h("th", { "class": "num", text: "Size" }),
+        MS.map(function (m) { return h("th", { "class": "num", text: m.short + (m.short === "C" ? "" : " (" + m.unit + ")") }); }), h("th", { text: "Formula" }))), tbody)),
+        h("div", { "class": "table-note", text: "Mean ± standard deviation over the worlds; for R and E, over the worlds where the formula scheduled at least one job (a ° marks a formula that scheduled nothing on some world). R and E are over the jobs each formula scheduled, so a low R with a low C is not a good result. F: a formula of the run (same id as on the run page), T: typed by hand, B: a hand-written rule." }));
+
+      var metricSel = h("select", { "aria-label": "Metric" }, MS.map(function (m, i) { return h("option", { value: i, text: m.label }); }));
+      var stripBox = h("div");
+      append(v, h("h2", { text: "World by world" }), h("div", { "class": "toolbar" }, h("label", { "class": "field-label", text: "Metric" }), metricSel), stripBox);
+      function drawStrip() {
+        var m = MS[+metricSel.value];
+        clear(stripBox); var el = h("div"); append(stripBox, el);
+        var kinds = [["run", "Formula of the run", 1], ["typed", "Typed by hand", 2], ["baseline", "Hand-written rule", 3]].filter(function (k) {
+          return d.formulas.some(function (f) { return (f.origin === "baseline" || f.origin === "typed" ? f.origin : "run") === k[0]; });
+        });
+        window.Charts.strip(el, { title: m.label + " per formula", better: m.better, subtitle: "One dot per world; " + m.hint + ". Box: the middle half of the worlds, line: the median.",
+          yLabel: m.unit, yFmt: m.f, rotate: d.formulas.length > 6, xLabel: "formula",
+          legend: kinds.map(function (k) { return { name: k[1], slot: k[2] }; }),
+          groups: d.formulas.map(function (f) {
+            var vals = f.per_world.filter(function (w) { return w[m.short] != null; }).map(function (w) { return { y: w[m.short], note: "world " + w.world_index + (w.relation ? " · " + relationLabel(w.relation) : "") }; });
+            var ys = vals.map(function (x) { return x.y; }).sort(function (a, b) { return a - b; });
+            var q = function (p) { if (!ys.length) return null; var i = (ys.length - 1) * p, lo = Math.floor(i); return ys[lo] + (ys[Math.ceil(i)] - ys[lo]) * (i - lo); };
+            var s = f.summary[m.short];
+            return { name: f.id, slot: f.origin === "baseline" ? 3 : f.origin === "typed" ? 2 : 1, values: vals,
+              stats: { n: s.n, mean: s.mean, sd: s.sd || 0, median: q(0.5), q1: q(0.25), q3: q(0.75), min: ys[0], max: ys[ys.length - 1] } };
+          }) });
+      }
+      metricSel.addEventListener("change", drawStrip);
+      drawStrip();
+
+      if (d.schedules && d.schedules.length) {
+        var fSel = h("select", { "aria-label": "Formula" }), wSel = h("select", { "aria-label": "World" }), gBox = h("div");
+        var ids = []; d.schedules.forEach(function (s) { if (ids.indexOf(s.formula) < 0) ids.push(s.formula); });
+        ids.forEach(function (id) { append(fSel, h("option", { value: id, text: id })); });
+        var worldsWith = []; d.schedules.forEach(function (s) { if (worldsWith.indexOf(s.world_index) < 0) worldsWith.push(s.world_index); });
+        worldsWith.forEach(function (w) { append(wSel, h("option", { value: w, text: "world " + w })); });
+        append(v, h("h2", { text: "The schedule a formula builds" }),
+          h("p", { "class": "small muted", text: "Jobs per satellite as the decoder placed them with this formula (first " + worldsWith.length + " world(s) only). A job not shown was rejected." }),
+          h("div", { "class": "toolbar" }, h("label", { "class": "field-label", text: "Formula" }), fSel, h("label", { "class": "field-label", text: "World" }), wSel), gBox);
+        var drawGantt = function () {
+          var s = d.schedules.filter(function (x) { return x.formula === fSel.value && String(x.world_index) === wSel.value; })[0];
+          clear(gBox);
+          if (!s) return;
+          var el = h("div"); append(gBox, el);
+          window.Charts.gantt(el, { title: s.formula + " on world " + s.world_index + ": " + s.bars.length + " of " + s.jobs + " jobs scheduled", lanes: s.lanes, bars: s.bars, xLabel: "time (" + units.R + ")" });
+        };
+        fSel.addEventListener("change", drawGantt); wSel.addEventListener("change", drawGantt);
+        drawGantt();
+      }
+      var prov = d.provenance || {};
+      append(v, h("h2", { text: "Settings" }), h("p", { "class": "small muted mono", text: Object.keys(d.settings).map(function (k) { return k + " = " + d.settings[k]; }).join(" · ") }),
+        d.provenance ? h("p", { "class": "small muted mono", text: "module build = " + prov.build_type + (prov.optimized === false ? " (unoptimised)" : "") + " · code = " + (prov.commit || "unknown") }) : null);
+    }).catch(failed(v));
+  };
 
   // ═══════════════════════════════════════════════════════════════════════
   // Training runs
@@ -794,6 +1054,7 @@
         h("p", { "class": "small muted", text: "Read from the output of main.py. A higher score means \"do this job on this satellite first\"; see the guide page Decoder & fitness." })));
       if (run.final) append(v, h("p", { "class": "small muted", text: "Final evaluation printed by main.py: " + pct(run.final.C) + " of jobs scheduled, mean response " + fmt(run.final.R, 1) + " min, energy " + fmt(run.final.E, 1) + " Wmin." }));
       append(v, h("h2", { text: "Evolution" }), runCharts(run, values));
+      append(v, h("h2", { text: "Formulas and world changes" }), formulaSection(run), formulaTestPanel(run));
       append(v, h("h2", { text: "World by world" }),
         h("p", { "class": "small muted", text: "The metrics at the end of each world. World k is the same file for every run on the same data with the same worlds-per-evaluation, so this table is what to compare between runs (see Compare runs)." }),
         worldTable(run.worlds));
@@ -808,7 +1069,7 @@
         h("td", { "class": "num", text: w.first + "–" + w.last }), h("td", null, w.complete ? "" : h("span", { "class": "pill muted", text: "last, not finished" })),
         METRICS.map(function (m) { return h("td", { "class": "num", text: m.f(w[m.short]) }); })));
     });
-    return h("div", { "class": "table-wrap" }, h("table", null, h("thead", null, h("tr", null, h("th", { "class": "num", text: "World" }), h("th", { "class": "num", text: "File" }),
+    return h("div", { "class": "table-wrap" + (worlds.length > 24 ? " table-scroll" : "") }, h("table", null, h("thead", null, h("tr", null, h("th", { "class": "num", text: "World" }), h("th", { "class": "num", text: "File" }),
       h("th", { "class": "num", text: "Generations" }), h("th", { text: "" }), METRICS.map(function (m) { return h("th", { "class": "num", text: m.short + (m.unit === "share of jobs" ? "" : " (" + m.unit + ")") }); }))), tbody));
   }
 
@@ -852,9 +1113,9 @@
         var sel = metricSel.value, m = sel === "fit" ? null : METRICS[+sel];
         clear(chartBox); clear(tableBox);
         var c = h("div"); append(chartBox, c);
-        window.Charts.line(c, { title: m ? m.label + " of the best formula" : "Best fitness",
-          subtitle: m ? m.better + " is better · each run on its own current world" : "Population-relative: not comparable between runs or worlds; shown for the shape only.",
-          xLabel: "generation", xName: "Generation", yFmt: m ? m.f : null, yLabel: m ? m.unit : "",
+        window.Charts.line(c, { title: m ? m.label + " of the best formula" : "Best fitness", better: m ? m.better : "higher", height: 300,
+          subtitle: m ? "Each run on the world it is training on at that generation. Drag across the chart to zoom in; double-click to zoom out." : "Population-relative: not comparable between runs or worlds; shown for the shape only.",
+          xLabel: "generation", xName: "Generation", sync: "generation", yFmt: m ? m.f : null, yLabel: m ? m.unit : "",
           series: runs.map(function (run, i) {
             var col = run.columns, key = m ? m.key : "best_fitness";
             return { name: run.prefix, slot: i + 1, points: (col.generation || []).map(function (x, k) { return [x, col[key][k]]; }) };
@@ -1024,7 +1285,9 @@
       var mk = metricSel.value, M = summary.metrics[mk], spec = ABL_METRICS.filter(function (m) { return m.key === mk; })[0];
       var chart = h("div");
       append(box, chart);
-      window.Charts.strip(chart, { title: M.label + " per option", subtitle: M.better + " is better · one dot per seed · box: quartiles, line: median", yLabel: spec.unit, yFmt: spec.f, rotate: summary.configs.length > 5,
+      window.Charts.strip(chart, { title: M.label + " per option", better: M.better === "higher" || M.better === "lower" ? M.better : null,
+        subtitle: "One dot per seed, on the held-out worlds. Box: the middle half of the seeds, line: the median.", yLabel: spec.unit, yFmt: spec.f, rotate: summary.configs.length > 5, xLabel: "option",
+        legend: [{ name: "Reference", slot: 2 }, { name: "Option compared with it", slot: 1 }],
         groups: summary.configs.map(function (c) {
           return { name: c, slot: c === summary.reference ? 2 : 1, highlight: c === summary.reference, stats: M.compare[c].stats,
             values: M.groups[c].map(function (y, i) { return { y: y, note: "seed " + summary.seeds[c][i] }; }) };
@@ -1088,8 +1351,8 @@
         var grid = h("div", { "class": "grid-3" }); append(v, grid);
         METRICS.forEach(function (m) {
           var c = h("div"); append(grid, c);
-          window.Charts.line(c, { title: m.label, subtitle: m.better + " is better · test worlds", xLabel: "generation", xName: "Generation", yFmt: m.f, height: 200,
-            series: [{ name: "Evolved", slot: 1, markers: true, points: main.curve.map(function (p) { return [p.generation, p[m.short]]; }),
+          window.Charts.line(c, { title: m.label, better: m.better, subtitle: "On the test worlds. Line: mean over the seeds, band: one standard deviation.", yLabel: m.unit, xLabel: "generation", xName: "Generation", sync: "generation", yFmt: m.f, height: 210,
+            series: [{ name: "Evolved (mean over seeds)", slot: 1, markers: true, points: main.curve.map(function (p) { return [p.generation, p[m.short]]; }),
               band: main.curve.map(function (p) { return [p.generation, p[m.short] - p[m.short + "_sd"], p[m.short] + p[m.short + "_sd"]]; }) }] });
         });
       }
@@ -1105,7 +1368,7 @@
         clear(sbox);
         var rows = d.groups[sweepSel.value], m = METRICS.filter(function (x) { return x.short === mSel.value; })[0];
         var c = h("div"); append(sbox, c);
-        window.Charts.strip(c, { title: m.label + " against " + sweepSel.value.slice(6), subtitle: m.better + " is better · test worlds", yFmt: m.f,
+        window.Charts.strip(c, { title: m.label + " against " + sweepSel.value.slice(6), better: m.better, subtitle: "On the test worlds. Dot: mean over the seeds, bar: one standard deviation.", yLabel: m.unit, yFmt: m.f, xLabel: sweepSel.value.slice(6),
           groups: rows.map(function (r) { return { name: String(Array.isArray(r.value) ? "(" + r.value.join(", ") + ")" : (r.value >= 1e9 ? "∞" : r.value)), stats: r[m.short], slot: 1 }; }) });
       };
       sweepSel.addEventListener("change", drawSweep); mSel.addEventListener("change", drawSweep);

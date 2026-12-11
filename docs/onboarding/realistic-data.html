@@ -50,7 +50,8 @@ python3 -m data_processing.realistic_trace               <span class="c"># later
 <ul>
   <li><code>trace.csv</code>: the log. Same columns, in the same order, as the simulator's result file, so it can stand in for <code>data/example.csv</code>.</li>
   <li><code>worlds/</code>: the log cut into 10-second windows by the usual <a href="data.html">splitter</a>.</li>
-  <li><code>visibility.csv</code>: for every topology update and satellite, its elevation, the time left before it sets, and whether it is an access point. Nothing reads it yet (<a href="#limits">limits</a>).</li>
+  <li><code>visibility.csv</code>: for every topology update and satellite, its elevation, the time left before it sets, and whether it is an access point. Read by the <a href="data.html#real-units">real-units loader</a> for the sunset; the default loader ignores it (<a href="#limits">limits</a>).</li>
+  <li><code>positions.csv</code> and <code>entry_points.csv</code>: where every satellite is at every topology update, and the access point each request entered through. The real-units loader computes the <a href="data.html#pair-delay">propagation delay of each (job, satellite) pair</a> from them. Adding them did not change the other files: generating again gives the same log and worlds, byte for byte.</li>
   <li><code>report.json</code>: the settings, the orbit file's name, SHA-256 and epoch, the statistics of every run and the comparison with the thesis. Keep it with any result you report.</li>
 </ul>
 <p>Generated worlds are used only when you ask for them: <code>./run realistic</code>, or <code>--worlds-dir data/realistic/worlds</code> added to any <code>main.py</code> command. Without the flag <code>main.py</code> looks for the original data, and if that is missing it stops with a message that names the generated worlds. Any worlds directory works with <code>python3 main.py --worlds-dir DIR</code>. The experiment scripts take the same flag: <code>python3 thesis/experiments/run_ablation.py --worlds-dir data/realistic/worlds</code> trains on worlds 0 to 19 and tests on all the others.</p>
@@ -232,7 +233,7 @@ $$\sum_{j \in \text{the } k \text{ shortest jobs}} d_j \;\le\; \sum_s E_s .$$
 
 <h3 id="ablation">A first comparison of the existing options</h3>
 <p>Four configurations of <code>run_ablation.py</code>, 10 seeds each, trained on generated worlds 0 to 19 and scored on the other 130 (2026-11-20; results in <code>thesis/experiments/results_ablation_realistic/</code>):</p>
-<pre>python3 thesis/experiments/run_ablation.py --worlds-dir data/realistic/worlds --seeds 10 \
+<pre>python3 thesis/experiments/run_ablation.py --worlds-dir data/realistic/worlds --split first20 --seeds 10 \
     --configs baseline,fixed,clones+worlds3,fixed+clones+worlds3 \
     --out thesis/experiments/results_ablation_realistic</pre>
 <div class="table-wrap"><table>
@@ -251,6 +252,133 @@ $$\sum_{j \in \text{the } k \text{ shortest jobs}} d_j \;\le\; \sum_s E_s .$$
 </ul>
 <div class="callout warn"><span class="callout-title">How far this goes</span>
 <p>This is generated data from half the constellation, one data seed, and 10 GP seeds. The \(p\)-values use the normal approximation of the script. It says nothing about the original worlds, where the same comparison has still not been run (<a href="results.html">experiments</a>). Repeat it on a complete orbit file and with a second data seed before relying on it.</p></div>
+
+<h3 id="nohops">Does the formula need the hop count?</h3>
+<p><code>job.numberOfHops</code> is only known after a job has run (<a href="gp-basics.html#leak">why that is a problem</a>). The configuration <code>nohops</code> removes it from the terminals GP may draw; <code>main.py</code> leaves it out by default. 20 seeds each (2026-12-11):</p>
+<pre>python3 thesis/experiments/run_ablation.py --worlds-dir data/realistic/worlds --split first20 --seeds 20 \
+    --configs baseline,nohops --out thesis/experiments/results_nohops_realistic</pre>
+<div class="table-wrap"><table>
+<tr><th>Mean over 20 runs</th><th>With hop count</th><th>Without</th><th>\(p\)</th><th>\(A_{12}\)</th></tr>
+<tr><td>\(C\) (higher is better)</td><td class="num">0.255</td><td class="num">0.259</td><td class="num">0.053</td><td class="num">0.68</td></tr>
+<tr><td>\(R\) (lower is better)</td><td class="num">14.50</td><td class="num">15.07</td><td class="num">0.39</td><td class="num">0.58</td></tr>
+<tr><td>\(\mathcal{E}\) (lower is better)</td><td class="num">165.5</td><td class="num">164.8</td><td class="num">1.00</td><td class="num">0.50</td></tr>
+</table></div>
+<p>\(p\) is the two-sided Mann–Whitney U test. \(A_{12}\) is the chance that a run without the input has a higher value than a run with it, counting ties as half; 0.5 means no difference (<a href="references.html#vargha2000a12">vargha2000a12</a>).</p>
+<p>No rank test is significant at 5%, and only 1 of the 20 best formulas used the input when it could. Mean \(R\) is higher without it, though (+0.57, bootstrap 95% interval 0.02 to 1.17). The typical run is unchanged (median 14.41 and 14.46); the gap comes from 5 runs without the input, against 1 with it, that schedule more jobs (\(C \approx 0.267\)) with \(R\) above 15.5. So there is no loss in \(C\) or \(\mathcal{E}\) that we can detect, a possible cost in \(R\), and no proof that the two are equal. Generated data from half the constellation, one data seed.</p>
+
+<h3 id="noleak">What does leaving out the transfer time cost?</h3>
+<p><code>job.transferTime</code> leaks too (<a href="gp-basics.html#leak">why</a>). The configuration <code>noleak</code> leaves out both it and the hop count, which is what <code>main.py</code> does by default since 2026-12-11. It is compared with <code>nohops</code>, the default before, 20 seeds each:</p>
+<pre>python3 thesis/experiments/run_ablation.py --worlds-dir data/realistic/worlds --split first20 --seeds 20 \
+    --configs nohops,noleak --reference nohops --out thesis/experiments/results_noleak_realistic</pre>
+<div class="table-wrap"><table>
+<tr><th>Median [IQR] over 20 runs</th><th>Hop count left out</th><th>Both left out</th><th>\(p\)</th><th>\(A_{12}\)</th></tr>
+<tr><td>\(C\) (higher is better)</td><td class="num">0.260 [0.258, 0.265]</td><td class="num">0.254 [0.237, 0.259]</td><td class="num">0.012</td><td class="num">0.27</td></tr>
+<tr><td>\(R\) (lower is better)</td><td class="num">14.46 [14.26, 15.31]</td><td class="num">14.35 [14.26, 14.60]</td><td class="num">0.38</td><td class="num">0.42</td></tr>
+<tr><td>\(\mathcal{E}\) (lower is better)</td><td class="num">165.8 [164.1, 166.6]</td><td class="num">165.5 [165.3, 165.8]</td><td class="num">0.32</td><td class="num">0.41</td></tr>
+</table></div>
+<p>IQR is the interquartile range, the middle half of the runs. This time the difference in \(C\) <strong>is</strong> significant: mean 0.259 against 0.244 (bootstrap 95% interval of the difference −0.028 to −0.005). \(R\) and \(\mathcal{E}\) show no significant difference at 5%. (Paired seeds are not compared one by one here: with a different set of inputs, the same seed gives an unrelated run.)</p>
+<p>What causes the loss is <strong>not known</strong>. Some checks made after the run, all reproduced by <code>thesis/experiments/results_noleak_realistic/posthoc.py</code>:</p>
+<ul>
+  <li>The plain formula "shortest execution first", which does not need the transfer time, reaches \(C = 0.270\) on the same test worlds, against 0.272 for "shortest total duration first". It beats every one of the 40 GP runs (best 0.2685), so this small gap says little about what GP loses.</li>
+  <li>5 of the 20 runs without the input ended below 0.24, three of them with the formula <code>job.arrivalTime</code> alone, against 1 of the 20 runs with it. (The 0.24 cut was picked after looking at the results.) This suggests the search gets stuck more often, but it has not been tested.</li>
+  <li>Formulas built on the transfer time alone ("longest transfer first" 0.174) cannot tell the leak apart from job length, because the transfer time is part of the duration.</li>
+</ul>
+<p>The input stays off for validity, not for performance. Generated data from half the constellation, one data seed.</p>
+
+<h3 id="pairtransfer">What changes with the transfer-time estimate?</h3>
+<p>Leaving the input out does not stop the <a href="decoder.html">decoder</a> from using the logged transfer time in every job's duration. The opt-in <code>--estimated-transfer</code> replaces it there too, with an <a href="data.html#transfer-estimate">estimate for each (job, satellite) pair</a>. The configuration <code>pairtransfer</code> does this (and offers formulas the estimate as <code>pair.transferEstimate</code>). It is compared with <code>noleak</code>, 20 seeds each. The plan, including "a lower \(C\) is not a reason to reject it", was written down before the run, in a file that was not committed then, so the order cannot be checked from the repository.</p>
+<pre>python3 thesis/experiments/run_ablation.py --worlds-dir data/realistic/worlds --split first20 --seeds 20 \
+    --configs noleak,pairtransfer --reference noleak --out thesis/experiments/results_pairtransfer_realistic</pre>
+<p>The two models are two <strong>different problems</strong>: a \(C\) under one is not a \(C\) under the other. So every winning formula is scored with both decoders, and the formulas are compared on the same problem:</p>
+<div class="table-wrap"><table>
+<tr><th>Median [IQR] over 20 runs</th><th>Scored with</th><th><code>noleak</code> formulas</th><th><code>pairtransfer</code> formulas</th><th>\(p\)</th><th>\(A_{12}\)</th></tr>
+<tr class="hl"><td>\(C\) (main comparison)</td><td>estimate</td><td class="num">0.293 [0.269, 0.298]</td><td class="num">0.309 [0.300, 0.312]</td><td class="num">&lt;0.001</td><td class="num">0.86</td></tr>
+<tr><td>\(R\)</td><td>estimate</td><td class="num">13.96 [13.78, 14.05]</td><td class="num">14.86 [13.91, 15.40]</td><td class="num">0.021</td><td class="num">0.71</td></tr>
+<tr><td>\(\mathcal{E}\)</td><td>estimate</td><td class="num">162.3 [161.1, 163.2]</td><td class="num">158.8 [157.5, 159.2]</td><td class="num">&lt;0.001</td><td class="num">0.12</td></tr>
+<tr><td>\(C\)</td><td>logged</td><td class="num">0.254 [0.237, 0.259]</td><td class="num">0.268 [0.261, 0.269]</td><td class="num">&lt;0.001</td><td class="num">0.87</td></tr>
+<tr><td>\(R\)</td><td>logged</td><td class="num">14.35 [14.26, 14.60]</td><td class="num">15.36 [14.44, 15.89]</td><td class="num">0.008</td><td class="num">0.75</td></tr>
+<tr><td>\(\mathcal{E}\)</td><td>logged</td><td class="num">165.5 [165.3, 165.8]</td><td class="num">163.2 [162.0, 164.7]</td><td class="num">&lt;0.001</td><td class="num">0.17</td></tr>
+</table></div>
+<p>All six planned comparisons stay significant after correcting for testing six things at once (Holm's method). How to read it:</p>
+<ul>
+  <li><strong>On the same problem, formulas trained with the estimate do better:</strong> more jobs, less energy, but a higher mean response time (which is averaged over scheduled jobs only, so it rises when more jobs fit). This holds whichever decoder scores them, including the logged one that <code>noleak</code> was trained on.</li>
+  <li><strong>But this is not "a fair transfer time helps".</strong> A review found that the time conversion does not keep the transfer's real size: execution times are mapped to 5–30 with an offset, so in decoder units the estimate is about 6 times smaller next to \(e\) than in reality (median ratio 0.004 instead of 0.026). The logged transfer time is distorted the other way: never below 1 unit.</li>
+  <li><strong>Controls show it is close to "no transfer at all"</strong> (added after seeing the results, so weaker evidence; they are corrected as their own family of 20 tests). With the transfer set to zero (\(d = e\)), "shortest execution first" gets 0.317, a little more than with the estimate (0.313). GP formulas trained with \(d = e\) reach 0.262 against 0.268 with the estimate (scored with the logged model; \(p = 0.011\), mean difference +0.004, not significant after the correction). So the estimated model is <strong>close to \(d = e\), not equal</strong>: "equal" would need a test with an agreed margin, and none was fixed. Most of what the table shows is the removal of the inflated logged transfer.</li>
+  <li><strong>The new input rarely changes a duration much.</strong> It still ranks satellites exactly by link rate, but choosing the faster link shortens a job by less than the rounding of the execution time for 98.5% of jobs. Only 5 of 20 formulas use it, and dropping it gives no detectable difference (\(p = 0.72\); a third of the main effect is not ruled out).</li>
+  <li><strong>No sign that the logged value misleads the search.</strong> The logged transfer converted to the estimate's scale does as well as \(d = e\) (\(p = 0.94\)). Its 4 of 20 GP runs below 0.24, against none with \(d = e\), are not significant (Fisher \(p = 0.11\); the 0.24 cut was picked after earlier results).</li>
+  <li><strong>Why training with the estimated decoder helps even under the logged model is open.</strong> Part of it is that five <code>noleak</code> runs collapsed; on the other 15 seeds the estimated decoder still wins 11. Avoiding collapse and finding better formulas are not separated.</li>
+  <li><strong>GP is still below the simple rules</strong> under every model.</li>
+</ul>
+<div class="callout warn"><span class="callout-title">Still off, and labelled "in practice \(d \approx e\)"</span>
+<p>The estimate stays off by default. The time conversion was kept as it is (decision of 2026-12-11), so on this data the option means, in practice, \(d \approx e\): it is a working implementation of a transfer time known at decision time, not a test of whether such information helps. The alternatives that were not taken: keep each job's own ratio of transfer to execution time (heavy tail: up to thousands of units for jobs with tiny execution times), rescale execution times without the offset (changes every result), or use one nominal link rate, as the source paper does. The estimate removes only the transfer-time part of the leak, and adds a small one of its own: its conversion factor comes from the execution times of the whole world, jobs not yet arrived included. Batteries and several satellite inputs also still come from the logged run (<a href="gp-basics.html#leak">GP basics</a>).</p></div>
+<p>Decision record: <code>thesis/literature_notes.md</code> section 15. All numbers: <code>thesis/experiments/results_pairtransfer_realistic/posthoc.py</code> (sections 6 and 7 are the controls and the corrections).</p>
+
+<h3 id="split">Which worlds train and which test: folds over runs</h3>
+<p>The generator writes 5 <a href="glossary.html#simulation-run">simulation runs</a> of 30 worlds each, one after the other. Every comparison above trained on worlds 0–19, which is only the <em>first 200 seconds of run 0</em>. The formula never saw the other four runs while it evolved, and test worlds 20–29 sat right next to training worlds in the same run.</p>
+<p>That matters because worlds of one run are not independent. Counting which satellites serve jobs in each world shows that two consecutive worlds of a run share 71% of their satellites, any two worlds of a run 19%, and worlds of different runs none at all. Under the old split, test worlds 20–29 had between 22% and 100% of their satellites in the training worlds; the other 120 test worlds none. Whether that made the old test scores too high has <em>not</em> been measured: the loader rescales every satellite value per world, so the same satellite does not mean the same inputs.</p>
+<p>So since 2026-12-11 the experiment scripts use <a href="glossary.html#fold">folds over runs</a> on multi-run data (<a href="../../thesis/experiments/world_split.py"><code>thesis/experiments/world_split.py</code></a>). The experiment with GP seed \(s\) works like this:</p>
+<ul>
+  <li><strong>Test set:</strong> all 30 worlds of run \(f = s \bmod 5\).</li>
+  <li><strong>Training set:</strong> 20 worlds, 5 from each of the other four runs, evenly spaced through the run (windows 3, 9, 15, 21, 27), listed in turn (run a, run b, run c, run d, run a, …). The list is interleaved because the training loop visits the first 10 entries twice in 300 generations, and interleaving spreads that over all four runs.</li>
+</ul>
+<pre>seed 0: test run 0, train runs 1 2 3 4
+seed 1: test run 1, train runs 0 2 3 4
+...
+seed 5: test run 0 again</pre>
+<p>Over 5 seeds every run is trained on and every run is tested on, and no formula is tested on a run it trained on. Use a number of seeds that is a multiple of 5. Because the runs differ in difficulty ("shortest job first" gets \(C\) between 0.233 and 0.321 depending on the run), compare two configurations <em>run by run</em>: seed \(s\) has the same test run in both. Careful: the 4 seeds that share a test run also share one training set, so a configuration has only 5 really independent results, one per test run, not 20.</p>
+<p><strong>Did it help?</strong> No. Planned before the run: the same configuration, tested on the same unseen run, trained either on 4 runs or on 20 worlds of one other run (20 seeds, \(\approx\)14 minutes):</p>
+<pre>python3 thesis/experiments/run_ablation.py --worlds-dir data/realistic/worlds --seeds 20 \
+    --configs noleak,noleak_onerun_spaced,noleak_onerun --reference noleak \
+    --out thesis/experiments/results_runfolds_realistic</pre>
+<div class="table-wrap"><table>
+<tr><th>Trained on</th><th>\(C\) median [IQR]</th><th>4 runs minus this, mean [95% CI]</th><th>Wilcoxon \(p\)</th><th>\(A_{12}\)</th></tr>
+<tr><td>4 runs (folds, the new default)</td><td class="num">0.229 [0.214, 0.245]</td><td></td><td></td><td></td></tr>
+<tr class="hl"><td>1 run, 20 evenly spaced worlds (main comparison)</td><td class="num">0.239 [0.225, 0.250]</td><td class="num">−0.012 [−0.023, −0.001]</td><td class="num">0.033</td><td class="num">0.36</td></tr>
+<tr><td>1 run, its first 20 worlds (the old way)</td><td class="num">0.241 [0.228, 0.268]</td><td class="num">−0.017 [−0.027, −0.007]</td><td class="num">0.006</td><td class="num">0.34</td></tr>
+</table></div>
+<ul>
+  <li><strong>Not better, and probably not worse either.</strong> The planned test, which pairs seed \(s\) with seed \(s\), gives \(p = 0.033\) against training on four runs. But that pairing is arbitrary: inside one test run, any seed of one arm could be matched with any seed of the other. Over 2000 random pairings the \(p\)-value lies between 0.026 and 0.066. Run by run, the differences are +0.001, −0.001, −0.024, −0.040 and +0.003: two runs carry the whole effect, and a test over the five runs gives \(p = 0.625\). (The referee review found this; the run-by-run analysis was added afterwards.)</li>
+  <li><strong>Response time</strong> was lower after training on four runs, but it was a secondary metric, and an average over the scheduled jobs only: scheduling fewer jobs can lower it by itself.</li>
+  <li><strong>The split stays anyway</strong>, as decided before the run: it is chosen because every run is trained on and no formula is tested on a run it saw, not because it gives higher numbers. On average, every configuration is still below "shortest job first" on every run.</li>
+  <li><strong>Lesson for your own experiments:</strong> ask what the independent unit is before choosing the test. Here it is the pair (training set, test run), and there are only five of them; a follow-up should also vary the one-run arm's training run, which here was always run \(f+1\).</li>
+</ul>
+<div class="callout warn"><span class="callout-title">Old numbers, old split</span>
+<p>Every result on generated data above this section used the old split. Reproduce them with <code>--split first20</code>, and do not compare them with numbers from the new split: the test sets differ. On the original log (<code>data/worlds</code>, one run) nothing changed: there the default is still worlds 0–19 / 20–29. Decision record: <code>thesis/literature_notes.md</code> section 16. Generated data, one data seed, half the constellation; the grouped-validation literature behind the idea has not been read yet, so the split is labelled a heuristic choice.</p></div>
+<h3 id="real-units-results">With real units and the online decoder</h3>
+<p>Everything above in this section uses the default loader, which rescales the log (see <a href="data.html#real-units">Real units</a>). Loaded with <code>--real-units</code> and scheduled by the <a href="decoder.html#online">online decoder</a> with the estimated transfer time, the same worlds give a different picture. The rules below are hand-written; <strong>no GP run has been made in this setting</strong>, so nothing is trained and all 150 worlds are scored. (A rule always gives the same result on a given world. The one random thing in a world is the link rate drawn for each satellite; the tables use one draw.)</p>
+<p>The columns differ in the <a href="data.html#pair-delay">propagation delay</a> and in which satellites may run a job. The first is the default: the delay of each pair from the satellites' positions, and a job can go to the neighbours of its access point, as in the simulated system. In the second the access point may also run the job itself. The last two are the old model, every satellite of the world at one constant delay.</p>
+<div class="table-wrap"><table>
+<tr><th>Rule (score to maximise)</th><th>\(C\), per pair, neighbours (default)</th><th>\(C\), per pair, access point too</th><th>\(C\), constant 2.20 ms</th><th>\(C\), no delay</th></tr>
+<tr><td>First feasible satellite (constant score)</td><td class="num">0.870</td><td class="num">0.980</td><td class="num">0.820</td><td class="num">0.984</td></tr>
+<tr><td>Earliest start (−<code>sat.cpuBusyUntil</code>)</td><td class="num">0.870</td><td class="num">0.980</td><td class="num">0.820</td><td class="num">0.984</td></tr>
+<tr><td>Least-loaded satellite</td><td class="num">0.867</td><td class="num">0.979</td><td class="num">0.820</td><td class="num">0.982</td></tr>
+<tr><td>Most energy left</td><td class="num">0.881</td><td class="num">0.985</td><td class="num">0.823</td><td class="num">0.988</td></tr>
+<tr><td>Fastest link (−<code>pair.transferEstimate</code>)</td><td class="num">0.861</td><td class="num">0.978</td><td class="num">0.820</td><td class="num">0.984</td></tr>
+<tr><td><strong>Upper bound for any rule</strong></td><td class="num">0.930</td><td class="num">0.997</td><td class="num">0.832</td><td class="num">0.997</td></tr>
+</table></div>
+<p>Every number here is printed by <a href="../../thesis/experiments/online_posthoc.py"><code>thesis/experiments/online_posthoc.py</code></a>; its output is kept in <code>thesis/experiments/results_online_realistic/posthoc.txt</code>. The first column and the per-run table are also what <code>run_experiments.py --worlds-dir data/realistic/worlds --real-units --baselines-only</code> prints.</p>
+<p>The same rules with the default, one simulation run at a time (30 worlds each). With the <a href="#split">folds over runs</a> a trained formula is tested on one of these runs, so this is the line it would have to beat:</p>
+<div class="table-wrap"><table>
+<tr><th>Rule</th><th>run 0</th><th>run 1</th><th>run 2</th><th>run 3</th><th>run 4</th></tr>
+<tr><td>First feasible satellite</td><td class="num">0.857</td><td class="num">0.840</td><td class="num">0.922</td><td class="num">0.870</td><td class="num">0.863</td></tr>
+<tr><td>Earliest start</td><td class="num">0.858</td><td class="num">0.838</td><td class="num">0.922</td><td class="num">0.871</td><td class="num">0.863</td></tr>
+<tr><td>Least-loaded satellite</td><td class="num">0.858</td><td class="num">0.832</td><td class="num">0.921</td><td class="num">0.863</td><td class="num">0.862</td></tr>
+<tr><td>Most energy left</td><td class="num">0.874</td><td class="num">0.856</td><td class="num">0.930</td><td class="num">0.871</td><td class="num">0.874</td></tr>
+<tr><td>Fastest link</td><td class="num">0.847</td><td class="num">0.826</td><td class="num">0.917</td><td class="num">0.858</td><td class="num">0.855</td></tr>
+<tr><td><strong>Upper bound for any rule</strong></td><td class="num">0.920</td><td class="num">0.916</td><td class="num">0.966</td><td class="num">0.901</td><td class="num">0.944</td></tr>
+</table></div>
+<ul>
+  <li><strong>The constant delay was an artefact; the per-pair delay removes it.</strong> With 2.2 ms for every pair, 16.5% of the jobs missed their deadline on every idle satellite, and the original simulation had <em>completed</em> 1334 of those 2371 jobs. With the delay of each pair (median 1.3 ms) it is 4.4%, and of those 629 jobs the original simulation rejected 624. Do not read too much into that match: the simulator's own deadline test is stricter than ours, so a job we cannot place is one it could not place either. The other way round it does not hold. With the first rule our decoder accepts 2437 of the 4033 jobs the original simulation rejected, and rejects 278 of the 10 326 it completed. They are two different systems.</li>
+  <li><strong>Who may run a job sets the level.</strong> Neighbours only: 0.86 to 0.88. Access point too: 0.98, the same as with no delay at all, because every job then has a candidate at delay 0. The default follows what the simulator's program does, where an access point never ends up running its own requests (a side effect of its code, possibly unintended: <a href="data.html#pair-delay">details</a>). The 0.98 is also helped by how the access point was chosen: the original run only picked access points that could run the job themselves. Which rule to use is a modelling decision, not a measurement. The project uses neighbours only (decided on 2026-12-11); the second column is a sensitivity check, not a result.</li>
+  <li><strong>Fewer candidates than in the simulated system.</strong> A world only contains the satellites its rows name: about 8 of the 10 dome neighbours of an access point, and all of them for 39% of the jobs.</li>
+  <li><strong>A rule now matters, within limits.</strong> The upper bound counts a job only if some linked satellite could run it alone in time, and lets the cheapest such jobs share all batteries; no schedule of this decoder can do better, and the bound itself may be out of reach. Under the default the five rules span 0.020 and the best is 0.049 below the bound. A rule reaches its world's bound in 62 to 109 of the 150 worlds (132 to 138 with the constant delay). 120 <em>random</em> formulas score between 0.855 and 0.881, median 0.870. Batteries now matter: 2.4% of the jobs cannot be paid by any satellite that could otherwise run them, so where a rule spends energy may change what later jobs find (a guess, not tested). The load is still light: 287 of 12 485 accepted jobs wait at all.</li>
+  <li><strong>Differences between rules: a description, not a ranking.</strong> Of ten paired comparisons seven pass a test corrected for the ten (Wilcoxon signed-rank with Holm's adjustment). "Most energy left" is ahead of each other rule, "fastest link" behind each other rule; the largest gap is between those two (better in 75 worlds, worse in 2, equal in 73, mean difference 0.020). But the 150 worlds are consecutive windows of five runs, not independent samples, the comparison was not planned in advance, and the mean success rate differs more between runs (0.83 to 0.93) than between rules. The independent units are the five runs: "most energy left" is ahead in all five, but five runs are too few for a test to say more (a sign test cannot go below \(p = 0.0625\)).</li>
+  <li><strong>The third decimal is soft.</strong> The battery values are a little high (jobs still running at the start of a window are not charged yet): correcting for that lowers every rule by 0.006 to 0.007. Other draws of the link rates leave a rule within 0.001 of the value in the table.</li>
+  <li>\(R\) and \(E\) are left out on purpose: under this decoder they mostly reflect which jobs were accepted (<a href="decoder.html#online">why</a>).</li>
+</ul>
+<p id="online-fitness-check"><strong>Which fitness to train with.</strong> Before any training, five populations of 120 random formulas were scored with each candidate fitness on the five training sets a run would use (20 worlds, about 1,900 jobs each): 25 trials. The default fitness put first a formula that accepts fewer jobs than the best one available in 25 of 25 trials (by up to 17 jobs); without its energy term in 20, without its response term in 25. With fixed bounds it happened in 3 trials, and in none once the energy term is dropped, which is also the count for the success rate alone. So runs with the online decoder use fixed bounds without the energy term (<a href="theory.html#online-fitness">formula</a>; the user's decision of 2026-12-11, a heuristic choice). This says which fitness is safe to start from, not that it finds better formulas: that needs a GP experiment, which has not been run. Source: <code>posthoc.txt</code>, section 11.</p>
+<div class="callout warn"><span class="callout-title">Do not compare with the tables above</span>
+<p>A \(C\) of 0.87 here and a \(C\) of 0.26 above are answers to different questions (other loader, other decoder). Generated data, half the constellation, one data seed. All 150 worlds were also used to design the setting, so a GP experiment on it should be confirmed on freshly generated ones.</p></div>
 
 <h2 id="sources">Where every number comes from</h2>
 <p>All defaults are in <a href="../../data_processing/realistic_trace/scenario.py"><code>scenario.py</code></a>, one field each, with its source in a comment. Three sources:</p>
@@ -298,9 +426,9 @@ $$\sum_{j \in \text{the } k \text{ shortest jobs}} d_j \;\le\; \sum_s E_s .$$
 <ul>
   <li><strong>It is a re-implementation.</strong> It was written from the thesis, the settings file and the behaviour of the public code. It reproduces two published numbers approximately, and the baselines behave on it as on the original worlds. It has never been compared with the original log itself, because that log was not available.</li>
   <li><strong>The orbits are today's.</strong> Starlink has many more satellites now than when the thesis was written, so the network is denser. The thesis does not state the date of its orbit data.</li>
-  <li><strong>The loader throws most of the realism away.</strong> <a href="data.html">Steps 2 and 3</a> of the pipeline rescale every column per world and draw each satellite's sunset at random. The real sunsets and elevations are in <code>visibility.csv</code>, unused. Feeding them to <code>create_satellites_from_csv</code> would be the most valuable next step, and it is a change to the problem instance: discuss it before doing it.</li>
+  <li><strong>The loader throws most of the realism away.</strong> <a href="data.html">Steps 2 and 3</a> of the pipeline rescale every column per world and draw each satellite's sunset at random. The real sunsets and elevations are in <code>visibility.csv</code>, which the default loader does not read. The opt-in <a href="data.html#real-units">real-units loader</a> does; it is a different problem instance, so its results are kept apart.</li>
   <li><strong>The clock is in seconds.</strong> The thesis and <code>config.json5</code> give the simulated time as 300 seconds, and this generator works in seconds. The rest of the project calls the same numbers minutes. The pipeline only compares them with each other, so results do not change, but the label is very likely wrong (<a href="quirks.html#seconds">known quirks</a>).</li>
-  <li><strong>Rows include rejected requests.</strong> Like the simulator's file, the log has a row for every request the system logged, completed or rejected (about 28% here). The loader turns each row into a job. Rejected rows have no transfer time, hop count or queue length (<code>N/A</code>), which the loader replaces by mid-range values.</li>
+  <li><strong>Rows include rejected requests.</strong> Like the simulator's file, the log has a row for every request the system logged, completed or rejected (about 28% here). The loader turns each row into a job. Rejected rows have no queue length or return hop count (<code>N/A</code>), and have 0 as transfer time and <code>Num Hops</code>. The loader therefore gives them a mid-range queue length, the shortest transfer time and 1 hop.</li>
   <li><strong>Not modelled:</strong> the ILP baselines, B.A.T.M.A.N. routing and its control messages, priority classes (Chapter 5 of the thesis), and failures of links.</li>
 </ul>
 <div class="callout"><span class="callout-title">The original simulator is public</span>
@@ -309,7 +437,7 @@ $$\sum_{j \in \text{the } k \text{ shortest jobs}} d_j \;\le\; \sum_s E_s .$$
 <h2 id="thesis">Using generated data in the thesis</h2>
 <ul>
   <li>Name the data: "traces generated with a re-implementation of the simulator of [thesis], on Starlink orbital elements of [date] from CelesTrak, seed 2026". Give the orbit file's SHA-256 and the fitted \(C\).</li>
-  <li>The splitter orders worlds by time, so worlds 0–19 are the first 200 seconds of run 0 and the test set is everything after. With 5 runs that means 20 training worlds and 130 test worlds, 120 of them from four runs the GP never saw: a stricter test than the original 20/10 split. Training on worlds from several runs needs a change to <code>N_TRAIN</code> in <code>run_experiments.py</code>.</li>
+  <li>The experiment scripts train and test with <a href="#split">folds over runs</a>: each seed tests on one whole run and trains on the other four. Say so with every result, and say which seeds were tested on which run. <code>--split first20</code> gives the old split (worlds 0–19, the first 200 seconds of run 0, against the other 130).</li>
   <li>Repeat every experiment with several GP seeds and test with the Mann–Whitney U test, as on the <a href="results.html">experiments page</a>. A generator also lets you vary the <em>data</em> seed: do it, and report both.</li>
   <li>The only results on generated data so far are the <a href="#ablation">first comparison above</a>. They are not in the thesis, and nothing in the thesis may be replaced by a result on generated data silently.</li>
 </ul>
@@ -322,6 +450,7 @@ $$\sum_{j \in \text{the } k \text{ shortest jobs}} d_j \;\le\; \sum_s E_s .$$
 <tr><td>how the simulated system picks a node</td><td><code>Simulation._on_arrive</code> and <code>_score</code> in <code>simulator.py</code></td></tr>
 <tr><td>the energy model</td><td><code>cpu_energy_j</code>, <code>net_energy_j</code> in <code>scenario.py</code></td></tr>
 <tr><td>which satellites are access points</td><td><code>Topology.snapshot</code> in <code>simulator.py</code></td></tr>
+<tr><td>which worlds train and which test</td><td><code>split_indices</code> in <a href="../../thesis/experiments/world_split.py"><code>thesis/experiments/world_split.py</code></a>; <code>tests/test_world_split.py</code> checks it</td></tr>
 <tr><td>the columns of the log</td><td><code>COLUMNS</code> and <code>Simulation._collect</code> in <code>simulator.py</code>; keep the names <code>data_factory.py</code> reads</td></tr>
 </table></div>
 <p>After any change run <code>python3 -m unittest tests.test_realistic_trace -v</code>. <a href="../../tests/test_realistic_trace.py"><code>tests/test_realistic_trace.py</code></a> checks the geometry against textbook values, the model equations, that energy is conserved and never negative, that a seed fixes the output, and that <code>main.py</code> trains on the result. It needs no data and no network.</p>

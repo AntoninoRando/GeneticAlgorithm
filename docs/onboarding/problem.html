@@ -36,10 +36,11 @@
 <tr><th><code>Job</code> field</th><th>Meaning</th><th>Typical values</th></tr>
 <tr><td><code>arrivalTime</code></td><td>Minute the job reached the access point (relative to the world's first job)</td><td class="num">0–10</td></tr>
 <tr><td><code>executionTime</code></td><td>Minutes of CPU work</td><td class="num">5–30</td></tr>
-<tr><td><code>transferTime</code></td><td>Minutes to move the data</td><td class="num">1–8</td></tr>
+<tr><td><code>transferTime</code></td><td>Minutes to move the data, as logged for the satellite the original simulator chose (0 before rescaling if it rejected the job). Part of the duration in the default (logged) model; formulas do not see it by default (<a href="gp-basics.html#leak">why</a>).</td><td class="num">1–8</td></tr>
+<tr><td><code>payload</code>, <code>linkDelay</code></td><td>Inputs of the <a href="glossary.html#transfer-estimate">transfer-time estimate</a>: the data size in MB and the propagation delay, both converted to the decoder's time unit. Used only with <code>--estimated-transfer</code>.</td><td>small, depends on the world</td></tr>
 <tr><td><code>imageSize</code></td><td>Input size (MB, rescaled)</td><td class="num">8–24</td></tr>
 <tr><td><code>ram</code>, <code>disk</code></td><td>Resource demand, derived from the task type</td><td class="num">1–16, 12–72</td></tr>
-<tr><td><code>numberOfHops</code></td><td>Network hops from the access point</td><td class="num">1–5</td></tr>
+<tr><td><code>numberOfHops</code></td><td>Hops of the <em>result's</em> way back to an access point, as logged after the original simulator ran the job (meaning taken from our re-implementation of it, not checked on the original log). Formulas do not see it by default (<a href="gp-basics.html#leak">why</a>).</td><td class="num">1–5</td></tr>
 <tr><td><code>type</code></td><td><code>Generic_Service</code>, <code>CPU_Intensive</code>, <code>CPU_and_Data_Intensive</code></td><td></td></tr>
 </table></div>
 <div class="table-wrap"><table>
@@ -60,7 +61,7 @@
 <h2 id="maths">The maths</h2>
 <p>Notation (it matches the thesis):</p>
 <ul>
-  <li>Jobs \(j \in J\), with arrival time \(a_j\), execution time \(e_j\), transfer time \(t_j\), and duration \(d_j = e_j + t_j\).</li>
+  <li>Jobs \(j \in J\), with arrival time \(a_j\), execution time \(e_j\), transfer time \(t_j\), and duration \(d_j = e_j + t_j\). With <code>--estimated-transfer</code> the duration depends on the satellite too: \(d(j,s) = e_j + \tau(j,s)\), see <a href="data.html#transfer-estimate">the estimate</a>.</li>
   <li>Satellites \(s \in S\), with sunset \(\omega_s\), remaining energy \(E_s\) and energy rate \(\rho_s\) (energy per minute, 1 in all our runs).</li>
   <li>\(f_s\) is the minute at which satellite \(s\) becomes free. It starts at the snapshot time \(\tau\) and grows as jobs are added.</li>
 </ul>

@@ -467,6 +467,29 @@ class SimulationRun(unittest.TestCase):
             if v["Access point"]:
                 self.assertTrue(v["In dome"])
 
+    def test_positions_and_access_points(self):
+        # One position per row of the visibility table, in the same order.
+        vis, pos = self.result.visibility, self.result.positions
+        self.assertEqual([(v["Time"], v["Server Name"]) for v in vis],
+                         [(p["Time"], p["Server Name"]) for p in pos])
+        where = {(p["Time"], p["Server Name"]): (p["X [km]"], p["Y [km]"], p["Z [km]"]) for p in pos}
+        aps = {(v["Time"], v["Server Name"]) for v in vis if v["Access point"]}
+        entry = {e["Task ID"]: e["Entry Server"] for e in self.result.entries}
+        # Every logged request has an access point.
+        self.assertEqual(set(entry), {r["Task ID"] for r in self.rows})
+        for row in self.done:
+            step = 2.0 * math.floor(row["Arrival Time (System)"] / 2.0)
+            ap = entry[row["Task ID"]]
+            self.assertIn((step, ap), aps)
+            self.assertNotEqual(ap, row["Server Name"])                 # never the AP itself
+            distance = math.dist(where[(step, ap)], where[(step, row["Server Name"])])
+            self.assertLess(distance, self.sc.isl_range_km)             # a neighbour
+            # The logged transfer time is payload / link + distance / c.
+            delay = distance / 299792.458
+            low, high = (row["Image_Size_MB"] / rate for rate in reversed(self.sc.isl_mb_per_s))
+            self.assertLessEqual(low + delay - 1e-6, row["transfer_time"])
+            self.assertGreaterEqual(high + delay + 1e-6, row["transfer_time"])
+
     def test_ephemeris_must_cover_the_run(self):
         observer = orbits.Observer("Roma", 41.8967, 12.4822)
         short = orbits.build_ephemeris(orbits.walker_constellation(), observer, duration_s=60.0)
@@ -499,6 +522,24 @@ class GeneratedFiles(unittest.TestCase):
         self.assertTrue(any(a >= 60.0 for a in arrivals))                # the second run is shifted
         # Two runs of 60 s at 10 requests per second.
         self.assertTrue(1000 < len(self.rows) < 1400, len(self.rows))
+
+    def test_geometry_files(self):
+        with (self.dir / "positions.csv").open(newline="", encoding="utf-8") as f:
+            positions = list(csv.DictReader(f))
+        with (self.dir / "visibility.csv").open(newline="", encoding="utf-8") as f:
+            visibility = list(csv.DictReader(f))
+        self.assertEqual(list(positions[0]), ["Run", "Time", "Server Name", "X [km]", "Y [km]", "Z [km]"])
+        self.assertEqual([(p["Run"], p["Time"], p["Server Name"]) for p in positions],
+                         [(v["Run"], v["Time"], v["Server Name"]) for v in visibility])
+        radius = math.sqrt(sum(float(positions[0][c]) ** 2 for c in ("X [km]", "Y [km]", "Z [km]")))
+        self.assertTrue(6800.0 < radius < 7100.0, radius)               # a low Earth orbit
+        with (self.dir / "entry_points.csv").open(newline="", encoding="utf-8") as f:
+            entries = list(csv.DictReader(f))
+        self.assertEqual(list(entries[0]), ["Task ID", "Entry Server"])
+        # Ids are the renumbered ones of trace.csv: one access point per logged request.
+        self.assertEqual({e["Task ID"] for e in entries}, {r["Task ID"] for r in self.rows})
+        servers = {v["Server Name"] for v in visibility if v["Access point"] == "True"}
+        self.assertTrue({e["Entry Server"] for e in entries} <= servers)
 
     def test_same_arguments_same_bytes(self):
         other = Path(self._tmp.name) / "again"

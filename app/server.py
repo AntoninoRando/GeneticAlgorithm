@@ -24,7 +24,8 @@ GET  /api/jobs/<id>                  one job
 GET  /api/jobs/<id>/log?offset=N     its output from byte N (-1: the last part)
 POST /api/jobs/<id>/stop
 GET  /api/runs                       every metrics CSV with its summary
-GET  /api/runs/<name>                columns, worlds, summary, best formula
+GET  /api/runs/one?name=N             columns, worlds, summary, best formula, formula log
+GET  /api/formula_tests/one?path=P   one result of formula_test.py
 GET  /api/experiments                every results file under thesis/experiments
 GET  /api/experiments/summary?path=P statistics of one of them
 GET  /api/snapshots, /api/snapshots/<file>
@@ -32,8 +33,10 @@ GET  /api/snapshots, /api/snapshots/<file>
 
 from __future__ import annotations
 
+import html
 import json
 import mimetypes
+import os
 import re
 import sys
 import threading
@@ -41,24 +44,28 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
 from typing import Callable, Dict, List, Optional, Tuple
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import formula_io                                        # noqa: E402  (stdlib only)
 import menu                                              # noqa: E402  (stdlib only)
 from app import analysis                                 # noqa: E402
 from app.jobs import JobStore                            # noqa: E402
 
 STATIC = Path(__file__).resolve().parent / "static"
 # Files of the repository the guide links to (it links to source files with
-# ../../file.py).  Text only; never data/, build/ or hidden folders.
+# ../../file.py, and to folders with ../../scripts).  Text only; never data/,
+# build/ or hidden folders.  A folder is shown as a list of these files.
 SOURCE_SUFFIXES = {".py", ".h", ".hpp", ".cpp", ".md", ".json", ".json5", ".txt", ".tex",
                    ".bib", ".sh", ".ps1", ".yml", ".yaml", ".cmake", ".cfg", ".toml"}
 SOURCE_NAMES = {"CMakeLists.txt", "run", "main", "readme.md", "AGENT.md", "CLAUDE.md"}
 BLOCKED_TOP = {"data", "build", "metrics", "snapshots", "__pycache__", "venv", ".venv"}
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+FORMULA_TESTS = "metrics/formula_tests"           # where formula_test.py jobs write
+WORLDS_SPEC = re.compile(r"^(unseen|visited|\d+(-\d+)?(,\d+(-\d+)?)*)$")
 
 
 class BadRequest(Exception):
@@ -303,6 +310,50 @@ class App:
             return "experiment", f"Full thesis study, {seeds} seeds", \
                 menu.experiments_command(worlds, seeds, out), {"data": source, "out": out, "out_exists": (self.root / out).is_dir(),
                  "replaces": [f for f in [f"{out}/results.json"] if (self.root / f).is_file()]}
+        if kind == "formula_test":
+            run_csv = relative_path(body.get("run", ""), "run")
+            log = formula_io.log_path(self.root / run_csv)
+            if not run_csv.endswith("_metrics.csv") or not log.is_file():
+                raise BadRequest("this run has no formula log: train it again with this version "
+                                 "of main.py (metrics on) to record its formulas")
+            # A run this app is still training would be tested on the formulas
+            # it held so far: wait for it.  (A run started elsewhere is not
+            # known here; formula_test.py warns when its log has no end line.)
+            def same_file(a) -> bool:
+                return bool(a) and os.path.normpath(str(a)) == os.path.normpath(run_csv)
+            if any(same_file(j.info.get("metrics_csv")) for j in self.jobs.running()):
+                raise BadRequest("this run is still training: test its formulas when it ends")
+            header = formula_io.read_log(log)["run"] or {}
+            which = body.get("which", "champions")
+            if which not in ("champions", "all", "last", "none"):
+                raise BadRequest("which must be champions, all, last or none")
+            typed = body.get("formulas") or []
+            if not isinstance(typed, list) or len(typed) > 10:
+                raise BadRequest("at most 10 typed formulas")
+            texts = []
+            for text in typed:
+                try:
+                    tree = formula_io.parse(text, header.get("terminals"))
+                except formula_io.FormulaError as exc:
+                    raise BadRequest(f"formula {str(text)[:60]!r}: {exc}") from None
+                texts.append(formula_io.to_text(tree))
+            baselines = bool(body.get("baselines", False))
+            if which == "none" and not texts and not baselines:
+                raise BadRequest("nothing to test: pick the run's formulas, type one or add the "
+                                 "hand-written rules")
+            worlds = str(body.get("worlds", "unseen")).replace(" ", "")
+            if not WORLDS_SPEC.match(worlds):
+                raise BadRequest("worlds: unseen, visited, or file indices such as 20-39 or 3,5,8")
+            count = _int(body, "count", menu.FORMULA_TEST_COUNT, 1)
+            out = f"{FORMULA_TESTS}/{ident or '<job id>'}.json"
+            log_rel = log.relative_to(self.root).as_posix()
+            command = menu.formula_test_command(log_rel, which, texts, baselines, worlds, count,
+                                                run_csv, out)
+            source = analysis.data_source({"worlds_dir": header.get("worlds_dir", ""),
+                                           "demo": header.get("demo")})
+            prefix = Path(run_csv).name[:-len("_metrics.csv")]
+            return "formula_test", f"Test formulas of {prefix} on {worlds} worlds", command, \
+                {"run": run_csv, "out": out, "data": source}
         if kind == "report":
             folder = relative_path(body.get("folder", "thesis/experiments/results"), "folder")
             if not (self.root / folder / "results.json").is_file():
@@ -316,10 +367,11 @@ class App:
         return {"kind": kind, "title": title, "command": menu.display(command), "info": info}
 
     def start(self, body: dict) -> dict:
-        prefix = {"train": "run", "generate": "gen"}.get(body.get("kind"), str(body.get("kind")))
+        prefix = {"train": "run", "generate": "gen", "formula_test": "ftest"}.get(
+            body.get("kind"), str(body.get("kind")))
         ident = self.jobs.new_id(re.sub(r"[^a-z_]", "", prefix) or "job")
         kind, title, command, info = self.build(body, ident)
-        if kind == "train" and not self.project.module()["built"]:
+        if kind in ("train", "formula_test") and not self.project.module()["built"]:
             self.project.module(refresh=True)
             if not self.project.module()["built"]:
                 raise BadRequest("the C++ module is not built, so nothing can be trained. "
@@ -403,14 +455,68 @@ class App:
         values = job.info.get("values") if job else None
         wpe = int(values.get("worlds_per_eval", 1)) if values else 1
         log = job.read_log(-1, 4 * 1024 * 1024)["text"] if job else ""
+        formula_log = formula_io.log_path(path)
+        formulas = (analysis.formula_history(self._formula_log(formula_log), columns)
+                    if formula_log.is_file() else None)
         return {"name": relative, "prefix": prefix, "columns": columns,
                 "summary": analysis.summarise_run(columns),
                 "worlds": analysis.per_world(columns, wpe),
                 "data": analysis.data_source(values, prefix),
                 "job": self.job(job.id) if job else None,
                 "best_formula": analysis.best_formula(log),
+                "formulas": formulas,
+                "formula_tests": self.formula_tests(relative),
                 "final": analysis.final_line(log),
                 "png": relative[:-4] + ".png" if path.with_suffix(".png").exists() else None}
+
+    def _formula_log(self, path: Path) -> dict:
+        mtime, key = path.stat().st_mtime, "log:" + str(path)
+        with self._lock:
+            cached = self._csv_cache.get(key)
+            if cached and cached[0] == mtime:
+                return cached[1]
+        log = formula_io.read_log(path)
+        with self._lock:
+            self._csv_cache[key] = (mtime, log)
+        return log
+
+    # ── formula tests (formula_test.py) ────────────────────────────────────
+    def formula_tests(self, run_csv: Optional[str] = None) -> List[dict]:
+        """Results of formula_test.py in metrics/formula_tests, newest first;
+        with `run_csv` only those of that run."""
+        folder = self.root / FORMULA_TESTS
+        out = []
+        for path in (folder.glob("*.json") if folder.is_dir() else []):
+            try:
+                summary = self._formula_test_summary(path)
+            except (OSError, ValueError):
+                continue
+            if run_csv is not None and summary["run"] != run_csv:
+                continue
+            ident = path.stem
+            job = self.jobs.get(ident)
+            out.append(summary | {"path": path.relative_to(self.root).as_posix(),
+                                  "modified": path.stat().st_mtime, "job": job.id if job else None})
+        return sorted(out, key=lambda r: r["modified"], reverse=True)
+
+    def _formula_test_summary(self, path: Path) -> dict:
+        mtime, key = path.stat().st_mtime, "ftest:" + str(path)
+        with self._lock:
+            cached = self._csv_cache.get(key)
+            if cached and cached[0] == mtime:
+                return cached[1]
+        summary = analysis.formula_test_summary(json.loads(path.read_text(encoding="utf-8")))
+        with self._lock:
+            self._csv_cache[key] = (mtime, summary)
+        return summary
+
+    def formula_test(self, relative: str) -> dict:
+        relative = relative_path(relative, "results file")
+        path = self.root / relative
+        if (PurePosixPath(relative).parent.as_posix() != FORMULA_TESTS
+                or not relative.endswith(".json") or not path.is_file()):
+            raise LookupError(relative)
+        return json.loads(path.read_text(encoding="utf-8")) | {"path": relative}
 
     # ── experiments and snapshots ──────────────────────────────────────────
     def experiments(self) -> List[dict]:
@@ -452,12 +558,76 @@ class App:
             return self._page(self.root.joinpath(*parts), self.root / "docs")
         elif parts[0] == "metrics" and parts[-1].endswith(("_metrics.png", "_metrics.csv")):
             return self._page(self.root.joinpath(*parts), self.root / "metrics")
-        if parts[0] not in BLOCKED_TOP and "__pycache__" not in parts and (
-                PurePosixPath(*parts).suffix in SOURCE_SUFFIXES or parts[-1] in SOURCE_NAMES):
+        if self._is_source(parts):
             target = self.root.joinpath(*parts).resolve()
             if target.is_file() and self.root.resolve() in target.parents:
                 return target, "text/plain; charset=utf-8"
         return None
+
+    @staticmethod
+    def _is_source(parts: tuple) -> bool:
+        """Whether the file with these path parts may be shown as source text."""
+        return (parts[0] not in BLOCKED_TOP and "__pycache__" not in parts
+                and (PurePosixPath(*parts).suffix in SOURCE_SUFFIXES or parts[-1] in SOURCE_NAMES))
+
+    def folder_listing(self, url_path: str) -> Optional[bytes]:
+        """An HTML page that lists a folder of the repository, or None (404).
+
+        The guide links to folders too (``../../scripts``).  Read from the
+        disk, the browser lists such a folder itself; here the server does,
+        under the rules of ``file_for``: source files only, never ``data/``,
+        ``build/`` or hidden names.  ``/app/`` is the app itself, so the folder
+        ``app/`` has no listing: the guide links to its files one by one.
+        """
+        parts = PurePosixPath(unquote(url_path)).parts[1:]
+        if (not parts or ".." in parts or any(p.startswith(".") for p in parts)
+                or parts[0] in BLOCKED_TOP or "__pycache__" in parts):
+            return None
+        folder = self.root.joinpath(*parts).resolve()
+        if not folder.is_dir() or self.root.resolve() not in folder.parents:
+            return None
+        folders, files = [], []
+        for entry in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
+            name = entry.name
+            if name.startswith(".") or name == "__pycache__":
+                continue
+            if entry.is_dir():
+                folders.append(name)
+            elif entry.is_file() and self._is_source(parts + (name,)):
+                files.append(name)
+
+        def link(names: tuple, text: str) -> str:
+            return f'<a href="/{quote("/".join(names))}"><code>{html.escape(text)}</code></a>'
+
+        rows = [f"<tr><td>{link(parts + (n,), n + '/')}</td><td>folder</td></tr>" for n in folders]
+        rows += [f"<tr><td>{link(parts + (n,), n)}</td><td>file</td></tr>" for n in files]
+        if not rows:
+            rows = ['<tr><td colspan="2" class="muted">No source files here.</td></tr>']
+        up = f" · up to {link(parts[:-1], '/'.join(parts[:-1]) + '/')}" if len(parts) > 1 else ""
+        title = html.escape("/".join(parts) + "/")
+        page = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<link rel="stylesheet" href="/docs/onboarding/assets/style.css">
+</head>
+<body>
+<main class="content" style="margin:0 auto">
+<div class="eyebrow">Folder of the repository</div>
+<h1><code>{title}</code></h1>
+<p class="lede">The source files of this folder. Data, build output and hidden files are not shown.</p>
+<p class="small"><a href="/docs/onboarding/index.html" onclick="if(history.length>1){{history.back();return false}}">&larr; Back to the guide</a>{up}</p>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Kind</th></tr>
+{chr(10).join(rows)}
+</table></div>
+</main>
+</body>
+</html>
+"""
+        return page.encode("utf-8")
 
     @staticmethod
     def _page(target: Path, base: Path) -> Optional[Tuple[Path, str]]:
@@ -547,7 +717,10 @@ def make_handler(app: App, allowed_hosts: Callable[[], set]):
                 return self._send(302, b"", "text/plain", {"Location": "/app/"})
             found = app.file_for(path)
             if found is None:
-                return self._error(404, "not found")
+                listing = app.folder_listing(path)        # the guide links to folders too
+                if listing is None:
+                    return self._error(404, "not found")
+                return self._send(200, listing, "text/html; charset=utf-8")
             target, kind = found
             return self._send(200, target.read_bytes(), kind)
 
@@ -566,6 +739,8 @@ def make_handler(app: App, allowed_hosts: Callable[[], set]):
                 return app.runs()
             if path == "runs/one":
                 return app.run(query.get("name", ""))
+            if path == "formula_tests/one":
+                return app.formula_test(query.get("path", ""))
             if path == "experiments":
                 return app.experiments()
             if path == "experiments/summary":

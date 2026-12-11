@@ -4,8 +4,17 @@
 # finishes; 0 lets it stop.  Configured in .claude/settings.json.
 #
 # Uses python3 when it works (Linux, macOS, the devcontainer, CI).  On the
-# Windows machine Python exists only in WSL, so it falls back to `wsl`.  If no
-# Python can be found the hook does nothing rather than block every stop.
+# Windows machine Python exists only in WSL, so it falls back to `wsl`.
+#
+# What blocks and what does not:
+#  * check_bib.py exits 2 on every bibliography error, including a bib file it
+#    cannot parse and a crash inside its checks: the stop is blocked.
+#  * When the stop is already a retry caused by this hook (stop_hook_active),
+#    it exits 0: the hook blocks once per stop, it cannot loop.
+#  * With no python3 and no wsl it exits 0 with a warning.  If wsl exists but
+#    its python3 does not, wsl's own exit code (e.g. 127) is passed on: Claude
+#    Code reports that as a hook error but does not block.  So the hook is a
+#    reminder that can fail open, not a guarantee.
 set -u
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "${BASH_SOURCE[0]}")/..}" || exit 0
 

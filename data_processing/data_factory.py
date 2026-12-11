@@ -42,6 +42,22 @@ _IGNORED_CSV_COLUMNS = {
 # Names mirror the splitter's constants to avoid a hard import dependency.
 _SYSTEM_ARRIVAL_COLUMN = "Arrival Time (System)"
 _NORMALIZED_ARRIVAL_COLUMN = "Arrival Time (Normalized)"
+
+# ── Estimated transfer time (FitnessEvaluator.estimatedTransfer) ─────────────
+# tau(j, s) = payload_j / linkRate_s + linkDelay_j, in the decoder's time unit
+# (thesis/literature_notes.md section 15), the network demand c_net = s / b of
+# [magliarisi2026thesis] Eq. 6.1 plus a propagation delay.  The inputs follow
+# the simulator that produced the log [cosmos2025], not logged outcomes:
+#   * link rate: drawn per satellite from the range the simulator draws its
+#     inter-satellite link rates from (config.json5 `available_bandwidth`,
+#     MB/s; data_processing/realistic_trace/scenario.py `isl_mb_per_s`);
+#   * propagation delay: the neighbour radius over the speed of light
+#     ([magliarisi2026thesis] Table 6.3, config.json5
+#     Laser_Communication_Range: 659 km), a constant upper value of the
+#     simulator's distance / c.
+# Modelling choices of this project, labelled as such in the thesis.
+_LINK_RATE_MB_PER_S = (2150.0, 3125.0)
+_LINK_DELAY_S = 659.0 / 299792.458
 #endregion
 
 
@@ -94,6 +110,16 @@ def create_jobs_from_csv(
     image_min, image_max = collect("image_raw", 1.0)
     queue_min, queue_max = collect("queue_raw", 1.0)
 
+    # Seconds-to-time-unit factor k_w of this world: the slope of the
+    # execution-time rescaling below (seconds -> 5..30).  The estimated
+    # transfer time is converted with the same factor.  This keeps time
+    # DIFFERENCES, not ratios: the rescaling of e is affine (offset 5), so
+    # tau / e in decoder units is far smaller than in seconds (literature_notes.md
+    # section 15, referee finding).  0 when every execution time is equal (the
+    # rescaling then has no slope; tau is then 0 too).
+    time_unit_per_s = ((30.0 - 5.0) / (execution_max - execution_min)
+                       if execution_max > execution_min else 0.0)
+
     # ── Relative arrival times ────────────────────────────────────────────────
     # Absolute arrival minutes carry no information for the scheduler; only the
     # *relative* evolution (ordering + inter-arrival gaps) matters.  Prefer the
@@ -143,6 +169,10 @@ def create_jobs_from_csv(
         job.transferTime = max(0, transfer_time)
         job.numberOfHops = hops_value
         job.executionServerName = row["server_name"]
+        # Inputs of the estimated transfer time: the raw size in MB (known on
+        # arrival) and the propagation delay, both scaled by k_w.
+        job.payload = image_raw * time_unit_per_s
+        job.linkDelay = _LINK_DELAY_S * time_unit_per_s
 
         if job.type == "CPU_and_Data_Intensive":
             job.ram = 8.0 + (8.0 * queue_scale)
@@ -283,6 +313,9 @@ def create_satellites_from_csv(
     count_max = max(count_values)
 
     rng = random.Random(seed)
+    # Separate stream for the link rates, so that adding them changed none of
+    # the draws above or below (sunsets, perturbations) for a given seed.
+    link_rng = random.Random(None if seed is None else f"link-rate:{seed}")
     satellites = []
     for idx, profile in enumerate(profiles):
         sat = Satellite()
@@ -316,6 +349,7 @@ def create_satellites_from_csv(
 
         sat.cpuBusyUntil = 0
         sat.networkBusyUntil = 0
+        sat.linkRate = link_rng.uniform(*_LINK_RATE_MB_PER_S)
         sat.isAccessPoint = False
         # Draw a randomised operational window so that satellites become
         # unavailable at different times.  The decoder enforces this as a hard
@@ -354,6 +388,7 @@ def create_satellites(
     operational_window_range: tuple = (300.0, 600.0),
 ) -> list:
     rng = random.Random(seed)
+    link_rng = random.Random(None if seed is None else f"link-rate:{seed}")
 
     # Pick n distinct names, falling back to "SAT-<id>" if the pool runs out.
     name_pool = _SAT_NAMES[:n] if n <= len(_SAT_NAMES) else \
@@ -372,6 +407,7 @@ def create_satellites(
         sat.networkBusyUntil   = 0
         sat.latency            = rng.uniform(10.0, 50.0)
         sat.bandwidth          = rng.uniform(50.0, 200.0)
+        sat.linkRate           = link_rng.uniform(*_LINK_RATE_MB_PER_S)
         sat.elevationAngle     = 45.0
         sat.isAccessPoint      = False
         # Each satellite has a randomised operational window starting from the
@@ -428,6 +464,8 @@ def create_jobs(
         job.transferTime      = rng.randint(1, 5)
         job.numberOfHops      = rng.randint(1, 3)
         job.executionServerName = ""
+        # No payload model for dummy jobs: the estimated transfer time is 0
+        # (job.payload and job.linkDelay keep their default 0).
         jobs.append(job)
 
     return jobs

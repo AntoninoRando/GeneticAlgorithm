@@ -242,6 +242,7 @@ class _Task:
     deadline: float                   # relative to arrival
     net_demand: float                 # c_net at the nominal ISL rate
     server: int = -1                  # executing node (satellite index)
+    entry: int = -1                   # access point the request entered through
     hops: int = 0
     transfer: float = 0.0
     queue_arrival: float = 0.0
@@ -280,6 +281,9 @@ class SimulationResult:
     rows: List[dict]                 # one per logged request, keys = COLUMNS
     visibility: List[dict]           # per topology update and satellite
     stats: dict
+    # Geometry, for a per-pair propagation delay (data_processing/real_units.py):
+    positions: List[dict] = field(default_factory=list)   # per topology update and satellite
+    entries: List[dict] = field(default_factory=list)     # per logged request: its access point
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -405,6 +409,7 @@ class Simulation:
             # without writing it to the log [S].  Counted in the statistics.
             self._dropped += 1
             return
+        task.entry = entry.index
 
         # Candidates: the AP's neighbours.  The AP itself is in the list of
         # [S] too, but its own link has no bandwidth entry there, its
@@ -703,7 +708,15 @@ class Simulation:
                                  r["Arrival Time (System)"] if r["Arrival Time (System)"] != NA else 0.0,
                                  r["Task ID"]))
 
-        visibility = []
+        # The access point of every logged real-time request.  A completed row
+        # names the node that ran the request, not the access point it entered
+        # through, and the propagation delay is the distance between the two.
+        logged = {row["Task ID"] for row in rows}
+        entries = [{"Task ID": task.id, "Entry Server": self.eph.names[task.entry]}
+                   for task in sorted(self._tasks.values(), key=lambda t: t.id)
+                   if task.entry >= 0 and task.id in logged]
+
+        visibility, positions = [], []
         steps = int(sc.duration_s // sc.topology_step_s) + 1
         dome_sizes, ap_counts, active_sizes = [], [], []
         for k in range(steps):
@@ -721,6 +734,12 @@ class Simulation:
                     "Access point": i in aps,
                     "Slant range [km]": round(float(snap.slant_km[i]), 2),
                 })
+                # Earth-fixed position at the update, the one the simulator
+                # measures inter-satellite distances with (Topology.snapshot).
+                x, y, z = self.eph.pos[i, self.topology._grid(snap.time)]
+                positions.append({"Time": snap.time, "Server Name": self.eph.names[i],
+                                  "X [km]": round(float(x), 3), "Y [km]": round(float(y), 3),
+                                  "Z [km]": round(float(z), 3)})
 
         real_time_rejected = [(t, i, r) for t, i, r in self._rejected if t.type != BATCH]
         completed = [t for t, _ in self._completed]
@@ -763,7 +782,8 @@ class Simulation:
             "access_points_mean": float(np.mean(ap_counts)),
             "batch_requests": self._next_batch_id - 1_000_001,
         }
-        return SimulationResult(rows=rows, visibility=visibility, stats=stats)
+        return SimulationResult(rows=rows, visibility=visibility, stats=stats,
+                                positions=positions, entries=entries)
 
 
 def simulate(ephemeris: Ephemeris, scenario: Optional[Scenario] = None,

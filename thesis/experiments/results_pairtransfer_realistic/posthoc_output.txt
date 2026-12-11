@@ -1,0 +1,124 @@
+1. Estimate on the loaded rows of the test worlds (decoder time units)
+  tau: mean 0.1065  median 0.0280  p99 1.957  max 8.999;  tau / e: mean 0.0125  max 1.050
+  logged t (for comparison): mean 1.378  max 8
+
+2. Fixed rules on 130 test worlds, C R E: logged model | estimated model
+  FCFS                    -a         0.1968  21.76  164.9 | 0.2227  21.19  165.5
+  shortest exec first     -e         0.2697  17.56  162.4 | 0.3129  16.74  158.1
+  shortest logged total   -(e+t)     0.2715  17.29  161.9 | 0.3124  16.68  158.6
+  shortest estimated tot. -(e+tau)   0.2689  16.50  161.8 | 0.3142  15.97  158.3
+
+3a. PRIMARY: under the estimated model (pairtransfer rules against noleak rules)
+  C: noleak 0.2925 [0.2690, 0.2977]  pairtransfer 0.3085 [0.3003, 0.3121]  p 0.000  A12 0.86  diff +0.0275 [+0.0145, +0.0420]
+  R: noleak 13.9589 [13.7837, 14.0455]  pairtransfer 14.8610 [13.9123, 15.4019]  p 0.021  A12 0.71  diff +0.7418 [+0.2873, +1.2003]
+  E: noleak 162.2984 [161.1109, 163.1858]  pairtransfer 158.8041 [157.5334, 159.1936]  p 0.000  A12 0.12  diff -3.4745 [-4.8538, -2.0246]
+3b. Under the logged model
+  C: noleak 0.2544 [0.2374, 0.2586]  pairtransfer 0.2681 [0.2606, 0.2691]  p 0.000  A12 0.87  diff +0.0216 [+0.0113, +0.0331]
+  R: noleak 14.3531 [14.2649, 14.5997]  pairtransfer 15.3575 [14.4364, 15.8863]  p 0.008  A12 0.75  diff +0.7769 [+0.2899, +1.2681]
+  E: noleak 165.5308 [165.2942, 165.8269]  pairtransfer 163.2423 [162.0231, 164.7365]  p 0.000  A12 0.17  diff -1.7923 [-2.6727, -0.8165]
+3c. Each with its own model (different problems: description only)
+  C: noleak (logged) mean 0.2435   pairtransfer (estimated) mean 0.3058
+  R: noleak (logged) mean 14.5807   pairtransfer (estimated) mean 14.8152
+  E: noleak (logged) mean 165.1462   pairtransfer (estimated) mean 158.4605
+
+4. Rules
+  pairtransfer rules reading pair.transferEstimate: 5 of 20 (seeds [2, 4, 8, 15, 17])
+  noleak       C (own model) by seed: 0.267 0.257 0.264 0.258 0.251 0.245 0.199 0.200 0.254 0.255 0.249 0.255 0.256 0.261 0.251 0.264 0.199 0.199 0.214 0.269
+  pairtransfer C (own model) by seed: 0.311 0.313 0.314 0.300 0.295 0.313 0.306 0.309 0.313 0.312 0.312 0.308 0.304 0.312 0.300 0.312 0.292 0.306 0.294 0.290
+  pairtransfer seed  2  C 0.3140  (job.arrivalTime - (((job.imageSize + pair.transferEstimate) + job.disk) + ((job.execution
+  pairtransfer seed  8  C 0.3130  (MIN(MAX(job.arrivalTime, pair.transferEstimate), -(MAX(sat.cpuCapacity, sat.networkBusyUn
+  pairtransfer seed  1  C 0.3127  (sat.bandwidth /? (((job.executionTime * job.executionTime) - sat.completedTasks) * (MAX(j
+
+5. Post hoc: pairtransfer_noinput (estimated decoder, no pair.transferEstimate)
+ 5a. The input alone (same decoder): pairtransfer against noinput, estimated model
+  C: noinput 0.3059 [0.2921, 0.3126]  pairtransfer 0.3085 [0.3003, 0.3121]  p 0.715  A12 0.54  diff +0.0033 [-0.0026, +0.0097]
+  R: noinput 14.5075 [13.8052, 15.1361]  pairtransfer 14.8610 [13.9123, 15.4019]  p 0.441  A12 0.57  diff +0.1859 [-0.3554, +0.7345]
+  E: noinput 158.9548 [158.0940, 160.8967]  pairtransfer 158.8041 [157.5334, 159.1936]  p 0.114  A12 0.35  diff -1.1131 [-2.1357, -0.1500]
+ 5b. The decoder used in training alone (same inputs): noinput against noleak, estimated model
+  C: noleak 0.2925 [0.2690, 0.2977]  noinput 0.3059 [0.2921, 0.3126]  p 0.002  A12 0.78  diff +0.0242 [+0.0104, +0.0391]
+  R: noleak 13.9589 [13.7837, 14.0455]  noinput 14.5075 [13.8052, 15.1361]  p 0.068  A12 0.67  diff +0.5560 [+0.0809, +1.0271]
+  E: noleak 162.2984 [161.1109, 163.1858]  noinput 158.9548 [158.0940, 160.8967]  p 0.001  A12 0.19  diff -2.3614 [-3.7706, -0.8799]
+ 5c. Same, scored with the logged model
+  C: noleak 0.2544 [0.2374, 0.2586]  noinput 0.2652 [0.2552, 0.2686]  p 0.003  A12 0.78  diff +0.0186 [+0.0079, +0.0303]
+  R: noleak 14.3531 [14.2649, 14.5997]  noinput 14.9152 [14.5024, 15.4913]  p 0.036  A12 0.69  diff +0.5687 [+0.0892, +1.0419]
+  E: noleak 165.5308 [165.2942, 165.8269]  noinput 162.8000 [162.1250, 165.5654]  p 0.093  A12 0.34  diff -1.3962 [-2.4685, -0.2658]
+  runs below C = 0.24 under the logged model: noleak 5, noinput 0, pairtransfer 0
+
+6. Post hoc controls (after the referee's review)
+ 6a. Fixed rules, C R E, estimated decoder on rewritten test worlds
+  FCFS                    -a         zero: 0.2265  21.28  167.5 | logged_scaled: 0.2250  21.20  166.1
+  shortest exec first     -e         zero: 0.3171  16.74  158.8 | logged_scaled: 0.3161  16.73  158.5
+  shortest logged total   -(e+t)     zero: 0.3167  16.69  159.2 | logged_scaled: 0.3156  16.68  158.8
+  shortest estimated tot. -(e+tau)   zero: 0.3171  16.74  158.8 | logged_scaled: 0.3162  16.09  158.5
+  logged transfer converted by k_w: mean 0.0296  median 0.0111  max 2.659
+  tau / e in seconds: median 0.0258 mean 0.386; in decoder units: median 0.0042 mean 0.0125
+ 6b. GP runs, C on each configuration's own test worlds (different problems)
+  noleak                   mean 0.2435  median 0.2544
+  noinput                  mean 0.3024  median 0.3059
+  pairtransfer             mean 0.3058  median 0.3085
+  transfer_zero            mean 0.3031  median 0.3037
+  transfer_logged_scaled   mean 0.2904  median 0.3001
+ 6c. Every rule scored with the real logged model, against noleak
+  C: noleak 0.2544 [0.2374, 0.2586]  transfer_zero 0.2619 [0.2585, 0.2631]  p 0.004  A12 0.77  diff +0.0178 [+0.0076, +0.0292]
+  C: noleak 0.2544 [0.2374, 0.2586]  transfer_logged_scaled 0.2629 [0.2542, 0.2648]  p 0.056  A12 0.68  diff +0.0093 [-0.0051, +0.0234]
+  C: noleak 0.2544 [0.2374, 0.2586]  noinput 0.2652 [0.2552, 0.2686]  p 0.003  A12 0.78  diff +0.0186 [+0.0079, +0.0303]
+  C: noleak 0.2544 [0.2374, 0.2586]  pairtransfer 0.2681 [0.2606, 0.2691]  p 0.000  A12 0.87  diff +0.0216 [+0.0113, +0.0331]
+ 6d. Same, against noinput (estimated decoder, same inputs)
+  C: noinput 0.2652 [0.2552, 0.2686]  transfer_zero 0.2619 [0.2585, 0.2631]  p 0.133  A12 0.36  diff -0.0008 [-0.0044, +0.0031]
+  C: noinput 0.2652 [0.2552, 0.2686]  transfer_logged_scaled 0.2629 [0.2542, 0.2648]  p 0.096  A12 0.34  diff -0.0093 [-0.0202, -0.0000]
+  runs below C = 0.24 under the logged model: noleak 5, noinput 0, transfer_zero 0, transfer_logged_scaled 4
+
+7a. Holm over the six planned tests (pairtransfer against noleak)
+  estimated E  p 4.15e-05  Holm-adjusted 2.49e-04  holds at 0.05
+  logged C     p 5.88e-05  Holm-adjusted 2.94e-04  holds at 0.05
+  estimated C  p 1.03e-04  Holm-adjusted 4.14e-04  holds at 0.05
+  logged E     p 4.14e-04  Holm-adjusted 1.24e-03  holds at 0.05
+  logged R     p 7.70e-03  Holm-adjusted 1.54e-02  holds at 0.05
+  estimated R  p 2.07e-02  Holm-adjusted 2.07e-02  holds at 0.05
+7b. Paired by seed (same seeds and initial populations): Wilcoxon signed-rank, C
+  noinput vs noleak, estimated model: p 0.0010, noinput higher on 17 of 20 seeds
+  noinput vs noleak, logged model: p 0.0011, noinput higher on 16 of 20 seeds
+
+8. After the second review (post hoc)
+ 8a. The comparisons that test 'the estimated model is in practice d = e', logged model
+  C: transfer_zero 0.2619 [0.2585, 0.2631]  pairtransfer 0.2681 [0.2606, 0.2691]  p 0.011  A12 0.74  diff +0.0038 [+0.0010, +0.0065]
+  C: transfer_zero 0.2619 [0.2585, 0.2631]  noinput 0.2652 [0.2552, 0.2686]  p 0.133  A12 0.64  diff +0.0008 [-0.0032, +0.0044]
+  C: transfer_zero 0.2619 [0.2585, 0.2631]  transfer_logged_scaled 0.2629 [0.2542, 0.2648]  p 0.935  A12 0.51  diff -0.0085 [-0.0191, +0.0002]
+  runs below 0.24 (threshold chosen after seeing earlier results): {'noleak': 5, 'noinput': 0, 'pairtransfer': 0, 'transfer_zero': 0, 'transfer_logged_scaled': 4}
+  Fisher exact, transfer_logged_scaled 4/20 against transfer_zero 0/20: p 0.106; against noleak 5/20: p 1.000
+ 8b. noinput against noleak: exact signed-rank, and without noleak's collapsed seeds
+  estimated model: exact signed-rank p 0.0003
+  logged model: exact signed-rank p 0.0004
+  logged model, the 15 seeds where noleak >= 0.24: noinput higher on 11; exact signed-rank p 0.0125; Mann-Whitney p 0.008
+ 8c. Holm over the post-hoc family (sections 5, 6c, 6d, 8a, 8b; C, R, E where tested)
+  6c C pairtransfer/noleak log               p 0.0001  Holm 0.0012  holds
+  8b C noinput/noleak est, paired            p 0.0003  Holm 0.0061  holds
+  8b C noinput/noleak log, paired            p 0.0004  Holm 0.0071  holds
+  5b E noinput/noleak est                    p 0.0008  Holm 0.0129  holds
+  5b C noinput/noleak est                    p 0.0023  Holm 0.0374  holds
+  5c C noinput/noleak log                    p 0.0028  Holm 0.0419  holds
+  6c C noinput/noleak log                    p 0.0028  Holm 0.0419  holds
+  6c C transfer_zero/noleak log              p 0.0036  Holm 0.0472  holds
+  8a C pairtransfer/transfer_zero log        p 0.0106  Holm 0.1269  -
+  5c R noinput/noleak log                    p 0.0360  Holm 0.3961  -
+  6c C transfer_logged_scaled/noleak log     p 0.0563  Holm 0.5628  -
+  5b R noinput/noleak est                    p 0.0678  Holm 0.6103  -
+  5c E noinput/noleak log                    p 0.0934  Holm 0.7474  -
+  6d C transfer_logged_scaled/noinput log    p 0.0962  Holm 0.7474  -
+  8a collapse logged_scaled/transfer_zero    p 0.1060  Holm 0.7474  -
+  5a E pairtransfer/noinput est              p 0.1136  Holm 0.7474  -
+  6d C transfer_zero/noinput log             p 0.1333  Holm 0.7474  -
+  5a R pairtransfer/noinput est              p 0.4407  Holm 1.0000  -
+  5a C pairtransfer/noinput est              p 0.7150  Holm 1.0000  -
+  8a C logged_scaled/transfer_zero log       p 0.9353  Holm 1.0000  -
+  20 tests in the family
+ 8d. Fixed rules: C gained by removing the logged transfer (logged model -> d = e)
+  FCFS                    -a         0.1968 -> 0.2265  (+0.0296)
+  shortest exec first     -e         0.2697 -> 0.3171  (+0.0474)
+  shortest logged total   -(e+t)     0.2715 -> 0.3167  (+0.0452)
+  shortest estimated tot. -(e+tau)   0.2689 -> 0.3171  (+0.0482)
+ 8e. Size of the estimate, test worlds
+  spread of tau^ across satellites, per task: median 0.000078  p90 0.0193  p99 0.576  max 2.533; tasks above 0.5 units (the rounding of e): 0.0151 of 12460
+  delay share of the mean tau^ of a task: median 0.9895
+  raw Image_Size_MB: median 0.0611  mean 17.616
+  option (ii), per-task ratio kept: mean 2.03  median 0.171  p99 18.2  max 6446

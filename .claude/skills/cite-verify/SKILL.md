@@ -19,8 +19,16 @@ depends on what was actually read, and must be written down honestly.
   `wsl -d Ubuntu --cd /mnt/c/Users/anton/Documents/Projects/GeneticAlgorithm -- python3 scripts/check_bib.py --doi ...`).
 - No DOI found on Crossref (old journals on JSTOR, books, theses, software)? Check
   the publisher, JSTOR, the library record or the title page, and write in a
-  `%` comment above the entry where the metadata came from.
+  `%` comment above the entry where the metadata came from. JSTOR refuses
+  automated fetches (a "client challenge" page): ask the user to open the page
+  and confirm the fields, or to supply the PDF.
+- A DOI registered with another agency than Crossref (DataCite, mEDRA, ...):
+  check it at https://doi.org/ and add `doiagency = {DataCite}` to the entry,
+  otherwise `--online` reports it as an unknown DOI.
 - If it cannot be verified: **do not add it.** Tell the user what is missing.
+  A method used without a verified source (e.g. Holm's correction on
+  2026-12-11) is named in the text with "(reference not yet verified)", never
+  cited.
 
 ## 2. Record how much was read
 
@@ -64,5 +72,15 @@ is gitignored).
   Stop hook). Read its warnings for the keys you touched: no DOI, TODO fields,
   not cited, no reading note, missing from the guide.
 - After adding entries with DOIs: `python3 scripts/check_bib.py --online`
-  compares title, year and first author with Crossref.
+  compares title, year and first author with Crossref. Its summary must read
+  "N of N DOIs compared"; "INCOMPLETE" means some lookups failed, so the new
+  entries are not checked yet.
+- The checker also reads Markdown (the skills, the notes, readme) and the
+  guide's `references.html#key` links, so a key written there must exist too.
+- Commit a bib entry and its reading note **in the same commit** as the files
+  that cite it. Run the checker on the commit's own tree (`git archive HEAD`
+  into a scratch folder, with the current `scripts/check_bib.py` copied in),
+  not only on the working tree: uncommitted entries can hide a dangling
+  citation in the commit. Never stash: other sessions may be working in the
+  same checkout.
 - In your final message, list every reference you added with its reading level.

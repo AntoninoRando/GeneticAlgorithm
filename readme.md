@@ -22,7 +22,7 @@ _More information specified in the [documentation](/docs/build/latex/schedulerli
 - image size
 - execution time
 - transfer time
-- number of hops
+- number of hops (not given to formulas by default: it is only known after a task has run)
 - name of the execution server
 
 ### Satellite Fields
@@ -171,7 +171,7 @@ python3 -m data_processing.realistic_trace              # later: reuses data/orb
 ./run realistic --no-start-prompt                       # = python3 main.py -c realistic --no-start-prompt
 ```
 
-This writes `data/realistic/trace.csv`, `data/realistic/worlds/` (150 worlds from 5 independent 300-second runs by default), `visibility.csv` and `report.json`. The generator prints how its output compares with the figures published in the thesis. Any worlds directory can be used with `python3 main.py --worlds-dir DIR`, and the experiment scripts take the same flag.
+This writes `data/realistic/trace.csv`, `data/realistic/worlds/` (150 worlds from 5 independent 300-second runs by default), `visibility.csv`, `positions.csv`, `entry_points.csv` and `report.json`. The generator prints how its output compares with the figures published in the thesis. Any worlds directory can be used with `python3 main.py --worlds-dir DIR`, and the experiment scripts take the same flag.
 
 Three things to know:
 
@@ -322,8 +322,14 @@ previous one** (same seed, same output).
 | `--depth-aware-mutation` | grow the replacement subtree of subtree mutation within the depth left below the cap, so a mutation is never undone (not yet measured on the test worlds) | Poli, Langdon & McPhee 2008, Sec. 11.3.2 |
 | `--terminal-weighting` | learn terminal probabilities for mutation by maximum likelihood (water filling) | Yang et al. 2025, Sec. IV-D |
 | `--track-busy-until` | make `sat.cpuBusyUntil` a live "free at" terminal | Zhang & Yang 2025 (NT, CL), Sun 2024 (AAT, IAT) |
-| `--prune-constant-terminals` | never draw terminals that are constant in the data | registry notes (4 of 18 terminals are always 0) |
+| `--prune-constant-terminals` | never draw terminals that are constant in the data | registry notes (4 of the 18 logged-model terminals are always 0) |
+| `--hop-count-input` | let formulas read `job.numberOfHops`; off by default because the value is only known after a task has run | Kaufman et al. 2011 (information leakage) |
+| `--transfer-time-input` | let formulas read `job.transferTime`; off by default because the log records it for the satellite the original simulator chose and as 0 for a task it rejected (the decoder still adds it to the duration). On generated data, leaving it out lowered mean completion (0.259 to 0.244, 20 seeds), see `thesis/literature_notes.md` section 14 | Kaufman et al. 2011 (information leakage), transferred: heuristic choice |
+| `--estimated-transfer` | replace the logged transfer time by an estimate per (job, satellite) pair, payload / link rate + propagation delay, in the decoder's duration and in the input `pair.transferEstimate` (off by default: logged model). The link rate is drawn per satellite from the simulator's range, 2150 to 3125 MB/s. On the generated worlds it is in practice d ≈ e, because the time conversion (the slope of the execution-time rescaling) makes the estimate tiny next to the execution time; see `thesis/literature_notes.md` section 15 | transfer = size / link rate as in the source simulator; using it in the decoder is a modelling choice of this project |
+| `--real-units` | load each world with the values the trace contains (milliseconds, joules, the sunset from `visibility.csv`, a deadline per job, five slots per satellite) instead of rescaled ranges and a random sunset; needs the energy columns of the simulator's log. With `positions.csv` and `entry_points.csv` next to the worlds, the propagation delay is computed per (job, satellite) pair and a job is offered only to the neighbours of its access point (off by default; `data_processing/real_units.py`, `thesis/literature_notes.md` sections 17 and 18) | Magliarisi 2026 (thesis, ch. 6) for the formulas; the estimators are this project's own (notes §17) |
+| `--online-decoder` | dispatch each job when it arrives instead of all jobs at the end of the window: the formula chooses the satellite, and a job that would miss its deadline, the sunset or the battery everywhere is rejected, so the share of scheduled jobs is the task success rate (off by default; use with `--real-units --estimated-transfer`, or `./run realistic-online`) | setting from Magliarisi 2026 and Zhang & Yang 2025; the decoder is this project's own (heuristic, notes §17) |
 | `--worlds-per-eval K` | score each individual on K worlds (pooled) | Yang 2025 (5 instances), Zhang & Yang 2025 (100 runs) |
+| `--weight-jobs`, `--weight-time`, `--weight-energy` | weights of the three fitness terms (defaults 0.60, 0.25, 0.15; 0 removes a term). With `--online-decoder` use `--fixed-bounds --weight-energy 0`, as `./run realistic-online` does | heuristic choice, `thesis/literature_notes.md` section 19 |
 | `--fixed-bounds` | fitness with costs divided by per-world bounds and unscheduled jobs penalised, so it no longer depends on the population (not yet measured on the test worlds) | Marler & Arora 2004, Shabtay et al. 2013, same normalisation as Magliarisi & Casalicchio |
 | `--earliest-free-tie-break` | decoder tie-break: equally scored (job, satellite) pairs go to the satellite that is free earliest instead of the lowest index; lowers response time for job-only rules, can lower completion under tight energy budgets (not yet measured on the test worlds) | Graham 1966 (list scheduling), Topcuoglu et al. 2002, Braun et al. 2001 |
 
@@ -352,3 +358,12 @@ The effects are modest, the first-set p-values are uncorrected for 10
 comparisons, and the confirmation set is weaker; see the notes at the top of
 `include/scheduler/scheduler_gp.h`. Raw results are in
 `thesis/experiments/results_ablation/`.
+
+On generated data (`--worlds-dir data/realistic/worlds`, 5 simulation runs) both
+experiment scripts now train and test with folds over runs: seed s is tested on
+run s mod 5 and trained on 20 worlds of the other four
+(`thesis/experiments/world_split.py`). `--split first20` gives the old split
+(worlds 0-19 against the rest), which every result on generated data before
+2026-12-11 used. Training on four runs did not raise test completion against
+training on one run (20 seeds, but only 5 independent training sets per arm; see
+`thesis/literature_notes.md` section 16).

@@ -130,6 +130,40 @@ class MainDemoMode(unittest.TestCase):
         line = [l for l in first.splitlines() if l.startswith("Jobs scheduled:")]
         self.assertEqual(line, [l for l in second.splitlines() if l.startswith("Jobs scheduled:")])
 
+    def test_left_out_inputs_reach_the_gp(self):
+        """The excluded terminals must actually be passed to SchedulerGP, not
+        only computed by main.excluded_terminal_indices."""
+        real = self.main.SchedulerGP
+        seen = []
+
+        class Spy:
+            def __init__(self, *args, **kwargs):
+                self._gp = real(*args, **kwargs)
+
+            def initialize(self, **kwargs):
+                seen.append(sorted(kwargs.get("excludedTerminals", [])))
+                return self._gp.initialize(**kwargs)
+
+            def __getattr__(self, name):
+                return getattr(self._gp, name)
+
+        self.main.SchedulerGP = Spy
+        self.addCleanup(setattr, self.main, "SchedulerGP", real)
+        names = [t.name for t in self.main.buildTerminalRegistry()]
+        leaked = sorted([names.index("job.transferTime"), names.index("job.numberOfHops")])
+        pair = names.index("pair.transferEstimate")
+        argv = ["--demo", "--generations", "1", "--population", "10", "--max-depth", "3",
+                "--seed", "1", "--print-every", "0", "--disable-metrics"]
+        self.run_main(argv)
+        self.assertEqual(seen[-1], sorted(leaked + [pair]))
+        self.run_main(argv + ["--hop-count-input", "--transfer-time-input"])
+        self.assertEqual(seen[-1], [pair])
+        # The estimated model runs end to end on loader-built worlds (every
+        # satellite gets a link rate) and gives formulas its input.
+        out = self.run_main(argv + ["--estimated-transfer"])
+        self.assertEqual(seen[-1], leaked)
+        self.assertIn("Jobs scheduled:", out)
+
 
 if __name__ == "__main__":
     unittest.main()

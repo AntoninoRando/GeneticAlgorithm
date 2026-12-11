@@ -64,9 +64,11 @@ using namespace std;
 //    That is the "meta-algorithm of scheduling heuristics" of Nguyen et al.
 //    2017 (nguyen2017gpsurvey §3.2) and the simulator-in-the-loop evaluation of
 //    mtgp_multicloud §4.3, zhang2025mtgper §3.1 and gp_fog §V.  Unlike those,
-//    the decoder here is *batch*: it sees every arrived job at once and picks
-//    the globally best (job, satellite) pair each round, instead of reacting to
-//    one decision point at a time (task arrival / processor idle).
+//    the default decoder here is *batch*: it sees every arrived job at once and
+//    picks the globally best (job, satellite) pair each round, instead of
+//    reacting to one decision point at a time (task arrival / processor idle).
+//    The optional online decoder (onlineDecoder, see below) does react to each
+//    arrival.
 //
 //  * Hard feasibility filters.  A pair is dropped before its score is read if
 //    the satellite would finish after its sunset (`operationalUntil`) or lacks
@@ -76,8 +78,8 @@ using namespace std;
 //    be below the residual visibility), and the energy-sufficiency test of
 //    icdcs_sc §III-C.  Filtering is better than letting GP learn the rule:
 //    a tree could otherwise schedule a job that can never be delivered.
-//    NOT enforced: the per-job deadline of magliarisi2025orbit Eq. 7 (jobs have
-//    no deadline field).
+//    NOT enforced by the batch decoder: the per-job deadline of the source
+//    model.  Job::deadline is read by the online decoder only.
 //
 //  * Objectives.  Completion ratio plays the role of the *task success rate*
 //    that zhang2025mtgper (§2.2.3, Eq. 18) and magliarisi2025orbit (§7.1) use as
@@ -99,6 +101,15 @@ using namespace std;
 //    comparable within one generation of one world (main.py relies on this).
 //    A lexicographic fitness is the natural next step if the weights prove hard
 //    to defend.
+//
+//  * Weights with the online decoder.  There E is the sum of the accepted
+//    jobs' energies (a job costs the same on every satellite), so a positive
+//    weightEnergy rewards rejecting jobs, and the population-relative
+//    normalisation lets the cost terms outweigh C.  The fitness chosen for that
+//    decoder is fixedBounds with weights (0.60, 0.25, 0): NOVEL/HEURISTIC
+//    CHOICE, see thesis/literature_notes.md section 19 (main.py: --fixed-bounds
+//    --weight-energy 0; the task success rate alone, as in zhang2025mtgper, is
+//    the alternative kept for comparison).
 //
 //  * Fixed-bound normalisation (opt-in, FitnessEvaluator::fixedBounds).
 //    The population-relative fitness has two measured defects (thesis
@@ -161,6 +172,19 @@ using namespace std;
 //  * Cost.  Fitness evaluation dominates the run time (mtgp_multicloud §4.4:
 //    O(N * n * R) per generation for N decisions, n candidates, rule size R),
 //    so the score cache and the OpenMP loop below are where speed is won.
+//
+//  * Online decoder (opt-in, FitnessEvaluator::onlineDecoder).  The default
+//    decoder is a batch decoder: all jobs of a window at its end, one job at a
+//    time per satellite, no deadline.  The system that produced the data
+//    admits or rejects each request when it arrives, against a deadline, the
+//    sunset and the battery, with several requests in parallel per node
+//    [magliarisi2026thesis, Chapter 6], and tasks arriving over time with a
+//    routing rule scored by the task success rate is the setting of
+//    [zhang2025mtgper].  detail::onlineDecode follows that setting.  The
+//    decoder itself, its simplifications and its bounds (Proposition 4,
+//    thesis/chapters/method.tex) are a NOVEL / HEURISTIC CHOICE of this
+//    project: see thesis/literature_notes.md section 17.  Hand-written rules
+//    measured on generated data; no GP run yet.
 // =============================================================================
 
 
@@ -250,6 +274,35 @@ struct Assignment {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+/// @brief  Duration d(j, s) of job j on satellite s: execution time plus
+///         transfer time.
+///
+/// Logged model (default, `estimated` false): d_j = executionTime +
+/// transferTime, the same on every satellite.  transferTime is the value the
+/// original simulator logged for the satellite IT chose (0 if it rejected the
+/// task), so it is not known at decision time [kaufman2011leakage].
+///
+/// Estimated model (FitnessEvaluator::estimatedTransfer):
+///     d(j, s) = executionTime + tau(j, s),
+///     tau(j, s) = payload_j / linkRate_s + delay(j, s),
+/// the payload over the link rate plus the propagation delay, where
+/// delay(j, s) is linkDelay_j, or the job's own entry for s when it carries
+/// one per satellite (Job::linkDelays, pairLinkDelay in types.h).  A pair
+/// whose entry is negative has NO LINK: the decoders and the bounds skip it
+/// (pairLinked), and this function must not be called for it.  That is how
+/// the simulator computes it for every candidate before choosing
+/// (data_processing/realistic_trace/simulator.py; network demand = size over
+/// the link rate, magliarisi2026thesis Eq. 6.1).  Every input is known when
+/// the job arrives.  Using it in the decoder is a modelling choice of this
+/// project: thesis/literature_notes.md section 15.
+inline double jobDuration(const Job& job, const Satellite& sat, bool estimated) {
+    if (!estimated)
+        return static_cast<double>(job.executionTime + job.transferTime);
+    return static_cast<double>(job.executionTime) + job.payload / sat.linkRate
+           + pairLinkDelay(job, sat);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 /// @brief  Greedy decoder: uses `tree` as a priority function to assign jobs
 ///         to satellites, producing a complete schedule.
 ///
@@ -295,6 +348,9 @@ struct Assignment {
 ///         by start minute (earliest-free satellite first) instead of by scan
 ///         order, and scores are compared in a total order (NaN lowest).  See
 ///         the selection code below and FitnessEvaluator::earliestFreeTieBreak.
+/// @param  estimatedTransfer  When true, the duration of a pair is
+///         jobDuration(j, s, true), which depends on the satellite; otherwise
+///         the logged job-only duration.  See FitnessEvaluator::estimatedTransfer.
 // ─────────────────────────────────────────────────────────────────────────────
 inline void greedyDecode(const ExprNode&               tree,
                           const vector<TerminalDef>&    registry,
@@ -302,7 +358,8 @@ inline void greedyDecode(const ExprNode&               tree,
                           vector<Assignment>&           assignments,
                           vector<SatState>&             satStates,
                           bool                          trackBusyUntil = false,
-                          bool                          earliestFreeTieBreak = false)
+                          bool                          earliestFreeTieBreak = false,
+                          bool                          estimatedTransfer = false)
 {
     // ── Working state ─────────────────────────────────────────────────────
     // Each individual decoded in the same generation must see an identical,
@@ -399,11 +456,16 @@ inline void greedyDecode(const ExprNode&               tree,
         for (int j = 0; j < nJob; ++j) {
             if (scheduled[j]) continue;
 
-            const double duration = static_cast<double>(
-                jobs[j].executionTime + jobs[j].transferTime);
             const size_t base = static_cast<size_t>(j) * static_cast<size_t>(nSat);
 
             for (int s = 0; s < nSat; ++s) {
+                // A pair without a link is never offered (Job::linkDelays).
+                if (estimatedTransfer && !pairLinked(jobs[j], sats[s])) continue;
+
+                // d(j, s): job-only in the logged model, per pair in the
+                // estimated one (jobDuration).  linkRate never changes during
+                // a decode, so neither does the duration of a pair.
+                const double duration       = jobDuration(jobs[j], sats[s], estimatedTransfer);
                 const double startTime      = satStates[s].freeAtMinute;
                 const double completionTime = startTime + duration;
 
@@ -445,7 +507,9 @@ inline void greedyDecode(const ExprNode&               tree,
                     // machine choice of list scheduling [graham1966bounds] and
                     // of the earliest-finish-time rules [topcuoglu2002heft,
                     // braun2001comparison] (start and finish order coincide
-                    // here, a job lasts the same on every satellite).  The
+                    // in the logged model, where a job lasts the same on every
+                    // satellite; not under estimatedTransfer, where d depends
+                    // on the satellite and method.tex Proposition 2 fails).  The
                     // remaining ties keep the scan order, as before.
                     //
                     // The order is made total: NaN counts as the lowest score
@@ -476,8 +540,7 @@ inline void greedyDecode(const ExprNode&               tree,
 
         // ── Commit assignment ─────────────────────────────────────────────
         const double start    = satStates[bestSat].freeAtMinute;
-        const double duration = static_cast<double>(
-            jobs[bestJob].executionTime + jobs[bestJob].transferTime);
+        const double duration = jobDuration(jobs[bestJob], sats[bestSat], estimatedTransfer);
         const double completion = start + duration;
 
         Assignment a;
@@ -577,8 +640,9 @@ inline void computeRawObjectives(const vector<Assignment>& assignments,
 ///         (FitnessEvaluator::fixedBounds).  They depend on the snapshot only,
 ///         never on a tree or on the population.
 struct WorldBounds {
-    /// Upper bound Rmax on the response time (completion - arrival, minutes)
-    /// of ANY job in ANY schedule greedyDecode can produce for this world.
+    /// Upper bound Rmax on the response time (completion - arrival, in the
+    /// snapshot's time unit) of ANY job in ANY schedule the decoder in use
+    /// (greedyDecode, or onlineDecode) can produce for this world.
     double maxResponse = 0.0;
     /// Upper bound Emax on the total energy of any such schedule.
     double maxEnergy   = 0.0;
@@ -606,11 +670,59 @@ struct WorldBounds {
 /// With the shipped worlds the energy filter is the binding one, so
 /// Emax = sum of the batteries, the bound icdcs_sc divides by.
 ///
+/// Estimated transfer model (`estimated` true): the duration d(j, s) depends
+/// on the satellite (jobDuration), and the same argument holds with D replaced
+/// by D_s = sum over available jobs of d(j, s), the most work s could receive:
+///
+///     T_s  = max(0, min( D_s,  U_s - t0,  B_s / rho_s )),
+///     Rmax = (t0 - a_min) + max_s T_s,
+///     Emax = min( sum_s rho_s T_s,  sum_j max_s rho_s d(j, s) ).
+///
+/// With the logged model D_s = D and the last term is rho_max * D, so this is
+/// the formula above; that path is kept unchanged below, bit for bit.
+///
 /// The caller must have validated `snap` (energyPerMinute empty or one entry
-/// per satellite).  A world with no available job has both bounds 0.
-inline WorldBounds computeWorldBounds(const SimulationSnapshot& snap) {
+/// per satellite; linkRate > 0 in the estimated model).  A world with no
+/// available job has both bounds 0.
+inline WorldBounds computeWorldBounds(const SimulationSnapshot& snap, bool estimated = false) {
     WorldBounds b;
     const double t0 = snap.currentMinute;
+
+    if (estimated) {
+        const size_t nSat = snap.satellites.size();
+        vector<double> totalOnSat(nSat, 0.0);                       // D_s
+        double earliestArrival = numeric_limits<double>::infinity();
+        double energyOfAllWork = 0.0;                               // sum_j max_s rho_s d(j,s)
+        for (const Job& j : snap.jobs) {
+            const double arrival = static_cast<double>(j.arrivalTime);
+            if (arrival > t0) continue;
+            earliestArrival = std::min(earliestArrival, arrival);
+            double worst = 0.0;
+            for (size_t s = 0; s < nSat; ++s) {
+                if (!pairLinked(j, snap.satellites[s])) continue;   // never runs there
+                const double d    = jobDuration(j, snap.satellites[s], true);
+                const double rate = snap.energyPerMinute.empty() ? 1.0 : snap.energyPerMinute[s];
+                totalOnSat[s] += d;
+                worst = std::max(worst, std::max(rate, 0.0) * d);
+            }
+            energyOfAllWork += worst;
+        }
+        if (!(earliestArrival <= t0)) return b;
+
+        double longestBusy = 0.0, energyCap = 0.0;
+        for (size_t s = 0; s < nSat; ++s) {
+            const Satellite& sat  = snap.satellites[s];
+            const double     rate = snap.energyPerMinute.empty() ? 1.0 : snap.energyPerMinute[s];
+            double busy = std::min(totalOnSat[s], sat.operationalUntil - t0);
+            if (rate > 0.0) busy = std::min(busy, sat.remainingEnergy / rate);
+            busy = std::max(busy, 0.0);                             // T_s
+            longestBusy = std::max(longestBusy, busy);
+            energyCap  += std::max(rate, 0.0) * busy;
+        }
+        b.maxResponse = (t0 - earliestArrival) + longestBusy;
+        b.maxEnergy   = std::min(energyCap, energyOfAllWork);
+        return b;
+    }
 
     double totalDuration   = 0.0;                                   // D
     double earliestArrival = numeric_limits<double>::infinity();    // a_min
@@ -640,6 +752,260 @@ inline WorldBounds computeWorldBounds(const SimulationSnapshot& snap) {
 
     b.maxResponse = (t0 - earliestArrival) + longestBusy;
     b.maxEnergy   = std::min(energyCap, maxRate * totalDuration);
+    return b;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Online decoder  (FitnessEvaluator::onlineDecoder)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// @brief  Energy charged to the satellite that runs `job`: the job's own
+///         cost when the data gives one (Job::energy > 0), otherwise the
+///         snapshot's energy rate times the duration, as in greedyDecode.
+inline double jobEnergy(const Job& job, double rate, double duration) {
+    return (job.energy > 0.0) ? job.energy : rate * duration;
+}
+
+/// @brief  Online decoder: jobs are dispatched one at a time, in order of
+///         arrival, and the tree only chooses the SATELLITE (a routing rule).
+///
+/// Why it exists.  greedyDecode is a batch decoder: it waits for the snapshot
+/// minute, sees every job at once and runs one job at a time per satellite.
+/// With the trace's real values that waiting is most of the response time and
+/// no job can meet the deadline of the system that produced the trace
+/// (thesis/literature_notes.md section 17).  This decoder follows that system
+/// instead (magliarisi2026thesis Chapter 6: a request is admitted or
+/// rejected when it arrives, against its deadline, the sunset and the
+/// battery), and it is the setting of the GP paper on satellite edge
+/// computing read in full for this project: tasks arrive over time and a
+/// routing rule picks the satellite of each (zhang2025mtgper).  The decoder itself is a simplification written
+/// for this project, not an algorithm taken from either source.
+///
+/// NOVEL / HEURISTIC CHOICE (literature_notes.md section 17): the setting is
+/// from the literature, this decoder is not.
+///
+/// Model.  Job j arrives at a_j and has duration d(j, s) on satellite s
+/// (jobDuration: the logged or the estimated transfer model), deadline D_j
+/// (relative to a_j; 0 = none) and energy cost eps(j, s) (jobEnergy).  In
+/// the estimated transfer model a job may carry a delay per satellite, and a
+/// satellite without a link to it is not a candidate (Job::linkDelays).
+/// Satellite s has m_s parallel slots (Satellite::cpuSlots), each free from
+/// cpuBusyUntil on, a sunset U_s and a battery B_s.  For the jobs in order of
+/// arrival (ties: lowest index):
+///
+///     F_s        = the earliest time a slot of s is free
+///     start(j,s) = max(a_j, F_s)                       first come, first served
+///     end(j,s)   = start(j,s) + d(j,s)
+///     s is FEASIBLE for j  iff  end(j,s) <= U_s                     (sunset)
+///                          and  end(j,s) - a_j <= D_j  if D_j > 0   (deadline)
+///                          and  eps(j,s) <= B_s                     (energy)
+///
+/// The job goes to the feasible satellite with the highest tree score; that
+/// slot is busy until end(j,s) and B_s decreases by eps(j,s).  With no
+/// feasible satellite the job is rejected for good (no retry later), and
+/// counts against the completion ratio.  Every accepted job meets its
+/// deadline, so the completion ratio is a task success rate, the measure of
+/// magliarisi2025orbit (Sec. 7.1) and zhang2025mtgper (Eq. 18).
+///
+/// What the tree sees.  Before a satellite is scored for job j its
+/// `cpuBusyUntil` is set to start(j, s), so `sat.cpuBusyUntil -
+/// job.arrivalTime` is the job's waiting time there (compare the load
+/// terminals NT and CL of zhang2025mtgper and the available-time terminals
+/// of mtgp_multicloud, both Table 2).  `completedTasks` and `remainingEnergy` are live
+/// as in greedyDecode.  The rule never sees a job that arrives later.
+///
+/// Ties and odd scores.  Scores are compared in a total order (NaN lowest,
+/// -inf selectable), so a job is rejected only when NO satellite is feasible.
+/// Equal scores go to the lowest satellite index, or with
+/// `earliestFreeTieBreak` to the satellite where the job starts first, then
+/// the lowest index (the same rule as in the batch decoder; no source is
+/// claimed for it in this online setting).
+///
+/// Simplifications against the source simulator, all stated in
+/// literature_notes.md section 17: one stage with m slots instead of a CPU
+/// stage followed by a network stage; satellites start the world idle unless
+/// cpuBusyUntil says otherwise; the set of satellites is fixed for the world;
+/// the exact start time is used where the simulator estimates the wait.
+///
+/// Cost: O(J log J + J * S * (m + |tree|)), against O(J*S*|tree| + J^2 * S)
+/// for greedyDecode.  Jobs with arrivalTime > snap.currentMinute are not
+/// available, as in greedyDecode.
+// ─────────────────────────────────────────────────────────────────────────────
+inline void onlineDecode(const ExprNode&               tree,
+                         const vector<TerminalDef>&    registry,
+                         const SimulationSnapshot&     snap,
+                         vector<Assignment>&           assignments,
+                         vector<SatState>&             satStates,
+                         bool                          earliestFreeTieBreak = false,
+                         bool                          estimatedTransfer = false)
+{
+    const vector<Job>& jobs = snap.jobs;
+    thread_local vector<Satellite> sats;        // working copy, as in greedyDecode
+    sats = snap.satellites;
+
+    const int nSat = static_cast<int>(sats.size());
+    const int nJob = static_cast<int>(jobs.size());
+
+    assignments.clear();
+    assignments.reserve(nJob);
+
+    // Slot s,k lives at slotFree[slotBegin[s] + k]; it holds the time from
+    // which that slot is free.
+    thread_local vector<int>    slotBegin;
+    thread_local vector<double> slotFree;
+    slotBegin.assign(nSat + 1, 0);
+    for (int s = 0; s < nSat; ++s)
+        slotBegin[s + 1] = slotBegin[s] + std::max(1, sats[s].cpuSlots);
+    slotFree.assign(slotBegin[nSat], 0.0);
+
+    satStates.resize(nSat);
+    for (int s = 0; s < nSat; ++s) {
+        for (int k = slotBegin[s]; k < slotBegin[s + 1]; ++k)
+            slotFree[k] = sats[s].cpuBusyUntil;                 // backlog; 0 in the data
+        satStates[s].satIndex     = s;
+        satStates[s].freeAtMinute = sats[s].cpuBusyUntil;
+        satStates[s].energySpent  = 0.0;
+    }
+
+    // Available jobs in order of arrival; a stable sort keeps the index order
+    // among jobs that arrive at the same time.
+    thread_local vector<int> order;
+    order.clear();
+    for (int j = 0; j < nJob; ++j)
+        if (static_cast<double>(jobs[j].arrivalTime) <= snap.currentMinute)
+            order.push_back(j);
+    std::stable_sort(order.begin(), order.end(), [&jobs](int a, int b) {
+        return jobs[a].arrivalTime < jobs[b].arrivalTime;
+    });
+
+    for (const int j : order) {
+        const Job&   job = jobs[j];
+        const double now = static_cast<double>(job.arrivalTime);
+
+        double bestScore = 0.0, bestStart = 0.0, bestEnd = 0.0, bestCost = 0.0;
+        int    bestSat = -1, bestSlot = -1;
+
+        for (int s = 0; s < nSat; ++s) {
+            // No link from where the job enters the network to s (the
+            // simulator offers a request only to the neighbours of its access
+            // point): s is not a candidate.  literature_notes.md section 18.
+            if (estimatedTransfer && !pairLinked(job, sats[s])) continue;
+
+            int    slot   = slotBegin[s];
+            double freeAt = slotFree[slot];
+            for (int k = slotBegin[s] + 1; k < slotBegin[s + 1]; ++k)
+                if (slotFree[k] < freeAt) { freeAt = slotFree[k]; slot = k; }
+
+            const double start    = std::max(now, freeAt);
+            const double duration = jobDuration(job, sats[s], estimatedTransfer);
+            const double end      = start + duration;
+
+            if (end > sats[s].operationalUntil) continue;                       // sunset
+            if (job.deadline > 0.0 && end - now > job.deadline) continue;       // deadline
+            const double rate = snap.energyPerMinute.empty() ? 1.0 : snap.energyPerMinute[s];
+            const double cost = jobEnergy(job, rate, duration);
+            if (cost > sats[s].remainingEnergy) continue;                       // energy
+
+            sats[s].cpuBusyUntil = start;       // what the tree reads for this pair
+            const double sc    = tree.eval(job, sats[s], registry);
+            const double value = (sc != sc) ? -numeric_limits<double>::infinity() : sc;
+            const bool better =
+                bestSat == -1 ||
+                value > bestScore ||
+                (earliestFreeTieBreak && value == bestScore && start < bestStart);
+            if (better) {
+                bestScore = value;  bestSat  = s;    bestSlot = slot;
+                bestStart = start;  bestEnd  = end;  bestCost = cost;
+            }
+        }
+
+        if (bestSat == -1) continue;            // no feasible satellite: rejected
+
+        Assignment a;
+        a.jobIndex         = j;
+        a.satIndex         = bestSat;
+        a.startMinute      = bestStart;
+        a.completionMinute = bestEnd;
+        assignments.push_back(a);
+
+        slotFree[bestSlot]                 = bestEnd;
+        satStates[bestSat].freeAtMinute    = std::max(satStates[bestSat].freeAtMinute, bestEnd);
+        satStates[bestSat].energySpent    += bestCost;
+        sats[bestSat].remainingEnergy     -= bestCost;
+        sats[bestSat].completedTasks      += 1;
+    }
+}
+
+/// @brief  Fixed bounds of one world for the online decoder.  O(J * S).
+///
+/// Notation as in onlineDecode; "available" jobs have a_j <= snap.currentMinute,
+/// a_min is their earliest arrival, dmax_j = max_s d(j, s), b_max = max_s of
+/// the initial cpuBusyUntil, U_max = max_s U_s.  Every maximum over s is over
+/// the satellites that have a link to the job (pairLinked); a job with none
+/// is never accepted and contributes 0.
+///
+/// Response.  Let M_j be the latest end among the jobs accepted up to j.  A
+/// job starts no later than max(a_j, M_{j-1}, b_max), so by induction on the
+/// arrival order  M_j <= max(b_max, a_j) + sum_{i <= j} dmax_i.  Every end is
+/// also at most U_max (sunset filter).  Hence for an accepted job
+///
+///     r_j = end_j - a_j <= G := min( max(b_max - a_min, 0) + sum_i dmax_i,
+///                                    U_max - a_min ),
+///
+/// and r_j <= D_j when it has a deadline, so
+///
+///     Rmax = max over available jobs of ( D_j > 0 ? min(D_j, G) : G ).
+///
+/// Energy.  The energy filter keeps the total charged to s within B_s, and
+/// each job is charged once, at most its largest cost:
+///
+///     Emax = min( sum_s max(B_s, 0),  sum_j max_s eps(j, s) ).
+///
+/// Derived here from the decoder's own constraints, like computeWorldBounds;
+/// not taken from a paper.  A world with no available job or no satellite has
+/// both bounds 0.
+inline WorldBounds computeOnlineBounds(const SimulationSnapshot& snap, bool estimated = false) {
+    WorldBounds b;
+    const size_t nSat = snap.satellites.size();
+    if (nSat == 0) return b;
+    const double t0 = snap.currentMinute;
+
+    double sumLongest      = 0.0;                                   // sum_i dmax_i
+    double earliestArrival = numeric_limits<double>::infinity();    // a_min
+    double energyOfAllWork = 0.0;                                   // sum_j max_s eps(j,s)
+    for (const Job& j : snap.jobs) {
+        const double arrival = static_cast<double>(j.arrivalTime);
+        if (arrival > t0) continue;
+        earliestArrival = std::min(earliestArrival, arrival);
+        double longest = 0.0, dearest = 0.0;
+        for (size_t s = 0; s < nSat; ++s) {
+            if (estimated && !pairLinked(j, snap.satellites[s])) continue;
+            const double d    = jobDuration(j, snap.satellites[s], estimated);
+            const double rate = snap.energyPerMinute.empty() ? 1.0 : snap.energyPerMinute[s];
+            longest = std::max(longest, d);
+            dearest = std::max(dearest, jobEnergy(j, std::max(rate, 0.0), d));
+        }
+        sumLongest      += longest;
+        energyOfAllWork += dearest;
+    }
+    if (!(earliestArrival <= t0)) return b;
+
+    double backlog = 0.0, lastSunset = -numeric_limits<double>::infinity(), batteries = 0.0;
+    for (const Satellite& sat : snap.satellites) {
+        backlog    = std::max(backlog, sat.cpuBusyUntil);
+        lastSunset = std::max(lastSunset, sat.operationalUntil);
+        batteries += std::max(sat.remainingEnergy, 0.0);
+    }
+    const double horizon = std::max(0.0, std::min(
+        std::max(backlog - earliestArrival, 0.0) + sumLongest,
+        lastSunset - earliestArrival));                             // G
+
+    for (const Job& j : snap.jobs) {
+        if (static_cast<double>(j.arrivalTime) > t0) continue;
+        b.maxResponse = std::max(b.maxResponse,
+                                 j.deadline > 0.0 ? std::min(j.deadline, horizon) : horizon);
+    }
+    b.maxEnergy = std::min(batteries, energyOfAllWork);
     return b;
 }
 
@@ -749,6 +1115,47 @@ public:
     ///         configs "tiebreak*"); the thesis results use the default.
     bool earliestFreeTieBreak = false;
 
+    /// @brief  Transfer-time model of the decoder.  Default false: the logged
+    ///         model, duration = executionTime + transferTime, the same on
+    ///         every satellite (exactly as before).  The logged transferTime
+    ///         belongs to the satellite the original simulator chose and is 0
+    ///         for a task it rejected (thesis/literature_notes.md section 14).
+    ///
+    ///         When true, the duration of a pair is
+    ///             executionTime + payload / sat.linkRate + linkDelay
+    ///         (linkDelay: the job's, or its entry for that satellite when it
+    ///         has Job::linkDelays; a negative entry = no link, pair skipped)
+    ///         (detail::jobDuration), from inputs known at decision time.
+    ///         Every satellite must then have linkRate > 0.  The feasibility
+    ///         checks, the energy cost and the fixed bounds all use it.
+    ///         Modelling choice of this project, see literature_notes.md
+    ///         section 15; the earliest-free tie-break proposition of
+    ///         method.tex assumes a job-only duration and does not hold here.
+    bool estimatedTransfer = false;
+
+    /// @brief  Which decoder turns a tree into a schedule.  Default false: the
+    ///         batch decoder (detail::greedyDecode), exactly as before.
+    ///
+    ///         When true: the online decoder (detail::onlineDecode).  Jobs are
+    ///         dispatched in order of arrival, the tree chooses the satellite,
+    ///         a satellite runs Satellite::cpuSlots jobs at once, and a
+    ///         satellite that cannot meet Job::deadline is not a candidate, so
+    ///         the completion ratio becomes the task success rate.
+    ///         `sat.cpuBusyUntil` is then always live (the job's start time
+    ///         on that satellite), whatever trackBusyUntil says.  The fixed
+    ///         bounds are those of detail::computeOnlineBounds.
+    ///         NOVEL / HEURISTIC CHOICE.  The setting is assembled from two
+    ///         sources that do not share a model: admission on arrival against
+    ///         deadline, sunset and battery (magliarisi2026thesis ch. 6), and
+    ///         a GP routing rule scored by the task success rate
+    ///         (zhang2025mtgper).  The decoder and its simplifications are
+    ///         this project's own: thesis/literature_notes.md section 17.
+    ///         Under tight deadlines R and E mostly reflect WHICH jobs were
+    ///         accepted, not where they ran (same section).  Results under the
+    ///         two decoders are different quantities: never put them in one
+    ///         comparison.
+    bool onlineDecoder = false;
+
 
 
     // ── Constructors ──────────────────────────────────────────────────────
@@ -815,7 +1222,7 @@ public:
         for (int t = 0; t < static_cast<int>(registry_.size()); ++t) {
             const string& name = registry_[t].name;
             if (name == "sat.completedTasks" || name == "sat.remainingEnergy") continue;
-            if (trackBusyUntil && name == "sat.cpuBusyUntil") continue;
+            if ((trackBusyUntil || onlineDecoder) && name == "sat.cpuBusyUntil") continue;
             double lo =  numeric_limits<double>::infinity();
             double hi = -numeric_limits<double>::infinity();
             for (const auto& j : snap.jobs)
@@ -844,18 +1251,12 @@ public:
                         double&                   outMeanResp,
                         double&                   outEnergy) const
     {
-        validateSnapshot(snap);
+        validateSnapshot(snap, estimatedTransfer, onlineDecoder);
 
         vector<detail::Assignment> assignments;
         vector<detail::SatState>   satStates;
 
-        detail::greedyDecode(individual.tree,
-                              registry_,
-                              snap,
-                              assignments,
-                              satStates,
-                              trackBusyUntil,
-                              earliestFreeTieBreak);
+        decode(individual.tree, snap, assignments, satStates);
 
         detail::computeRawObjectives(assignments,
                                       satStates,
@@ -866,12 +1267,30 @@ public:
                                       outEnergy);
     }
 
+    /// @brief  The schedule the selected decoder builds for `individual` on
+    ///         `snap`: one Assignment per scheduled job, in commit order.  For
+    ///         inspection and tests.
+    vector<detail::Assignment> schedule(const GPIndividual&       individual,
+                                        const SimulationSnapshot& snap) const
+    {
+        validateSnapshot(snap, estimatedTransfer, onlineDecoder);
+        vector<detail::Assignment> assignments;
+        vector<detail::SatState>   satStates;
+        decode(individual.tree, snap, assignments, satStates);
+        return assignments;
+    }
+
     /// @brief  The fixed bounds (Rmax, Emax) that the fixed-bound fitness
     ///         divides by for `snap`; see detail::computeWorldBounds.  Exposed
     ///         so the normalisation can be inspected and tested.
-    static detail::WorldBounds worldBounds(const SimulationSnapshot& snap) {
-        validateSnapshot(snap);
-        return detail::computeWorldBounds(snap);
+    ///         `estimated` selects the transfer-time model (estimatedTransfer).
+    ///         `online` selects the decoder (onlineDecoder).
+    static detail::WorldBounds worldBounds(const SimulationSnapshot& snap,
+                                           bool estimated = false,
+                                           bool online = false) {
+        validateSnapshot(snap, estimated, online);
+        return online ? detail::computeOnlineBounds(snap, estimated)
+                      : detail::computeWorldBounds(snap, estimated);
     }
 
     /// @brief  Return the terminal registry held by this evaluator.
@@ -900,7 +1319,7 @@ private:
         long long totalJobs = 0;
         for (const SimulationSnapshot* sn : snaps) {
             if (sn->jobs.empty() || sn->satellites.empty()) continue;
-            validateSnapshot(*sn);
+            validateSnapshot(*sn, estimatedTransfer, onlineDecoder);
             use.push_back(sn);
             totalJobs += static_cast<long long>(sn->jobs.size());
         }
@@ -916,7 +1335,9 @@ private:
         if (fixedBounds) {
             bounds.reserve(use.size());
             for (const SimulationSnapshot* sn : use) {
-                bounds.push_back(detail::computeWorldBounds(*sn));
+                bounds.push_back(onlineDecoder
+                    ? detail::computeOnlineBounds(*sn, estimatedTransfer)
+                    : detail::computeWorldBounds(*sn, estimatedTransfer));
                 totalMaxEnergy += bounds.back().maxEnergy;
             }
         }
@@ -949,13 +1370,7 @@ private:
 
             for (size_t w = 0; w < use.size(); ++w) {
                 const SimulationSnapshot* sn = use[w];
-                detail::greedyDecode(population[i].tree,
-                                      registry_,
-                                      *sn,
-                                      assignments,
-                                      satStates,
-                                      trackBusyUntil,
-                                      earliestFreeTieBreak);
+                decode(population[i].tree, *sn, assignments, satStates);
 
                 int    scheduled = 0;
                 double response  = 0.0;
@@ -1056,11 +1471,82 @@ private:
         }
     }
 
+    /// @brief  Runs the decoder selected by onlineDecoder.  const and free of
+    ///         shared state, so it is safe inside the OpenMP loop.
+    void decode(const ExprNode&               tree,
+                const SimulationSnapshot&     snap,
+                vector<detail::Assignment>&   assignments,
+                vector<detail::SatState>&     satStates) const
+    {
+        if (onlineDecoder)
+            detail::onlineDecode(tree, registry_, snap, assignments, satStates,
+                                 earliestFreeTieBreak, estimatedTransfer);
+        else
+            detail::greedyDecode(tree, registry_, snap, assignments, satStates,
+                                 trackBusyUntil, earliestFreeTieBreak, estimatedTransfer);
+    }
+
     /// @brief  Rejects malformed snapshots up front.  In particular a
     ///         non-empty energyPerMinute shorter than the satellite list used
     ///         to be read out of bounds inside the decoder (undefined
     ///         behaviour); now it fails loudly at the API boundary.
-    static void validateSnapshot(const SimulationSnapshot& snap) {
+    static void validateSnapshot(const SimulationSnapshot& snap, bool estimated = false,
+                                 bool online = false) {
+        if (online) {
+            // NaN fails both comparisons, so it is refused as well.
+            for (const Job& j : snap.jobs)
+                if (!(j.deadline >= 0.0) || !(j.energy >= 0.0))
+                    throw invalid_argument(
+                        "onlineDecoder needs Job.deadline >= 0 and Job.energy >= 0 "
+                        "(0 = no deadline / energy from the rate).");
+            // The bounds of computeOnlineBounds assume durations >= 0 and
+            // energy costs >= 0.
+            for (const Job& j : snap.jobs)
+                if (j.executionTime < 0 || j.transferTime < 0)
+                    throw invalid_argument(
+                        "onlineDecoder needs Job.executionTime >= 0 and Job.transferTime >= 0.");
+            for (double rate : snap.energyPerMinute)
+                if (!(rate >= 0.0))
+                    throw invalid_argument("onlineDecoder needs energy rates >= 0.");
+        }
+        if (estimated) {
+            for (size_t s = 0; s < snap.satellites.size(); ++s) {
+                const double r = snap.satellites[s].linkRate;
+                if (!(r > 0.0) || !std::isfinite(r))
+                    throw invalid_argument(
+                        "estimatedTransfer needs Satellite.linkRate > 0 for every satellite: "
+                        "satellite " + to_string(s) + " has " + to_string(r) +
+                        ". data_factory sets it; a snapshot built by hand must too.");
+            }
+            for (const Job& j : snap.jobs)
+                if (!(j.payload >= 0.0) || !(j.linkDelay >= 0.0))
+                    throw invalid_argument(
+                        "estimatedTransfer needs Job.payload >= 0 and Job.linkDelay >= 0.");
+            // Per-satellite delays are indexed by Satellite::id: the table
+            // must cover the snapshot's satellites and the ids must be their
+            // positions.  A negative entry is "no link"; NaN is refused.
+            bool perPair = false;
+            for (const Job& j : snap.jobs) {
+                if (j.linkDelays.empty()) continue;
+                perPair = true;
+                if (j.linkDelays.size() != snap.satellites.size())
+                    throw invalid_argument(
+                        "Job.linkDelays must be empty or have one entry per satellite: job " +
+                        to_string(j.id) + " has " + to_string(j.linkDelays.size()) + " for " +
+                        to_string(snap.satellites.size()) + " satellites.");
+                for (const double d : j.linkDelays)
+                    if (!std::isfinite(d))
+                        throw invalid_argument(
+                            "Job.linkDelays entries must be finite (negative = no link).");
+            }
+            if (perPair)
+                for (size_t s = 0; s < snap.satellites.size(); ++s)
+                    if (snap.satellites[s].id != static_cast<int>(s))
+                        throw invalid_argument(
+                            "Job.linkDelays is indexed by Satellite.id: satellite " +
+                            to_string(s) + " of the snapshot has id " +
+                            to_string(snap.satellites[s].id) + ".");
+        }
         if (!snap.energyPerMinute.empty() &&
             snap.energyPerMinute.size() != snap.satellites.size()) {
             throw invalid_argument(
