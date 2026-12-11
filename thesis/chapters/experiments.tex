@@ -311,7 +311,8 @@ same datasets, test runs and training runs, the lower end of the 90\% interval m
 $-0.0098$ to $-0.0106$; whether the terminal set or the randomness of the GP moved it was not
 measured. Described only, not tested: the mean $\mathcal{C}$ of the two input sets differed by
 $0.000$ (interval $[-0.0085, 0.0083]$) and $0.001$ ($[-0.0052, 0.0077]$) for the two arms. The
-arms start from different populations, and about three quarters of the selected rules read the
+arms start from populations with the same tree shapes and other leaves (the same seed numbers keep
+the random stream in step), and about three quarters of the selected rules read the
 execution time or the remaining energy, which may have taken the place of the inputs left out, so
 this is not evidence that those inputs carry nothing.
 
@@ -325,7 +326,8 @@ Section~\ref{sec:exp-runfolds}, seeds 0--19. The plan was written before the run
 (\texttt{results\_noprofile\_realistic/README.md}), but it was committed only with the results,
 so its precedence is not recorded in version control. Seed $s$ of the two configurations has the same
 training worlds, test run and random seed, but not the same initial population, since the
-terminal sets differ. The primary test is the exact two-sided Wilcoxon signed-rank test
+terminal sets differ (the tree shapes are the same, as each terminal draw takes one number from the
+random stream whatever the set; only leaves differ). The primary test is the exact two-sided Wilcoxon signed-rank test
 \citep{wilcoxon1945individual} on the 20 per-seed differences in $\mathcal{C}$. It is conditional on
 the five simulation runs: the four seeds of a test run share their training set, so only the five
 runs are independent units. R and E are secondary, with Holm's correction \citep{holm1979simple}

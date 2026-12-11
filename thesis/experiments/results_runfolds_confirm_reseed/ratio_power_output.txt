@@ -1,0 +1,6 @@
+20 blocks, 1000 simulated experiments per row, 2000 bootstrap resamples, Random(20261216); Monte Carlo standard error at most 0.016
+true ratio | P(lower end > 1) | P(upper end < 1) | P(interval covers the true ratio)
+      1.00 |            0.035 |            0.047 | 0.918
+      1.25 |            0.204 |            0.002 | 0.933
+      1.50 |            0.496 |            0.000 | 0.922
+      2.00 |            0.879 |            0.000 | 0.929

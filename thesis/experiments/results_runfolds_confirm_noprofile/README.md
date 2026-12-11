@@ -235,7 +235,7 @@ with results on `data/worlds`, and not with the first rerun either (see
   and module (`reproduce/result.json`). So, as planned, the comparison below is
   read as a comparison of terminal sets.
 - **Terminal sets, descriptive (same datasets, test runs and training runs;
-  not the same initial populations):**
+  not the same initial populations; but see the note of 2026-12-12 below):**
   - folds over runs: C(`noprofile`) - C(`noleak`), block mean +0.0000, 95%
     bootstrap interval [-0.0085, +0.0083], > 0 in 11 of 20;
   - one other run: +0.0013, [-0.0052, +0.0077], > 0 in 12 of 20.
@@ -263,13 +263,23 @@ The split `runfolds` stays, on its validity grounds.
 Terminal sets, descriptive and not tested: C(`noprofile`) - C(`noleak`) on the
 same datasets is +0.0000 [-0.0085, +0.0083] and +0.0013 [-0.0052, +0.0077];
 no difference detected. This is not evidence that the seven inputs carry
-nothing: the two arms start from different populations, and 73 and 74 of 100
+nothing: the two arms start from different populations (but see the note of
+2026-12-12 below), and 73 and 74 of 100
 `noprofile` winners read `job.executionTime` or `sat.remainingEnergy`, which
 may have taken their place (section 20 says the same of its own comparison).
 
 Scope as in the plan: generated data, data and seeds used before with the
 first result known, one scenario, one GP setting, a margin chosen by us, low
 power.
+
+**Note (2026-12-12, after the results).** "Not the same initial populations"
+understates how alike they are. Each terminal draw takes one number from the
+random stream whatever the size of the terminal set, so at the same seed the
+initial populations of `noleak` and `noprofile` have the same tree shapes and
+differ only in leaves (for every one of the seeds 100 to 199, all 100 trees have the same shape and 11 on average are identical, while seeds s and s + 1000 share a shape in 5.8 of 100 on average: `../results_runfolds_confirm_reseed/populations_output.txt`). The terminal-set comparison above is
+therefore between coupled runs, which can narrow its spread. How much of the
+coupling survives training is measured in `../results_runfolds_confirm_reseed/`
+(item 3 of its plan).
 
 ## Run log
 

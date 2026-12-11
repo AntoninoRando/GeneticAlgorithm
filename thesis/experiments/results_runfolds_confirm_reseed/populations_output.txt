@@ -1,0 +1,4 @@
+POP 100, DEPTH 4, HOIST 0.05; excluded 3 (noleak) and 10 (noprofile); seeds s = 100..199
+noleak(s) vs noprofile(s)        same shape: mean 100.0, min 100, max 100 of 100; identical trees: mean  10.9, max  19
+noleak(s) vs noleak(s+1000)      same shape: mean   5.8, min   1, max  11 of 100; identical trees: mean   0.2, max   2
+noprofile(s) vs noleak(s+1000)   same shape: mean   5.8, min   1, max  11 of 100; identical trees: mean   0.4, max   2

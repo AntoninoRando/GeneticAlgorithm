@@ -1,0 +1,322 @@
+[
+ {
+  "dataset": 0,
+  "dir": "data/realistic_confirm/b00",
+  "start_utc": "2026-11-19T11:00:44+00:00",
+  "data_seed": 3000,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "1b30619b279cfc9ca02fe427887f8664def82364fc361852bd1f3a5a6c3e6182",
+  "trace_sha256": "8c0368ce7e39f8fd7d667051e2035e2e9555d97b2b2de82f108ba6103e671669",
+  "worlds_sha256": "bb2c66025be8957f88117c8bb24044fd6521eb0495ea6426b7fb798dff8e6262",
+  "worlds": 150
+ },
+ {
+  "dataset": 1,
+  "dir": "data/realistic_confirm/b01",
+  "start_utc": "2026-11-19T09:20:44+00:00",
+  "data_seed": 3010,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "90fe3e78695447e9e18c955fe9c68565a3f3b64a4de4b9b4d8f323d63d01f5e8",
+  "trace_sha256": "cee26d92cd0abf7ada4a1cbe0b4ae36d79011a1c15ede273e79d648887fa42c4",
+  "worlds_sha256": "6bcac842912b561a5bbc80d8cf5c1d3d79558609af6db83ef195b429d2fa0fc1",
+  "worlds": 150
+ },
+ {
+  "dataset": 2,
+  "dir": "data/realistic_confirm/b02",
+  "start_utc": "2026-11-19T11:50:44+00:00",
+  "data_seed": 3020,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "1fec65f35685f369b9eb1a9aae6cc164a67c70ec5b823e79ca6f2c5323d3b1a8",
+  "trace_sha256": "f3f62c0ae2d203cd582944e9a93eae2c9308e52942feac07a29328d76db8123f",
+  "worlds_sha256": "a953a34b8393d41b4cb5e1960c6570c7110efec7865e89ad7acb485dccb6ee16",
+  "worlds": 150
+ },
+ {
+  "dataset": 3,
+  "dir": "data/realistic_confirm/b03",
+  "start_utc": "2026-11-19T08:30:44+00:00",
+  "data_seed": 3030,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "d38cc5d9cd65ca14edc865c77ec64ef56d0f7ca6ee92f4ab19d95010c8205b3a",
+  "trace_sha256": "63dc57fc9c6d66da8a87e4997aa48ef9446dab6a8bce13aa0749a0d483a81ed0",
+  "worlds_sha256": "83b4ab362ea15bef26b39c2f3c006986fce122d22335f62caf74cc981e484761",
+  "worlds": 150
+ },
+ {
+  "dataset": 4,
+  "dir": "data/realistic_confirm/b04",
+  "start_utc": "2026-11-19T12:40:44+00:00",
+  "data_seed": 3040,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "06b4889ac9cd32a496d65115a6c702b5b2e3bbe90f57158ae20752ff24c9b8bc",
+  "trace_sha256": "7317617478d527a1b45d8974ad4ac9bbde95e15559359a73e6002de9c6fb6430",
+  "worlds_sha256": "094f497c1ed6672e4833db63ecf4f3d44c70a1631c9c271be5c90d38f7c48cb3",
+  "worlds": 150
+ },
+ {
+  "dataset": 5,
+  "dir": "data/realistic_confirm/b05",
+  "start_utc": "2026-11-19T07:40:44+00:00",
+  "data_seed": 3050,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "dc97f09b4312dc161e200f51bb2b250cb3137d532a3d7f3b99e99940277bc0a4",
+  "trace_sha256": "564c597508089ff436f00922f8260e9b5abc7f93b16193bd667f55656eb37d92",
+  "worlds_sha256": "ceeaefde1230d290d613f50d6e1c6192b525bd7ea07e48a28f742c833e522a41",
+  "worlds": 150
+ },
+ {
+  "dataset": 6,
+  "dir": "data/realistic_confirm/b06",
+  "start_utc": "2026-11-19T13:30:44+00:00",
+  "data_seed": 3060,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "0d173de48ba9a9ff56b3ac964a9649300a57b4cc228e678ce4f4b08efba22f83",
+  "trace_sha256": "2510f3f5d40932b68e230f013c5a68ae0a6d87681cfb31540474e1dee123be78",
+  "worlds_sha256": "ba9566ea0b0118c8b8c87a4a64be70a42e3cae96bcb28a3c7dd839e4ea724913",
+  "worlds": 150
+ },
+ {
+  "dataset": 7,
+  "dir": "data/realistic_confirm/b07",
+  "start_utc": "2026-11-19T06:50:44+00:00",
+  "data_seed": 3070,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "ced96292213e3ee08b196ec8020c8dfc71b93cbbd7fa0e396a90c6c5c80d9014",
+  "trace_sha256": "33354d0126d575c8db2376c73b893596bf91407973231a3cfa38766f68560c05",
+  "worlds_sha256": "e7802ca026bdc4340d59acb7cfd5489ddcfb6ad1acd3a8e80edf3031fe2d2b90",
+  "worlds": 150
+ },
+ {
+  "dataset": 8,
+  "dir": "data/realistic_confirm/b08",
+  "start_utc": "2026-11-19T14:20:44+00:00",
+  "data_seed": 3080,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "820d8cf6cc6254071d35c4b4350aed4de369d35c355a2c5aa2d3bc437df5ec89",
+  "trace_sha256": "8391c39b03e28ff7c6ba9437533968ef14069d0398118737a7a968c9b02a002d",
+  "worlds_sha256": "82145c4f0b311da172b0f6ecdda1d154025ce094e79a1bc76bacf42176f5c91b",
+  "worlds": 150
+ },
+ {
+  "dataset": 9,
+  "dir": "data/realistic_confirm/b09",
+  "start_utc": "2026-11-19T06:00:44+00:00",
+  "data_seed": 3090,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "71127f27ba3c9cd73c2e9825b923cbe2fc9bf8acdbe7e3708723b7f2a010735a",
+  "trace_sha256": "9628ec46f692a7b7181571ed18d5b44f2c79f9bb90c4a29ce1c2974af6e53c9d",
+  "worlds_sha256": "d27ced742b678a7b1a3bb851ba631ee04c317b268a0b370cacd5ae67a959ac06",
+  "worlds": 150
+ },
+ {
+  "dataset": 10,
+  "dir": "data/realistic_confirm/b10",
+  "start_utc": "2026-11-19T15:10:44+00:00",
+  "data_seed": 3100,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "cbc95ebd90f8c93a23681946404fbb2b9afd9afe7689b876c543b264e282abe0",
+  "trace_sha256": "83ef643c39911eabdb5c0bc98005d605f1018cb5745703f671a3c9eb2ca7607a",
+  "worlds_sha256": "9130c46028dc54eb8567de0631f3e691e286ade057698714eb68a0a6595615f4",
+  "worlds": 150
+ },
+ {
+  "dataset": 11,
+  "dir": "data/realistic_confirm/b11",
+  "start_utc": "2026-11-19T05:10:44+00:00",
+  "data_seed": 3110,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "b073d3f1ddca81941874d5f9e6962d46ecc671aecd793bd02f8374ed2ffbe366",
+  "trace_sha256": "ee31fae801f464838733b9e50ba3e913170fe2cf9dc9ed502585ecc5727108d5",
+  "worlds_sha256": "1351ad4d8c9d00d4d92d44fefdede4f943a10c35278cdc02b729c06bbaca6217",
+  "worlds": 150
+ },
+ {
+  "dataset": 12,
+  "dir": "data/realistic_confirm/b12",
+  "start_utc": "2026-11-19T16:00:44+00:00",
+  "data_seed": 3120,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "446812d54ffb1cbd9ac6389d11f9c8e2294993df69e5ea0b3682bebd58f04b87",
+  "trace_sha256": "a150a1ac1d4335617c4cc86e92bdd8a02816d3b6e4c7f622da507358e14ff876",
+  "worlds_sha256": "556541b7c90ceb72f736aaf5e56e4fa8aa32a87cab99aa41751f2314d69b0635",
+  "worlds": 150
+ },
+ {
+  "dataset": 13,
+  "dir": "data/realistic_confirm/b13",
+  "start_utc": "2026-11-19T04:20:44+00:00",
+  "data_seed": 3130,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "3c1d5ea42923a9fd1dfd4366b288b1e33a2094dc53517157fa4e55bcb8b82f3f",
+  "trace_sha256": "0c980ac52ff923066f70727986209cbf16a9bc87fc05fcedccdf10b27dd6ef3a",
+  "worlds_sha256": "0967da1c50ef57895aa2b9eec4af32518a7e07a1fa5ceb06eda8e83e64ed4370",
+  "worlds": 150
+ },
+ {
+  "dataset": 14,
+  "dir": "data/realistic_confirm/b14",
+  "start_utc": "2026-11-19T16:50:44+00:00",
+  "data_seed": 3140,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "37156e8a63b8b47480f6cea36803dc80a156e2307188006ec9fc0999e3773112",
+  "trace_sha256": "16c9ef88cfc090d12f03e3868722a00dfe9a0a004a799d28476ba5408080fb60",
+  "worlds_sha256": "20afc92806550814cfbae8a5541c3a397c0f96831ab773037c1f6ee5c68c377c",
+  "worlds": 150
+ },
+ {
+  "dataset": 15,
+  "dir": "data/realistic_confirm/b15",
+  "start_utc": "2026-11-19T03:30:44+00:00",
+  "data_seed": 3150,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "93d6120d9295f19a3a940d793f1ff89e5b847141bb16da948c6a3c94ff36797e",
+  "trace_sha256": "16377dd5f2f6f786479541ad2aa3459662b9c1fd37ae81ff6a2c79f71731e8a7",
+  "worlds_sha256": "5f1aae2a6be711a4b3165733b6717f7632174834546cdbb5cad90fcd4aea5598",
+  "worlds": 150
+ },
+ {
+  "dataset": 16,
+  "dir": "data/realistic_confirm/b16",
+  "start_utc": "2026-11-19T17:40:44+00:00",
+  "data_seed": 3160,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "320497d37afaac755041d6d16138632c7ec5eaf3559bbfbc0120539796f487f0",
+  "trace_sha256": "f7147ce4e1583290ea3872185fd6d72abaedeaf308e7fd53d8b94067bbf0918f",
+  "worlds_sha256": "6aff7dd80c565478df07c6179ac32758905cd42f825a17b25f1d4c222ab61849",
+  "worlds": 150
+ },
+ {
+  "dataset": 17,
+  "dir": "data/realistic_confirm/b17",
+  "start_utc": "2026-11-19T02:40:44+00:00",
+  "data_seed": 3170,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "f0b2fb62e8bda7b6a26f1de4512ecf3f65120c027b53a132202b8e440e14fb44",
+  "trace_sha256": "13286a2328b34108fc24a94907388df8d97466119fa8081b12c302e5a10164c1",
+  "worlds_sha256": "104160a72cb80504803c5ad8dbd550bc7c41de07be4d3bab3aa5172dba7d0e91",
+  "worlds": 150
+ },
+ {
+  "dataset": 18,
+  "dir": "data/realistic_confirm/b18",
+  "start_utc": "2026-11-19T18:30:44+00:00",
+  "data_seed": 3180,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "9be9dfbbe424115f1d02e30a93d2a44ec2bea790faafff9ab514af941f15176c",
+  "trace_sha256": "838c1006b3fe15754ce3ca052193fb845ff77bdf5ccf933e5ed65c86a528e553",
+  "worlds_sha256": "012f66bb6e9d9c3c375683964b8018915c2d43b3d5cd969a711e8f2989f75e56",
+  "worlds": 150
+ },
+ {
+  "dataset": 19,
+  "dir": "data/realistic_confirm/b19",
+  "start_utc": "2026-11-19T01:50:44+00:00",
+  "data_seed": 3190,
+  "replaced": false,
+  "commit": "2dcd789a2ec51bda82f4bea319d7ced668d067c6",
+  "energy_cpu_hz_used": [
+   4641588833.612779
+  ],
+  "orbit_sha256": "50968adefe3c25dc0656b132291856c3ffdf151b040119788c38d9d617e91039",
+  "report_sha256": "72890e4a0dd3e4a341afe88aaa9f051301f8a3d8a34268fad723c41600f5c4bb",
+  "trace_sha256": "955d746eb73502c3885bdd4a78729d64452f254ff5cff5b378a18e3312913b41",
+  "worlds_sha256": "b05f016203246500ef10afb2930ac654965eef6cee822d9e87f9a31f651cec57",
+  "worlds": 150
+ }
+]
