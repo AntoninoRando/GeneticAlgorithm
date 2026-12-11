@@ -68,3 +68,16 @@ parameters such as population size, depth, rates, generations, evaluation protoc
   If they still want it, label it clearly as a novel or heuristic choice in the code, thesis
   and guide.
 - At the end of the task, list for the user the references that back the change.
+
+### Tools for these goals
+
+Use them; they hold the detailed procedures, so this file stays short.
+
+- Skills in `.claude/skills/`: `cite-verify` (any reference added, changed or cited),
+  `experiment-protocol` (any experiment or "X is better" claim), `formalize` (any operator,
+  objective or maths), `design-decision` (any algorithm change: options, literature,
+  recommendation, decision record in `thesis/literature_notes.md`).
+- Subagent `referee` (`.claude/agents/referee.md`): run it on every algorithm, experiment or
+  thesis change before calling the work done. Give it the diff, not your verdict.
+- `scripts/check_bib.py` checks the bibliography and every citation; `--online` compares
+  DOIs with Crossref. A Stop hook runs the offline check: fix what it reports.

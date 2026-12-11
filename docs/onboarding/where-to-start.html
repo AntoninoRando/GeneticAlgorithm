@@ -107,6 +107,25 @@
   <li>No build step: save and reload <a href="visualization.html">the page</a>. Run <code>Viz3D.selfTest()</code> in the console after touching part 1, and update the table "What is real and what is simplified" if the picture shows something new.</li>
 </ol>
 
+<h3>…I want to add a reference, or check the bibliography</h3>
+<ol>
+  <li>Never write a reference from memory. Look the DOI up with <code>python3 scripts/check_bib.py --doi 10.xxxx/yyyy</code>: it asks Crossref (the registry of DOIs) and prints authors, title, venue and year, ready to copy.</li>
+  <li>Add the entry to <code>thesis/references.bib</code> with a <code>%</code> comment saying what it is cited for and how much of it you read: <em>metadata only</em>, <em>abstract</em>, <em>sections X–Y</em> or <em>full text</em>. A paper you only know by title supports only "a paper on this subject exists".</li>
+  <li>Write a reading note in <code>thesis/literature_notes.md</code>, add the entry to <a href="references.html">References</a>, and cite it in code as <code>[key]</code> next to the implementation.</li>
+  <li>Run <code>python3 scripts/check_bib.py</code> (errors: a cited key not in the bib, a duplicate key, a malformed DOI; warnings: no DOI, TODO fields, uncited entries, no reading note) and, for new DOIs, <code>python3 scripts/check_bib.py --online</code>, which compares title, year and first author with Crossref. On Windows, run Python inside WSL.</li>
+  <li>The step-by-step rules are in <a href="../../.claude/skills/cite-verify/SKILL.md"><code>.claude/skills/cite-verify/SKILL.md</code></a>.</li>
+</ol>
+
+<h3>…I am working with Claude Code (the AI coding assistant)</h3>
+<p>The repository carries instructions that make the assistant work to the thesis standard. They are plain Markdown, so they also work as a checklist for people:</p>
+<ul>
+  <li><a href="../../CLAUDE.md"><code>CLAUDE.md</code></a>: the two standing goals (keep this guide current; back every algorithm choice with verified literature, maths and experiments).</li>
+  <li><code>.claude/skills/</code>: procedures loaded when a task needs them. <code>cite-verify</code> (adding and checking references), <code>experiment-protocol</code> (planning, testing and reporting experiments), <code>formalize</code> (notation, definitions and known properties of an operator or objective), <code>design-decision</code> (presenting options and recording an algorithm decision).</li>
+  <li><a href="../../.claude/agents/referee.md"><code>.claude/agents/referee.md</code></a>: a reviewer that plays the thesis examiner. It reads a change and lists unsupported claims, wrong maths, weak statistics and leakage, most serious first. It never edits.</li>
+  <li><code>.claude/settings.json</code>: a <em>Stop hook</em> (a command Claude Code runs every time the assistant tries to finish) that runs the offline bibliography check through <code>scripts/check_bib_hook.sh</code>. If a citation does not resolve, the assistant must fix it before it stops.</li>
+</ul>
+<p>Good requests ask for options and a recommendation rather than a yes/no, ask what an examiner would attack, and keep one question per task. Use plan mode for any change to the algorithm.</p>
+
 <h3>…my change makes a page of this guide wrong</h3>
 <p>Fix the page in the same change, update its "last checked" line, and add a dated line to the <a href="changelog.html">changelog</a>. To add a page, copy an existing one and add it to <code>NAV</code> in <code>docs/onboarding/assets/site.js</code>.</p>
 

@@ -45,6 +45,8 @@ Key files & directories
 - `main.py`, `run` (launcher script), and `scripts/`: runners and helper scripts.
 - `menu.py`: interactive menu (`./menu.py`, `--plain`, `--dry-run`) over all commands. It only builds, shows and runs commands. Its `SETTINGS` table must list every option of `main.py`: when you add, rename or change the default of a `main.py` option, update that table (`tests/test_menu.py` checks it).
 - `tests/`: unit tests.
+- `scripts/check_bib.py`: checks `thesis/references.bib` and every citation of it (LaTeX `\cite`, `[key]` in code comments); `--online` compares DOIs with Crossref, `--doi` prints one record. Standard library only. `tests/test_check_bib.py` covers it.
+- `.claude/`: Claude Code skills (`cite-verify`, `experiment-protocol`, `formalize`, `design-decision`), the `referee` subagent, and a Stop hook (`scripts/check_bib_hook.sh`) that runs the offline bibliography check.
 - `metrics/` and `snapshots/`: run outputs (not tracked).
 
 Coding conventions & constraints for AI changes

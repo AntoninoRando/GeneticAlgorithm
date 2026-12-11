@@ -93,6 +93,7 @@
 <tr><td><a href="../../tests/test_config.py"><code>tests/test_config.py</code></a></td><td>Checks the configuration layering of <code>main.py</code> (defaults, JSON file, typed flags).</td></tr>
 <tr><td><a href="../../tests/test_demo_data.py"><code>tests/test_demo_data.py</code></a></td><td>Checks demo mode: the synthetic log, its worlds, and <code>main.py --demo</code> end to end.</td></tr>
 <tr><td><a href="../../tests/test_menu.py"><code>tests/test_menu.py</code></a></td><td>Checks the menu: its settings table against <code>main.py</code>, the commands it builds, and scripted sessions.</td></tr>
+<tr><td><a href="../../tests/test_check_bib.py"><code>tests/test_check_bib.py</code></a></td><td>Checks the bibliography checker <code>scripts/check_bib.py</code> offline, and that every citation in the repository resolves.</td></tr>
 <tr><td><a href="../../tests/test_realistic_trace.py"><code>tests/test_realistic_trace.py</code></a></td><td>Checks the realistic trace generator: geometry, model equations, energy conservation, reproducibility, file format, and <code>main.py --worlds-dir</code>.</td></tr>
 <tr><td><code>thesis/experiments/</code></td><td><code>run_experiments.py</code> (main study and baselines), <code>run_ablation.py</code> (options vs baseline), <code>make_report.py</code> (LaTeX tables and plots).</td></tr>
 </table></div>
@@ -103,7 +104,8 @@
   <li><code>docs/source</code>, <code>docs/build</code>: Sphinx API documentation of the <code>scheduler</code> module (<code>scripts/make-doc.sh</code>). <code>docs/build</code> is generated; only the PDF that the readme links to (<code>docs/build/latex/schedulerlib.pdf</code>) is kept in git.</li>
   <li><code>docs/onboarding</code>: this guide. Plain HTML, no build step. <code>assets/site.js</code> holds the navigation, <code>assets/formula.js</code> the formula parser of the interactive pages, and <code>assets/viz3d.js</code> the <a href="visualization.html">3D view</a>, including a JavaScript copy of the decoder's selection rule that must follow the C++ one.</li>
   <li><code>runConfigurations/</code>: named JSON run settings.</li>
-  <li><code>scripts/</code>: small shell helpers for building, running and debugging.</li>
+  <li><code>scripts/</code>: small shell helpers for building, running and debugging, and <code>check_bib.py</code>, which checks the bibliography and every citation of it.</li>
+  <li><code>.claude/</code>: instructions for the Claude Code assistant: skills, the <code>referee</code> reviewer and the bibliography Stop hook (see <a href="where-to-start.html">Where do I start</a>).</li>
   <li><code>.devcontainer/</code>: the Docker development environment.</li>
   <li><code>.github/workflows/ci.yml</code>: the automatic build-and-test run on GitHub.</li>
 </ul>

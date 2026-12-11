@@ -19,6 +19,14 @@
 <h1>Changelog</h1>
 <p class="lede">One dated entry per change to this guide, newest first. Say which pages changed and which code change made them necessary.</p>
 
+<h2>2026-12-11: research tooling for the assistant</h2>
+<ul>
+  <li><strong>Code change:</strong> new <code>scripts/check_bib.py</code> (offline check of the bibliography and every citation; <code>--online</code> compares DOIs with Crossref; <code>--doi</code> prints a record) with <code>tests/test_check_bib.py</code>; new <code>.claude/</code> folder with four skills (<code>cite-verify</code>, <code>experiment-protocol</code>, <code>formalize</code>, <code>design-decision</code>), a <code>referee</code> subagent and a Stop hook (<code>scripts/check_bib_hook.sh</code>). No change to the algorithm.</li>
+  <li><strong>Where do I start:</strong> new sections "…I want to add a reference" and "…I am working with Claude Code".</li>
+  <li><strong>Architecture map, Build, run, test:</strong> the checker, its test and the <code>.claude/</code> folder.</li>
+  <li><strong>References:</strong> <code>derrac2011tutorial</code>, <code>arcuri2014hitchhiker</code> (metadata checked on Crossref, not read).</li>
+</ul>
+
 <h2>2026-11-20: an interactive menu, <code>./menu.py</code></h2>
 <ul>
   <li><strong>Code change:</strong> new <code>menu.py</code> in the repository root: an interactive menu (arrow keys, or numbers with <code>--plain</code>) over every command of the project. It builds a command, shows it and runs it; <code>--dry-run</code> only shows it. New <code>tests/test_menu.py</code> (25 tests). <code>.gitattributes</code> and CI keep the file executable with LF line endings. No change to any existing command and <strong>no algorithm change</strong>, so no new references.</li>

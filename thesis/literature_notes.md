@@ -448,3 +448,19 @@ fact and the two effects should overlap.
 - The public repository may not be the exact program version that produced the thesis figures or `data/example.csv`.
 - A possible inconsistency in this project, found while reading: the thesis and `config.json5` give the simulated time as 300 **seconds**, while `problem.tex`, the code and the guide describe the data as a 300-**minute** simulation. The 2960 rows of the log match 10 requests per second for 300 s. This needs to be confirmed with the supervisor; nothing was changed in `problem.tex`.
 - One GP experiment has been run on generated data (2026-11-20, `thesis/experiments/results_ablation_realistic/`): 10 seeds each of `baseline`, `fixed`, `clones+worlds3` and `fixed+clones+worlds3`, trained on generated worlds 0 to 19 and tested on the other 130. Completion C: 0.2559, 0.2713, 0.2569, 0.2715; the two fixed-bound configurations beat the default in 10 of 10 seeds with non-overlapping samples (Mann-Whitney U, p = 0.0002, normal approximation), at a higher mean response time (15.8 against 14.4). The energy ceiling on C for any rule on these test worlds is 0.280, and 0.272 is reached by packing the shortest jobs first (`completion_ceiling` in `run_experiments.py`). The bound is my own derivation from the decoder's energy constraint, not from a paper. One data seed, half the constellation; not repeated on the original worlds. The literature behind the fixed-bound fitness is in section 8.
+
+## 13. Statistical protocol for experiments (2026-12-11)
+
+**Why they were added.** The project now has a Claude Code skill, `.claude/skills/experiment-protocol/SKILL.md`, that writes down how experiments are planned, run and reported. The two references below are the methodological sources it points to. Metadata (authors, title, venue, volume, pages, year, DOI) was checked against Crossref with `scripts/check_bib.py --doi`. Crossref holds no abstract for either.
+
+| Bib key | Read | Cited for |
+|---|---|---|
+| `derrac2011tutorial` | **Metadata only, not read** | Its stated subject: a tutorial on non-parametric tests for comparing evolutionary and swarm-intelligence algorithms |
+| `arcuri2014hitchhiker` | **Metadata only, not read** | Its stated subject: statistical tests for randomised algorithms in software engineering; journal version of the ICSE 2011 guide (doi:10.1145/1985793.1985795). It is the usual reference for reporting the Vargha–Delaney A12 effect size (`vargha2000a12`) next to a rank test, but that has not been checked in the paper itself |
+
+**Not added.** Holm's step-down correction for multiple comparisons (Holm, 1979, *Scandinavian Journal of Statistics*) was not found by a Crossref bibliographic search; it was not verified and is not in the bib. Verify it on JSTOR before citing it.
+
+**Before citing either paper in the thesis** for a specific recommendation (a minimum number of runs, a choice of test, a correction method), read the relevant section and update this note. Until then they support only the general practice the project already follows: independent seeded runs, a two-sided Mann–Whitney U test (`mann1947test`) and the A12 effect size (`vargha2000a12`), as in `run_ablation.py` and section 12.
+
+**One thing found while writing the skill.** `thesis/chapters/experiments.tex` reports 10 seeds per configuration as mean ± standard deviation, and its own threats-to-validity list notes that many differences are about one standard deviation. The skill asks for at least 20 runs and a rank test with an effect size for any claim that one configuration is better, as already done in section 12. The number 20 is a project convention, not taken from either paper. The chapter was not changed.
+
