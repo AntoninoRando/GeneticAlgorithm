@@ -158,6 +158,15 @@ def follows_rules(b, report, replaced):
                first_start_utc=report.get("first_start_utc"),
                energy_cpu_hz_used=report.get("energy_cpu_hz_used"),
                orbit=report.get("orbits", {}).get("file_sha256"))
+    # The generator keeps the start as a Julian-day float and prints it cut to
+    # whole seconds (e.g. 11:50:43 for 11:50:44 - 1e-5 s): compare within 1 s.
+    try:
+        reported = dt.datetime.strptime(got["first_start_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=dt.timezone.utc)
+        if abs((reported - start_of(b)).total_seconds()) <= 1.0:
+            got["first_start_utc"] = want["first_start_utc"]
+    except (TypeError, ValueError):
+        pass
     return [f"{k}: {got[k]!r}, rule {want[k]!r}" for k in want if got[k] != want[k]]
 
 

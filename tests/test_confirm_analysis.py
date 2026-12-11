@@ -214,6 +214,11 @@ class DataRules(unittest.TestCase):
                     energy_cpu_hz_used=[4641588833.612779],
                     orbits=dict(file_sha256=rc.ORBITS_SHA256))
         self.assertEqual(rc.follows_rules(3, good, False), [])
+        # The generator prints its Julian-day start cut to whole seconds.
+        self.assertEqual(rc.follows_rules(3, dict(good, first_start_utc="2026-11-19T08:30:43Z"),
+                                          False), [])
+        self.assertEqual(len(rc.follows_rules(3, dict(good, first_start_utc="2026-11-19T08:30:41Z"),
+                                              False)), 1)
         self.assertEqual(len(rc.follows_rules(3, good, True)), 1)          # replaced: seed + 5
         self.assertEqual(len(rc.follows_rules(4, good, False)), 2)         # other seed and start
 
