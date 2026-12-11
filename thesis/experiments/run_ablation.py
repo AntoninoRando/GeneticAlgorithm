@@ -130,14 +130,23 @@ CONFIGS = {
     # terminal set of main.py's defaults.  The transfer time stays in the
     # decoder's duration; only the rule's view of it is removed.
     "noleak":      dict(dropTerminals=("job.numberOfHops", "job.transferTime")),
-    # noleak without the seven inputs the default loader builds from logged
-    # outcomes (added 2026-12-11; main.py PROFILE_INPUTS, literature_notes.md
+    # noleak without main.py PROFILE_INPUTS: six inputs the default loader builds
+    # from logged outcomes and sat.loadRatio, always 0 (added 2026-12-11; literature_notes.md
     # section 20): the terminal set of main.py's defaults since then.  The
     # decoder uses none of them.
     "noprofile":   dict(dropTerminals=("job.numberOfHops", "job.transferTime", "job.ram",
                                        "sat.elevationAngle", "sat.latency", "sat.bandwidth",
                                        "sat.networkCapacity", "sat.cpuCapacity",
                                        "sat.loadRatio")),
+    # noprofile without job.executionTime and sat.remainingEnergy (added
+    # 2026-12-11, literature_notes.md section 20, option (d)): both mark the
+    # original run's outcome; the decoder still reads them (duration, energy
+    # constraint), as it reads the transfer time, which noleak already hides.
+    "noprofile_nodec": dict(dropTerminals=("job.numberOfHops", "job.transferTime", "job.ram",
+                                           "sat.elevationAngle", "sat.latency", "sat.bandwidth",
+                                           "sat.networkCapacity", "sat.cpuCapacity",
+                                           "sat.loadRatio", "job.executionTime",
+                                           "sat.remainingEnergy")),
     # The estimated transfer model (added 2026-12-11): main.py's
     # --estimated-transfer with its default inputs.  It changes the decoder, so
     # C here and C of the logged-model configurations are not the same quantity.
@@ -298,6 +307,8 @@ def train_one(args):
                 fixed_bounds=bool(fixed), weights=list(weights) if weights else [0.60, 0.25, 0.15],
                 link_delay_s=os.environ.get(rx.LINK_DELAY_ENV),      # None: per pair if the data has geometry
                 reach=os.environ.get(rx.REACH_ENV, "neighbours"),
+                # which satellites a real-units world has (literature_notes.md section 22)
+                satellites=(os.environ.get(rx.SATELLITES_ENV) or "named") if rx.real_units_on() else None,
                 C_other=C2, R_other=R2, E_other=E2, **extra)
 
 
@@ -354,7 +365,15 @@ def main():
     ap.add_argument("--real-units", action="store_true",
                     help="Load the worlds with the trace's real values (data_processing/"
                          "real_units.py). Another problem: keep its results in their own --out.")
+    ap.add_argument("--dome-satellites", action="store_true",
+                    help="With --real-units: every satellite in view during a world's window, "
+                         "not only those the log names (literature_notes.md section 22). "
+                         "Another problem again: its own --out.")
     a = ap.parse_args()
+    if a.dome_satellites:
+        if not a.real_units:
+            raise SystemExit("--dome-satellites needs --real-units.")
+        os.environ[rx.SATELLITES_ENV] = "dome"           # inherited by the workers
     if a.worlds_dir:
         os.environ[rx.WORLDS_DIR_ENV] = a.worlds_dir     # inherited by the workers
     if a.split:
@@ -375,6 +394,14 @@ def main():
         print("NOTE: online-decoder configurations on rescaled worlds (no deadlines, one slot "
               "per satellite). They are meant for --real-units.")
     os.makedirs(a.out, exist_ok=True)
+    previous = os.path.join(a.out, "ablation.json")
+    if rx.real_units_on() and os.path.exists(previous):
+        # "named" and "dome" are two problems: one folder holds results of one of them.
+        here = os.environ.get(rx.SATELLITES_ENV) or "named"
+        there = {r.get("satellites") or "named" for r in json.load(open(previous))}
+        if there - {here}:
+            raise SystemExit(f"{previous} holds results on the satellite set {sorted(there)}, and this "
+                             f"run uses {here!r}: another problem. Give it its own --out.")
 
     jobs = [(n, CONFIGS[n], s) for n in names
             for s in range(a.seed_start, a.seed_start + a.seeds)]

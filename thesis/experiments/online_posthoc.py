@@ -251,7 +251,7 @@ def main():
             where = geometry.positions_at(arrival)
             near = [n for n, p in where.items()
                     if n != entry and math.dist(p, where[entry]) < ru.ISL_RANGE_KM]
-            in_dome = [n for n in near if visibility is not None and visibility.in_dome(n, step)]
+            in_dome = [n for n in near if visibility is not None and visibility.in_dome(n, step, arrival)]   # the run of this arrival
             net_nb.append(len(near))
             dome_nb.append(len(in_dome))
             dome_in_world.append(sum(n in names for n in in_dome))

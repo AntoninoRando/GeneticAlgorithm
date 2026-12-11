@@ -237,5 +237,26 @@ class WorldPlan(unittest.TestCase):
         self.assertEqual(plan["relation"], ["same_run", "trained", "same_run"])
 
 
+class ExcludedInputsFallback(unittest.TestCase):
+    """A log without excluded_terminals predates the profile inputs being left
+    out, so the assumed set must not contain them."""
+
+    def test_recorded_list_wins(self):
+        import formula_test
+        names = [t.name for t in scheduler.buildTerminalRegistry()]
+        self.assertEqual(formula_test.excluded_inputs({"excluded_terminals": ["job.ram"]}, names),
+                         (["job.ram"], None))
+
+    def test_old_log_keeps_profile_inputs_drawable(self):
+        import formula_test
+        import main
+        names = [t.name for t in scheduler.buildTerminalRegistry()]
+        excluded, note = formula_test.excluded_inputs({}, names)
+        self.assertEqual(sorted(excluded),
+                         sorted(["job.numberOfHops", "job.transferTime", "pair.transferEstimate"]))
+        self.assertFalse(set(main.PROFILE_INPUTS) & set(excluded))
+        self.assertIn("unknown", note)
+
+
 if __name__ == "__main__":
     unittest.main()

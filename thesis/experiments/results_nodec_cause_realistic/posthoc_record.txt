@@ -1,0 +1,7 @@
+check_rewrite.py run 2026-12-11T20:47:42Z (post hoc)
+command: GA_WORLDS_DIR=data/realistic/worlds python3 thesis/experiments/results_nodec_cause_realistic/check_rewrite.py
+79853ab4b80da57f954f8b487d7b6a6490eb6e8ab5a1b3e2235703bfa9b4f047  thesis/experiments/results_nodec_cause_realistic/check_rewrite.py
+cc2b41119efeb52267f96bb2482748bb55c9dff15aec248eb8832adb77277de4  thesis/experiments/results_nodec_cause_realistic/cause.py
+a81c44239e6ab1cd60f3d1f201331ea1d97d30bae13cf4924d9c36dc3ac95358  thesis/experiments/results_nodec_cause_realistic/scores.json
+base commit: 6e8451099d7f3783d2afe58bbe906c06f93831e2
+working tree: posthoc_working_tree.patch (git diff, tracked files only)

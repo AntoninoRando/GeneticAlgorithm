@@ -176,11 +176,11 @@ SETTINGS: List[Setting] = [
     Setting("profile_inputs", "Log-profile inputs", "bool", False,
             "--profile-inputs",
             "On: formulas can read job.ram, sat.elevationAngle, sat.latency, sat.bandwidth, "
-            "sat.networkCapacity, sat.cpuCapacity and sat.loadRatio. The default loader builds "
-            "them from the log's outcomes, so they tell apart jobs the original simulator "
-            "rejected and satellites it never used. Off (default): formulas never see them. "
-            "The decoder uses none of them. With real units they come from the simulator's "
-            "parameters and formulas always see them.",
+            "sat.networkCapacity and sat.cpuCapacity, which the default loader builds from the "
+            "log's outcomes (so they tell apart jobs the original simulator rejected and "
+            "satellites it never used), and sat.loadRatio, which is always 0. Off (default): "
+            "formulas never see them. The decoder uses none of them. With real units formulas "
+            "always see them (five of them are constants there).",
             "Operators"),
     Setting("estimated_transfer", "Estimated transfer time", "bool", False,
             "--estimated-transfer",
@@ -199,6 +199,12 @@ SETTINGS: List[Setting] = [
             "energy columns of the simulator's log (the generated worlds have them, the demo "
             "data does not). Off (default): values rescaled to fixed ranges, with a random "
             "sunset. Turn it on together with the online decoder and the estimated transfer time.",
+            "Fitness"),
+    Setting("dome_satellites", "All satellites in view", "bool", False, "--dome-satellites",
+            "Only with real units. On: a world's satellites are every satellite in view during "
+            "its window, read from visibility.csv. Off (default): only the satellites the log "
+            "names in that window, which are selected by what the original run did there. On "
+            "is another problem than off: never compare results of the two.",
             "Fitness"),
     Setting("online_decoder", "Online decoder", "bool", False, "--online-decoder",
             "On: jobs are dispatched one by one as they arrive. The formula chooses the "

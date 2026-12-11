@@ -1,0 +1,43 @@
+6e8451099d7f3783d2afe58bbe906c06f93831e2
+ M data_processing/data_factory.py
+ M docs/onboarding/app.html
+ M docs/onboarding/changelog.html
+ M docs/onboarding/data.html
+ M docs/onboarding/evolution.html
+ M docs/onboarding/glossary.html
+ M docs/onboarding/gp-basics.html
+ M docs/onboarding/qa.html
+ M docs/onboarding/quirks.html
+ M docs/onboarding/realistic-data.html
+ M docs/onboarding/running.html
+ M docs/onboarding/theory.html
+ M formula_test.py
+ M include/scheduler/fitness_evaluator.h
+ M include/scheduler/registry.h
+ M main.py
+ M menu.py
+ M tests/test_formula_test.py
+ M thesis/chapters/experiments.tex
+ M thesis/chapters/method.tex
+ M thesis/experiments/results_noprofile_realistic/README.md
+ M thesis/experiments/results_noprofile_realistic/leak_audit.py
+ M thesis/experiments/results_noprofile_realistic/posthoc.py
+ M thesis/experiments/results_noprofile_realistic/posthoc_output.txt
+ M thesis/experiments/results_online_fitness_realistic/README.md
+ M thesis/experiments/results_online_fitness_realistic/posthoc.py
+ M thesis/experiments/results_online_fitness_realistic/run_output.txt
+ M thesis/experiments/results_runfolds_confirm/analysis.py
+ M thesis/experiments/run_ablation.py
+ M thesis/literature_notes.md
+?? tests/test_profile_leak.py
+?? thesis/experiments/results_nodec_cause_realistic/
+?? thesis/experiments/results_nodec_realistic/
+?? thesis/experiments/results_online_fitness_realistic/ablation.json
+?? thesis/experiments/results_online_fitness_realistic/baselines.json
+?? thesis/experiments/results_online_fitness_realistic/headroom.py
+?? thesis/experiments/results_online_fitness_realistic/headroom_output.txt
+?? thesis/experiments/results_online_fitness_realistic/posthoc_output.txt
+?? thesis/experiments/results_online_fitness_realistic/random_search_output.txt
+?? thesis/experiments/results_online_inputs_realistic/
+?? thesis/experiments/results_runfolds_confirm_noprofile/
+?? thesis/experiments/results_sef_probe_realistic/

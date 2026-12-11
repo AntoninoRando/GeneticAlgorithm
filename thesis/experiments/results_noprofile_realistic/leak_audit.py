@@ -8,10 +8,17 @@ it, reveal the ORIGINAL run's outcome?
 Two measures per input, pooled over the 150 generated worlds:
   AUC   P(value of a positive > value of a negative) + 0.5 P(=); 0.5 = no
         information, 0 or 1 = perfect separation.
-  excl  share of all items whose exact value (rounded to 1e-9) never occurs,
-        in the same world, in the other class (a zero-error marker).
+  sep   share of all items whose value lies strictly outside the range of the
+        other class in the same world (one threshold of that world tells them
+        apart with no error); "shuffled" is the same with the labels permuted
+        within each world, the level expected by chance.
+The AUC pools worlds that the loader rescales one by one, while a rule ranks
+within one world; a per-world AUC was not computed.  The satellite with no
+completed row is, in the code, one with no row that logs a queue length; on
+the first ROW_LIMIT rows the two coincide.
 Dynamic state (completedTasks, busy-until, energyReserved, loadRatio) starts
-at the same value for every satellite in a snapshot, so it carries nothing.
+at the same value for every satellite in a snapshot, so it carries nothing
+(loadRatio is 0 everywhere: nothing fills Satellite::tasks).
 """
 import csv
 import random

@@ -34,6 +34,7 @@ def main():
     import run_experiments as rx
     os.environ[rx.WORLDS_DIR_ENV] = a.worlds_dir
     os.environ[rx.REAL_UNITS_ENV] = "1"
+    os.environ[rx.SATELLITES_ENV] = "named"     # this script is about the default set
     import run_ablation as ra
     from scheduler import FitnessEvaluator, SchedulerGP
 

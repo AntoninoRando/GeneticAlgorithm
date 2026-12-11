@@ -87,6 +87,12 @@ using namespace std;
     equivalent of IDDL/RDDL (zhang2025mtgper), SD/ST (mtgp_multicloud) or the
     task deadline T_r^max of magliarisi2025orbit Eq. 7.  This is the main gap
     between this project's problem and those of the surveyed papers.
+    Measured later (thesis/literature_notes.md section 21, generated data): the
+    real-units loader builds Job::deadline from executionTime and imageSize and
+    Job::energy is 5 J per ms of executionTime up to rounding, so terminals for
+    them would add no information.  A tree still cannot build them: it has no
+    constants (ephemeral constants are disabled), apart from the terminals
+    that happen to be constant in that setting.
 */
 
 
@@ -131,6 +137,12 @@ static vector<TerminalDef> buildTerminalRegistry() {
         // indices of the other terminals do not move.
         { "job.numberOfHops",      [](const Job& j, const Satellite&) { return static_cast<double>(j.numberOfHops);      } },
     // ── Satellite fields ──────────────────────────────────────────────────
+        // job.ram above and sat.elevationAngle, sat.latency, sat.bandwidth,
+        // sat.cpuCapacity and sat.networkCapacity are built by the default
+        // loader from logged outcomes, and sat.loadRatio is always 0, so
+        // main.py excludes all seven by default (--profile-inputs,
+        // PROFILE_INPUTS) [kaufman2011leakage].  Heuristic choice, see
+        // thesis/literature_notes.md section 20.
         { "sat.elevationAngle",    [](const Job&, const Satellite& s) { return s.elevationAngle;                         } },
         { "sat.latency",           [](const Job&, const Satellite& s) { return s.latency;                                } },
         { "sat.bandwidth",         [](const Job&, const Satellite& s) { return s.bandwidth;                              } },

@@ -135,6 +135,34 @@ def main():
         d = [by["noprofile"][s]["C"] - by["noleak"][s]["C"] for s in ss]
         print(f"  test run {f}: seeds {ss}, mean C difference {st.mean(d):+.4f}")
 
+    # ADDED AFTER THE RUN, after the referee review of 2026-12-11 (not in the
+    # plan): intervals at the level of the independent unit (the test run, whose
+    # four seeds share one training set), and the power of the planned test.
+    print("\nPOST HOC (after review): the test run as the unit")
+    fold_means = []
+    for f in folds:
+        ss = [s for s in seeds if by["noleak"][s]["fold"] == f]
+        fold_means.append(st.mean(by["noprofile"][s]["C"] - by["noleak"][s]["C"] for s in ss))
+    m, sd, k = st.mean(fold_means), st.stdev(fold_means), len(fold_means)
+    t975 = {4: 2.7764}[k - 1]                     # Student t, 4 degrees of freedom
+    half = t975 * sd / k ** 0.5
+    print(f"  mean of the {k} run means {m:+.4f}; t interval 95% [{m - half:+.4f}, {m + half:+.4f}]")
+    rng = random.Random(0)
+    boot = sorted(st.mean(rng.choices(fold_means, k=k)) for _ in range(10000))
+    print(f"  bootstrap over the {k} runs (10000 resamples, seed 0): "
+          f"[{boot[250]:+.4f}, {boot[9749]:+.4f}]  (only {k} units: a rough guide)")
+    d = [by["noprofile"][s]["C"] - by["noleak"][s]["C"] for s in seeds]
+    sd_d = st.stdev(d)
+    for delta in (0.005, 0.01):
+        rng = random.Random(1)
+        reps, hits = 2000, 0
+        for _ in range(reps):
+            sim = [rng.gauss(-delta, sd_d) for _ in seeds]
+            hits += wilcoxon_exact_p(sim) < 0.05
+        print(f"  power of the planned test for a mean loss of {delta}: {hits / reps:.2f} "
+              f"(normal differences with the observed sd {sd_d:.4f}, seeds treated as "
+              f"independent, {reps} simulations, seed 1)")
+
     old_path = os.path.join(HERE, "..", "results_runfolds_realistic", "ablation.json")
     old = {r["seed"]: r for r in json.load(open(old_path, encoding="utf-8"))
            if r["config"] == "noleak"}
@@ -144,6 +172,11 @@ def main():
     print(f"\nReproducibility: noleak C and tree identical to results_runfolds_realistic "
           f"for {same} of {len(common)} seeds")
 
+    # The two inputs that fail the criterion but stay (the decoder reads them).
+    kept = ("job.executionTime", "sat.remainingEnergy")
+    for c in ("noleak", "noprofile"):
+        n = sum(1 for s in seeds if any(x in by[c][s]["tree"] for x in kept))
+        print(f"{c} winners reading job.executionTime or sat.remainingEnergy: {n} of {len(seeds)}")
     reading = [s for s in seeds if any(n in by["noleak"][s]["tree"] for n in PROFILE)]
     print(f"noleak winners reading one of the seven inputs: {len(reading)} of {len(seeds)}")
     used = {n: sum(1 for s in seeds if n in by["noleak"][s]["tree"]) for n in PROFILE}

@@ -1,0 +1,96 @@
+
+
+
+
+
+
+
+
+
+reproduction check: all 20 selected trees equal the stored ones
+distinct selected rules by training (C, R, E): 15 of 20
+
+A. Each training world in the role of the last one (planned three-way verdict)
+   world  missed  topK-not-sel  trade-off  reading
+       0       3             0         17  the objective's choice
+       1       9             2          9  mixed
+       2       7             6          7  mixed
+       3       6             2         12  mixed
+       4       0             0         20  the objective's choice
+       5       1             0         19  the objective's choice
+       6       3             2         15  mixed
+       7       3             0         17  the objective's choice
+       8       1             0         19  the objective's choice
+       9       0             0         20  the objective's choice  <- the actual last world
+      10       2             2         16  the objective's choice
+      11       2             0         18  the objective's choice
+      12       0             0         20  the objective's choice
+      13       0             0         20  the objective's choice
+      14       2             0         18  the objective's choice
+      15       0             0         20  the objective's choice
+      16       0             0         20  the objective's choice
+      17       0             0         20  the objective's choice
+      18       0             0         20  the objective's choice
+      19       0             0         20  the objective's choice
+   readings over the 20 worlds: {"the objective's choice": 16, 'mixed': 4}
+   seeds in which SEF is selected on at least one world: 14 of 20
+   per run (worlds, out of 20, on which each seed's selection returns SEF):
+     run 0: 5, 0, 1, 0
+     run 1: 3, 0, 1, 2
+     run 2: 3, 1, 0, 1
+     run 3: 1, 1, 8, 8
+     run 4: 1, 0, 3, 0
+
+B. Rank on the actual last world: tie range, and with SEF replacing the median
+   seed  0: worst replaced 41-42, median replaced 41
+   seed  1: worst replaced 43-53, median replaced 43
+   seed  2: worst replaced 79-80, median replaced 79
+   seed  3: worst replaced 85-86, median replaced 85
+   seed  4: worst replaced 86-87, median replaced 86
+   seed  5: worst replaced 53-57, median replaced 53
+   seed  6: worst replaced 54-55, median replaced 54
+   seed  7: worst replaced 80-81, median replaced 80
+   seed  8: worst replaced 86-87, median replaced 86
+   seed  9: worst replaced 82-83, median replaced 82
+   seed 10: worst replaced 50-56, median replaced 50
+   seed 11: worst replaced 55-59, median replaced 55
+   seed 12: worst replaced 69-71, median replaced 69
+   seed 13: worst replaced 94-95, median replaced 94
+   seed 14: worst replaced 69-70, median replaced 69
+   seed 15: worst replaced 56-59, median replaced 54
+   seed 16: worst replaced 47-52, median replaced 44
+   seed 17: worst replaced 76-77, median replaced 75
+   seed 18: worst replaced 96-97, median replaced 96
+   seed 19: worst replaced 72-76, median replaced 72
+
+C. Selection by mean training C over the WHOLE population
+   returns SEF (or a rule behaving like it): 12 of 20 seeds
+   rules of P with a higher mean training C than SEF, per seed: 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 3, 0, 1, 0, 1
+
+D. Fixed-bound fitness inside P
+   SEF's rank by mean over the 20 training worlds, per seed: 1, 2, 1, 1, 2, 4, 2, 1, 1, 2, 4, 1, 4, 1, 1, 5, 2, 2, 1, 2
+   training worlds (of 20) where SEF is in the top 20, per seed: 19, 17, 19, 19, 19, 17, 16, 19, 19, 18, 17, 17, 19, 20, 19, 17, 17, 17, 20, 19
+
+E. SEF against the selected rule, means over the 20 training worlds
+   seed  jobs SEF/sel  common  R on common SEF/sel  exec of scheduled SEF/sel
+      0   25.6/ 25.1    14.3     16.29/   18.60        5.11/ 5.35
+      1   26.3/ 24.9    11.8     14.73/   15.01        5.11/ 5.59
+      2   24.1/ 20.1     5.8     13.74/   14.68        5.09/ 6.43
+      3   25.6/ 20.4     6.0     14.05/   15.65        5.12/ 6.80
+      4   25.1/ 20.1     4.8     14.29/   16.05        5.13/ 6.77
+      5   25.6/ 24.4    10.8     14.53/   15.89        5.12/ 5.57
+      6   26.3/ 24.9    11.8     14.73/   15.01        5.11/ 5.59
+      7   24.1/ 19.8     5.5     13.85/   15.45        5.09/ 6.61
+      8   25.6/ 20.7     6.2     14.28/   15.23        5.13/ 6.69
+      9   25.1/ 23.5     9.8     15.28/   16.64        5.12/ 5.75
+     10   25.6/ 24.6    11.9     15.23/   16.70        5.12/ 5.51
+     11   26.3/ 24.9    11.8     14.73/   15.01        5.11/ 5.59
+     12   24.1/ 22.0     8.0     14.11/   16.15        5.09/ 5.79
+     13   25.6/ 18.2     3.8     13.45/   15.73        5.14/ 7.81
+     14   25.1/ 22.7     7.9     15.06/   15.84        5.14/ 5.83
+     15   25.6/ 24.4    10.8     14.53/   15.89        5.12/ 5.57
+     16   26.3/ 24.9    11.8     14.73/   15.01        5.11/ 5.59
+     17   24.1/ 21.9     8.2     14.31/   15.10        5.08/ 5.83
+     18   25.6/ 18.2     3.8     13.45/   15.73        5.14/ 7.81
+     19   25.1/ 20.6     5.8     15.05/   16.63        5.14/ 6.60
+   SEF has the lower R on the jobs both schedule in 20 of 20 seeds

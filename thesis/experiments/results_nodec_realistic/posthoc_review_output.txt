@@ -1,0 +1,6 @@
+observed sd of the 20 differences in C: 0.0314 (plan assumed 0.0171)
+power of the planned test for a mean loss of 0.01: 0.26
+power of the planned test for a mean loss of 0.02: 0.74
+run means: -0.0295, -0.0289, -0.0181, +0.0186, -0.0399; exact signed-rank over the 5 runs p = 0.1875
+noprofile: 3 of 9 terminals always 0 (33% of uniform draws)
+noprofile_nodec: 3 of 7 terminals always 0 (43% of uniform draws)

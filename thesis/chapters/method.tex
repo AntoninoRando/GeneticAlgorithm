@@ -66,7 +66,7 @@ generated data it lowered mean completion (Section~\ref{sec:exp-generated}). The
 $e_j$ also includes queueing on the server the simulator chose, a concern left open.
 
 \paragraph{Every input of the default loader.} The requirement applies to every terminal, not
-only to the two above. With the default loader, seven further terminals are built from columns
+only to the two above. With the default loader, six further terminals are built from columns
 whose value depends on whether the simulator completed the row:
 \begin{itemize}
   \item the RAM of a task is built from its logged queue length, which the log omits on rejected
@@ -75,13 +75,16 @@ whose value depends on whether the simulator completed the row:
         tasks that have not yet arrived included:
   \begin{itemize}
     \item the elevation angle is built from the mean queue length, with a fallback of 45 for a
-          satellite with no completed row (the other satellites lie between 6 and 13);
+          satellite with no row that logs a queue length (on the data used, exactly the satellites
+          with no completed row; the other satellites lie between 6 and 13);
     \item latency, bandwidth and network capacity are built from the mean logged transfer time,
           which is 0 on rejected rows;
     \item CPU capacity is built from the mean logged execution time;
   \end{itemize}
-  \item the load ratio divides by the CPU capacity.
 \end{itemize}
+The load ratio, the size of a satellite's task list over its CPU capacity, is not built from the
+outcome: no code fills that list, so it is 0 everywhere. It is excluded together with the six,
+as a constant whose definition divides by one of them.
 Let $A$ be the probability that the value of a completed task, or of a satellite with a completed
 row, exceeds that of a rejected task, or of a satellite without one (ties counted half). On the
 data of the experiments (14\,359 tasks, 1\,484 satellites), $A$ is $0.000$ for the elevation
@@ -89,16 +92,19 @@ angle, $0.993$ for latency, $0.035$, $0.054$ and $0.337$ for bandwidth, network 
 capacity, and $0.364$ for RAM. The value $0.5$ would mean no relation; $A$ is $0.49$ for the
 arrival time. A correlation alone does not make a terminal illegitimate: the image size,
 known at arrival, has $A=0.44$. What decides is that these values are built from the outcome.
-The decoder reads none of the seven, so they are excluded from the terminal set by default and the
+The decoder reads none of these seven terminals, so they are excluded from the terminal set by default and the
 problem does not change. With the default settings a rule therefore reads nine
 terminals: arrival time, disk, image size and execution time of the task; completed tasks,
 CPU/network busy-until, reserved and remaining energy of the satellite. A flag restores the
-seven. Under the real-units loader of Section~\ref{sec:real-units} they come from the simulator's
-parameters and the geometry and stay in. This is the same heuristic transfer of
+seven. Under the real-units loader of Section~\ref{sec:real-units} they stay in: bandwidth is the
+drawn link rate and the elevation angle comes from the geometry, while RAM, latency, network
+capacity, CPU capacity and load ratio are constants there. This is the same heuristic transfer of
 \citet{kaufman2011leakage} as above (\texttt{literature\_notes.md}, Section~20). Two terminals
-fail the requirement and stay, because the decoder reads them as well: the execution time (see
-above) and the remaining energy, whose logged value on a rejected row is the battery at the end
-of the run ($A=0.86$). Section~\ref{sec:exp-noprofile} measures the effect of the exclusion.
+fail the requirement and stay: the execution time (see above) and the remaining energy, whose
+logged value on a rejected row is the battery at the end of the run ($A=0.86$). The decoder reads
+both, but it also reads the transfer time, which was excluded from the rule all the same; the
+treatment is therefore not consistent, and excluding these two from the rule as well is an
+open option (\texttt{literature\_notes.md}, Section~20). Section~\ref{sec:exp-noprofile} measures the effect of the exclusion.
 
 \subsection{Estimated transfer time}
 \label{sec:estimated-transfer}
@@ -378,7 +384,10 @@ solution, and (iii) and (iv) state the exchange rates this sum implies. None of 
 read optimises such a sum: they optimise one objective, the task success rate in the closest
 setting \citep{zhang2025mtgper}, which is kept as the alternative to compare
 ($w_R=w_E=0$). It was chosen from the behaviour of random trees
-(Section~\ref{sec:exp-online}); no evolution has been run with it.
+(Section~\ref{sec:exp-online}). In the first GP experiment with this decoder, reported
+there, it tended to reach a lower test $C$ than $C$ alone on the five folds used (weak
+evidence: it does not hold with the test runs as units), and no fitness gave a rule better on
+average than the best hand-written one.
 
 \paragraph{Bounds for the fixed-bound fitness.} The bounds of Section~\ref{sec:fixed} assume
 that every task starts at $t_0$ or later, which is false here. Let $f_{\max}=\max(0,\max_sf_s)$,
@@ -424,8 +433,9 @@ estimated model, ten carry such sets, some of them empty for a task.
 \paragraph{Simplifications.} Against the simulator of \citet{cosmos2025}: (1) one stage with
 $m_s$ slots held for the whole of $d(j,s)$, instead of a CPU stage followed by a network stage;
 (2) the exact start $\beta(j,s)$ in the deadline test, instead of an estimate of the queue
-waits that is checked again on arrival at the node; (3) the satellites of a world are those the
-logged run named in that window, not every satellite of the network; (4) apart from the dome
+waits that is checked again on arrival at the node; (3) the satellites of a world are by default those the
+logged run named in that window, not every satellite of the network (the option of
+Eq.~\eqref{eq:dome-set} takes every satellite in the dome); (4) apart from the dome
 entry, satellites are idle at the start of a world, so work carried over from the previous
 window is ignored; (5) the access point of a request is the one the logged run chose
 (Section~\ref{sec:pair-delay}), whatever the state of this decoder, and the link rate is drawn
@@ -492,7 +502,58 @@ which it enters it, if that is after the start of the window, both from the visi
 the generator (Section~\ref{sec:generated-data}, sampled every 2~s); without that file neither
 is modelled ($\omega_s=\infty$, $f_s=0$). Each satellite has $m_s=5$ slots. The link rate is
 that of Section~\ref{sec:estimated-transfer}; the propagation delay is computed per pair
-(Section~\ref{sec:pair-delay}). Satellites are ordered by name. The batch decoder charges $\rho_sd(j,s)$ with the rate
+(Section~\ref{sec:pair-delay}). Satellites are ordered by name.
+
+\paragraph{Which satellites a world has.} Write $\mathcal{W}$ for the set of satellites of a
+world. By default it is
+$\mathcal{W}^{\mathrm{named}}=\{s:\text{a row of the world names } s \text{ as its server}\}$,
+as in the default loader. This set is an outcome of the logged run in that same window: a
+satellite is in it because the logged run completed or rejected a request there
+(Section~\ref{sec:exp-online}). The option \texttt{satellites="dome"} takes the set from the
+visibility file instead. Let $r$ be the simulation run of the world, $\mathcal{U}_r$ the sample
+times of that run in the file (trace seconds, $\Delta t=2$~s apart), and $\chi_s(u)\in\{0,1\}$
+the flag of the file: $1$ if satellite $s$ is in the listening dome at sample $u$ of run $r$,
+$0$ if it is not or has no sample there. Let $a^{\mathrm{s}}_{\min}$ and $a^{\mathrm{s}}_{\max}$
+be the first and the last arrival of the world in trace seconds, and
+$u_{\min}=\max\{u\in\mathcal{U}_r:u\le a^{\mathrm{s}}_{\min}\}$ the sample in force at the
+first arrival. Then
+\begin{equation}
+  \mathcal{W}^{\mathrm{dome}}=\bigl\{s:\ \chi_s(u)=1 \text{ for some } u\in\mathcal{U}_r
+  \text{ with } u_{\min}\le u\le a^{\mathrm{s}}_{\max}\bigr\},
+  \label{eq:dome-set}
+\end{equation}
+whether a row names $s$ or not. Only the samples of run $r$ are read: the file joins several
+runs, and the last sample of one has the time of the first sample of the next. The loader
+reads $u_{\min}$ from the file; when the samples lie on multiples of $\Delta t$ it is the
+$\lfloor a^{\mathrm{s}}_{\min}\rfloor_{\Delta}$ of Section~\ref{sec:pair-delay}. For
+$s\in\mathcal{W}^{\mathrm{dome}}$ the battery $E_s$ at the start is the reconstructed one when
+some row of the run names $s$, so a satellite drained in an earlier window enters with its
+drained battery. Otherwise it is the largest battery the log shows for any satellite of that
+run. This is an upper value under two assumptions: all satellites start a run with the same
+budget, and the log shows one that is still untouched. Such a satellite completed and rejected
+nothing. What it may have drawn without a row in the log is the link of an access point, a
+relayed hop or an unlogged batch transfer, at most $0.23$~J per event in the generator, and
+the CPU energy of a request still in service when the run ends ($20$ requests of the
+generated data), which is drawn after the start of the run's last window because a request is
+served within its deadline. The link rate of $s$ is drawn as in
+Section~\ref{sec:estimated-transfer} from a generator seeded with the world's seed and the
+name of $s$, so that it does not depend on which other satellites are in the set.
+
+$\mathcal{W}^{\mathrm{dome}}$ does not depend on what the logged run did in the window. The
+criterion of Section~\ref{sec:legitimate-inputs} is the condition that
+\citet{kaufman2011leakage} state for the features of a model; their second condition, on
+training examples, concerns dependence between training and evaluation data, which the split
+by simulation runs addresses (Section~\ref{sec:exp-online}). The candidate set is neither a
+feature nor a training example: it is part of the instance on which a rule is scored. Applying
+the principle to it is therefore a further choice of this work, covered by neither condition
+of that paper and not taken from the scheduling literature. The set is also closer to the
+simulated system, whose candidates for a request are the neighbours of its access point that
+are in the dome (Section~\ref{sec:pair-delay}), named by the log or not. The instance still
+takes from the logged run the batteries, the access point and the arrival time of each
+request, and which requests are in the log at all. The option defines another problem: its
+results are not comparable with those on $\mathcal{W}^{\mathrm{named}}$. It is off by default.
+
+The batch decoder charges $\rho_sd(j,s)$ with the rate
 $\rho_s=P^{\mathrm{cpu}}/1000$ joules per millisecond; the online decoder charges
 $\varepsilon_j$.
 
@@ -542,8 +603,8 @@ access point execute moves the success rate from $0.87$ to $0.98$. The simulator
 at $u_j$, which this decoder expresses through $f_s$ and $\omega_s$. And $\mathcal{L}_j$ is
 restricted to the satellites of the world, those the logged run named in the window: of the
 dome neighbours of an access point (median $10$ per request) a median of $8$ are among them,
-and all of them for $39\%$ of the requests, so the candidate set is smaller than the simulated
-system's. (iii) $\alpha_j$ and
+and all of them for $40\%$ of the requests, so the candidate set is smaller than the simulated
+system's; with $\mathcal{W}^{\mathrm{dome}}$ (Eq.~\eqref{eq:dome-set}) all of them are. (iii) $\alpha_j$ and
 $\mathbf{x}_s(u_j)$ are known when the request reaches its access point, so $\delta(j,s)$ is a
 function of $\mathcal{I}_t$ (Section~\ref{sec:legitimate-inputs}). But $\alpha_j$ is itself a
 decision of the logged system, its first step, taken with the batteries and queues of the logged

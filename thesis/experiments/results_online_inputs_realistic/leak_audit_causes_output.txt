@@ -1,0 +1,46 @@
+python3 thesis/experiments/results_online_inputs_realistic/leak_audit_causes.py
+Code: commit 34bd557 + uncommitted changes. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff. Satellites of a world: named.
+GENERATED data, real units, online decoder; 150 worlds, 14359 jobs. Decoder figures: rule 'Most energy left'.
+
+== 1. Jobs by logged outcome: values, and what the decoder does with them ==
+  logged outcome                                      n  median exec ms  median MB  AUC exec  AUC size  decoder rejects
+  completed                                       10326             128      0.059         -         -            0.016
+  not enough energy for CPU (at the node)          1849             118      0.049     0.503     0.605            0.348
+  no suitable server (at the access point)         1424               7      0.074     0.804     0.375            0.482
+  not enough energy for CPU+NET (at the node)       687             403      8.546     0.298     0.102            0.332
+  deadline exceeded (at the node)                    73             157      1.512     0.436     0.295            0.000
+  (AUC: P(a job completed in the log has the larger value than a job of this class) + P(equal)/2)
+  jobs at the 1 ms floor: 206; logged outcome: no suitable server (at the access point) 206; the decoder rejects 198 of them
+
+== 2. AUC of a value against the LOGGED outcome and against the DECODER's outcome (positive = completed / accepted) ==
+                                               execution time                             size
+  jobs                           logged    decoder                logged    decoder
+  all                             0.573      0.638                 0.433      0.539
+  CPU_Intensive                   0.523      0.506                 0.493      0.500
+  CPU_and_Data_Intensive          0.613      0.445                 0.306      0.525
+  Generic_Service                 0.673      0.809                 0.503      0.512
+  among the 12640 jobs the decoder accepts, execution time against the logged outcome: 0.520
+  slack gained per MB of size (deadline minus time needed; link rates 2150 to 3125 MB/s):
+    logged system, which counts the time on the link twice (simulator._on_arrive): -4.19e-04 to -1.28e-04 s
+    online decoder, which counts it once:                                           +4.66e-05 to +1.92e-04 s
+
+== 3. Satellites of a world on which the logged run completed nothing in the world's rows ==
+  1194 satellites have a completed row (median battery at the start 42846 J); 290 have none (0.195 of the set):
+    named by only energy rejections        149; median battery       36 J, below 5 kJ  149; access points   62; AUC of the battery, satellites with a completed row against these: 0.991
+    named by only 'no suitable server'     138; median battery    99998 J, below 5 kJ    4; access points  112; AUC of the battery, satellites with a completed row against these: 0.240
+    named by other or mixed                  3; median battery       40 J, below 5 kJ    3; access points    3; AUC of the battery, satellites with a completed row against these: 0.979
+
+== 4. Where the battery at the start of a world comes from ==
+  after 1182 (0.796), before 291 (0.196), idle 11 (0.007)
+  'before' (the value before the satellite's first completion of the run, read from a later row): at most 2.2 J from the initial 100000 J; in 208 of 291 cases that later row is among the world's own rows
+
+== 5. The candidate set ==
+  self-check: the node named by a row is among the reconstructed in-dome neighbours of the job's access point in 12935 of 12935 rows whose node is not the access point
+  world files with more than ROW_LIMIT = 100 rows (the loader reads the first 100): 67 of 150
+  per job: offered neighbours that are in the set 7.93, of which with a battery at the start that covers the job's energy 6.53
+  satellites in the dome at some sample of the window (visibility file): mean 14.11 per world; the set has 9.89; in the dome but not in the set 4.21 per world (632 in all; battery from the timeline: after 605, before 16, idle 1, unknown 10)
+
+== 6. The generator's report (data/realistic/report.json) ==
+  requests dropped at the access-point step and never logged: 37 of 15034 generated (7, 3, 0, 27, 0 per run)
+  requests still in service when their run ended, never logged: 20 (5, 3, 3, 4, 5 per run); the longest 'Time in system' of a completed row is 4.579 s (a window is 10 s), so such a request arrived in the last window of its run
+  CPU frequency used for the energy of every node: 1 value(s) over 5 runs; e C^3 = 5000.0000 J/s; the loader's estimate from the log: 4999.9493 J/s (relative difference 1.0e-05)

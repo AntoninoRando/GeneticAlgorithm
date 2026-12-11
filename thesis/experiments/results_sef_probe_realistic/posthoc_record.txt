@@ -1,0 +1,7 @@
+posthoc.py run 2026-12-11T21:16:41Z (post hoc, after the referee review)
+command: GA_WORLDS_DIR=data/realistic/worlds python3 thesis/experiments/results_sef_probe_realistic/posthoc.py
+d7dd5af2568c83d25901b623cd88c7ea8a50b2c8bdf3922f803e536a387b2a0e  thesis/experiments/results_sef_probe_realistic/posthoc.py
+9bf44050d073d1736b8f0ea6c1589467d26ed6d668fe3c3e2372bbf20014d433  thesis/experiments/results_sef_probe_realistic/probe.py
+599da11414b7ae77d7b42808b0f86a124ac7e20acc4a4962d3ea107a7e457ca3  thesis/experiments/run_ablation.py
+7b410eccba85bf74197a95f39d86e48fb8265322891ebba3168d93e823ca929d  thesis/experiments/run_experiments.py
+base commit: 34bd5572c5f09a1eada7761143f2809ae1319892; tracked diff: posthoc_working_tree.patch

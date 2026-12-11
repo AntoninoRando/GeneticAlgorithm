@@ -1,0 +1,88 @@
+20 seeds; test run = seed mod 5; split ['runfolds']; [30] test worlds; GENERATED data (data/realistic/worlds), real units, online decoder
+
+config         fitness                                                  C median [IQR]   C mean   R mean     E mean  train C   size  rules  outcomes
+online         default (population-relative, with energy)      0.8712 [0.8547, 0.8739]   0.8754   326.23     134896   0.8867    4.8     12        14
+online+fixed   fixed bounds, with energy                       0.8637 [0.8542, 0.8727]   0.8709   328.21     135069   0.8830    8.6     17        18
+online+cr      fixed bounds, no energy (the choice)            0.8715 [0.8635, 0.8739]   0.8734   327.14     135015   0.8837    9.0     17        19
+online+c       C alone                                         0.8737 [0.8712, 0.8739]   0.8794   324.69     134852   0.8898    1.0      2         6
+
+PLANNED, CONFIRMATORY: test C, online+cr minus each arm, paired by seed; exact Wilcoxon signed-rank; Holm over the three
+  vs online        (H1, primary): mean diff -0.0020 (95% CI -0.0058, +0.0012), median +0.0000; higher/equal/lower in 7/6/7; A12 = 0.51; Wilcoxon p = 0.5016, Holm-adjusted p = 0.6450
+  vs online+c      (H2): mean diff -0.0060 (95% CI -0.0106, -0.0019), median -0.0007; higher/equal/lower in 3/6/11; A12 = 0.40; Wilcoxon p = 0.0067, Holm-adjusted p = 0.0201
+  vs online+fixed  (H3): mean diff +0.0025 (95% CI -0.0022, +0.0071), median +0.0001; higher/equal/lower in 10/4/6; A12 = 0.56; Wilcoxon p = 0.3225, Holm-adjusted p = 0.6450
+
+Test runs as units (descriptive): per-run mean difference of C, and the same test over the runs
+  vs online       : +0.0052, -0.0093, -0.0060, +0.0013, -0.0011; positive in 2 of 5 runs; Wilcoxon p = 0.6250 (cannot be below 0.0625)
+  vs online+c     : -0.0068, -0.0154, -0.0060, +0.0002, -0.0019; positive in 1 of 5 runs; Wilcoxon p = 0.1250 (cannot be below 0.0625)
+  vs online+fixed : +0.0115, -0.0032, -0.0033, -0.0004, +0.0080; positive in 2 of 5 runs; Wilcoxon p = 0.8125 (cannot be below 0.0625)
+
+SECONDARY (uncorrected, not for claims on their own)
+  R, online+cr minus online: mean diff +0.9079 (95% CI -0.6651, +2.8015), median +0.0000; higher/equal/lower in 8/5/7; A12 = 0.51; Wilcoxon p = 0.4887
+  R, online+cr minus online+c: mean diff +2.4450 (95% CI +0.3698, +4.7590), median +0.0830; higher/equal/lower in 10/4/6; A12 = 0.56; Wilcoxon p = 0.0739
+  R, online+cr minus online+fixed: mean diff -1.0741 (95% CI -3.0806, +0.9019), median -0.1965; higher/equal/lower in 6/3/11; A12 = 0.48; Wilcoxon p = 0.2633
+  E, online+cr minus online: mean diff +118.9100 (95% CI -72.7825, +289.2128), median +8.7070; higher/equal/lower in 11/5/4; A12 = 0.54; Wilcoxon p = 0.0946
+  E, online+cr minus online+c: mean diff +163.1058 (95% CI -12.3900, +338.7759), median +34.9503; higher/equal/lower in 13/4/3; A12 = 0.55; Wilcoxon p = 0.0250
+  E, online+cr minus online+fixed: mean diff -54.1973 (95% CI -199.5666, +79.1918), median -22.5109; higher/equal/lower in 7/3/10; A12 = 0.49; Wilcoxon p = 0.6112
+  Rule selected from the WHOLE final population (mean training C, then R), test C:
+    online         mean C 0.8771 (planned selection 0.8754); the two selections differ in 11 of 20 seeds
+    online+fixed   mean C 0.8768 (planned selection 0.8709); the two selections differ in 16 of 20 seeds
+    online+cr      mean C 0.8772 (planned selection 0.8734); the two selections differ in 16 of 20 seeds
+    online+c       mean C 0.8787 (planned selection 0.8794); the two selections differ in 1 of 20 seeds
+    online+cr minus online: mean diff +0.0001 (95% CI -0.0016, +0.0017), median +0.0000; higher/equal/lower in 7/7/6; A12 = 0.53; Wilcoxon p = 0.7866
+    online+cr minus online+c: mean diff -0.0015 (95% CI -0.0035, +0.0001), median +0.0000; higher/equal/lower in 4/9/7; A12 = 0.47; Wilcoxon p = 0.2412
+    online+cr minus online+fixed: mean diff +0.0004 (95% CI -0.0018, +0.0026), median +0.0000; higher/equal/lower in 10/6/4; A12 = 0.54; Wilcoxon p = 0.5311
+  Mann-Whitney U (ignores the pairing), test C:
+    online+cr vs online: p = 0.9567
+    online+cr vs online+c: p = 0.2828
+    online+cr vs online+fixed: p = 0.4899
+
+BASELINES on the same test runs (descriptive): random search with the same budget (mean C 0.8793, training C 0.8908); hand-written rules: Earliest start 0.8704, Fastest link 0.8605, First feasible satellite 0.8704, Least-loaded satellite 0.8672, Most energy left 0.8809; upper bound 0.9295
+  online         minus random search: mean diff -0.0038 (95% CI -0.0073, -0.0008), median -0.0005; higher/equal/lower in 7/2/11; A12 = 0.43; Wilcoxon p = 0.0834
+  online+fixed   minus random search: mean diff -0.0083 (95% CI -0.0125, -0.0043), median -0.0058; higher/equal/lower in 6/2/12; A12 = 0.36; Wilcoxon p = 0.0040
+  online+cr      minus random search: mean diff -0.0058 (95% CI -0.0097, -0.0024), median -0.0011; higher/equal/lower in 5/2/13; A12 = 0.43; Wilcoxon p = 0.0108
+  online+c       minus random search: mean diff +0.0002 (95% CI -0.0021, +0.0023), median +0.0003; higher/equal/lower in 11/3/6; A12 = 0.55; Wilcoxon p = 0.4372
+  online         minus 'Most energy left': mean diff -0.0054 (95% CI -0.0091, -0.0023), median -0.0005; higher/equal/lower in 0/10/10; A12 = 0.38; Wilcoxon p = 0.0020
+  online+fixed   minus 'Most energy left': mean diff -0.0099 (95% CI -0.0141, -0.0058), median -0.0075; higher/equal/lower in 3/4/13; A12 = 0.32; Wilcoxon p = 0.0004
+  online+cr      minus 'Most energy left': mean diff -0.0074 (95% CI -0.0122, -0.0033), median -0.0018; higher/equal/lower in 2/6/12; A12 = 0.39; Wilcoxon p = 0.0006
+  online+c       minus 'Most energy left': mean diff -0.0014 (95% CI -0.0035, +0.0000), median +0.0000; higher/equal/lower in 0/18/2; A12 = 0.49; Wilcoxon p = 0.5000
+
+Mean test C per test run (4 seeds each, descriptive)
+config            run 0    run 1    run 2    run 3    run 4
+online           0.8617   0.8428   0.9295   0.8701   0.8730
+online+fixed     0.8554   0.8367   0.9268   0.8717   0.8640
+online+cr        0.8669   0.8335   0.9235   0.8714   0.8720
+online+c         0.8737   0.8489   0.9295   0.8712   0.8739
+
+POST HOC (added after the run, not planned)
+  sd of the 20 per-seed differences of C, online+cr minus online: 0.0082
+  sd of the 20 per-seed differences of C, online+cr minus online+c: 0.0101
+  sd of the 20 per-seed differences of C, online+cr minus online+fixed: 0.0109
+  Selected rules per arm: single terminals, the most frequent rule, diversity of the final population
+    online         one node in 10 of 20 seeds; most frequent rule: sat.remainingEnergy (9 seeds); structural diversity 0.42
+    online+fixed   one node in  5 of 20 seeds; most frequent rule: sat.remainingEnergy (3 seeds); structural diversity 0.67
+    online+cr      one node in  5 of 20 seeds; most frequent rule: sat.remainingEnergy (4 seeds); structural diversity 0.68
+    online+c       one node in 20 of 20 seeds; most frequent rule: sat.remainingEnergy (18 seeds); structural diversity 0.11
+    random search  one node in  0 of 20 seeds; mean size 11.6; 20 distinct rules
+    online         test C equal to that of the hand-written rule 'Most energy left' in 10 of 20 seeds
+    online+fixed   test C equal to that of the hand-written rule 'Most energy left' in 4 of 20 seeds
+    online+cr      test C equal to that of the hand-written rule 'Most energy left' in 6 of 20 seeds
+    online+c       test C equal to that of the hand-written rule 'Most energy left' in 18 of 20 seeds
+  Leaving one test run out (16 seeds): Holm-adjusted p of the three planned tests
+    without run 0: vs online 0.2031, vs online+c 0.0967, vs online+fixed 1.0000
+    without run 1: vs online 0.9219, vs online+c 0.0293, vs online+fixed 0.3027
+    without run 2: vs online 0.9658, vs online+c 0.1260, vs online+fixed 0.3062
+    without run 3: vs online 0.6025, vs online+c 0.0205, vs online+fixed 0.6025
+    without run 4: vs online 1.0000, vs online+c 0.0483, vs online+fixed 1.0000
+  Part of the difference online+cr minus online+c that arises in the final selection (difference with the planned selection minus difference with the whole-population selection, per seed): mean -0.0045 (95% CI -0.0083, -0.0013), Wilcoxon p = 0.0076
+  online+c, per test run: selected rule, its training C and its test C
+    run 0: sat.remainingEnergy training 0.893290 test 0.8737
+    run 1: pair.transferEstimate training 0.914965 test 0.8419; sat.remainingEnergy training 0.914964 test 0.8560
+    run 2: sat.remainingEnergy training 0.870926 test 0.9295
+    run 3: sat.remainingEnergy training 0.894694 test 0.8712
+    run 4: sat.remainingEnergy training 0.875291 test 0.8739
+  Non-zero differences entering the three planned tests: 14, 14, 16 of 20
+  Seeds in which an arm is above 'Most energy left' / above random search on the test run:
+    online         0 / 7 of 20
+    online+fixed   3 / 6 of 20
+    online+cr      2 / 5 of 20
+    online+c       0 / 11 of 20

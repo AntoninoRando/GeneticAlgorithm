@@ -291,7 +291,8 @@ of each arm read at least one of them. The exploratory $-0.012$
 above is not reproduced, although the rerun was designed for the averaged question, not as its
 replication. Mean response time and energy were descriptive only; their intervals contain zero.
 Both arms stay below shortest job first in every dataset, a rule that reads the logged transfer
-time the arms may not use. Eight deviations from the plan are recorded with the results; none
+time the arms may not use; on the original generated dataset, the rule without it does almost as well in
+$\mathcal{C}$ (Section~\ref{sec:exp-noprofile}). Eight deviations from the plan are recorded with the results; none
 changes the analysis. The split of Section~\ref{sec:split} stays, on the same validity grounds.
 The same design was then run again with the terminal set of the current default, which also
 leaves out six of the inputs built from logged outcomes and the constant load ratio
@@ -317,11 +318,12 @@ this is not evidence that those inputs carry nothing.
 \section{Generated Data: Excluding the Inputs Built from Logged Outcomes}
 \label{sec:exp-noprofile}
 \emph{Generated data, as in Section~\ref{sec:exp-generated}.} Configuration \texttt{noprofile}
-excludes, besides the hop count and the transfer time, the seven terminals of
-Section~\ref{sec:legitimate-inputs} that the default loader builds from logged outcomes (9 terminals
-left). It is compared with \texttt{noleak} (16 terminals), both under the folds over runs of
-Section~\ref{sec:exp-runfolds}, seeds 0--19. The plan was fixed before the run
-(\texttt{results\_noprofile\_realistic/README.md}). Seed $s$ of the two configurations has the same
+excludes, besides the hop count and the transfer time, the six terminals of
+Section~\ref{sec:legitimate-inputs} that the default loader builds from logged outcomes and the
+constant load ratio (9 terminals left). It is compared with \texttt{noleak} (16 terminals), both under the folds over runs of
+Section~\ref{sec:exp-runfolds}, seeds 0--19. The plan was written before the run
+(\texttt{results\_noprofile\_realistic/README.md}), but it was committed only with the results,
+so its precedence is not recorded in version control. Seed $s$ of the two configurations has the same
 training worlds, test run and random seed, but not the same initial population, since the
 terminal sets differ. The primary test is the exact two-sided Wilcoxon signed-rank test
 \citep{wilcoxon1945individual} on the 20 per-seed differences in $\mathcal{C}$. It is conditional on
@@ -335,21 +337,116 @@ $\mathcal{C}$ & 0.2287 [0.2142, 0.2450] & 0.2264 [0.2190, 0.2619] & $+0.0055$ [$
 $\bar{R}$     & 14.07 [13.92, 14.48]    & 14.11 [13.95, 14.31]    & $-0.009$ [$-0.164$, $+0.128$], 0.76\\
 $\mathcal{E}$ & 157.6 [149.1, 174.0]    & 157.2 [149.6, 175.1]    & $+0.23$ [$-0.31$, $+0.75$], 0.21\\\bottomrule
 \end{tabular}
-\caption{Excluding the seven terminals built from logged outcomes, generated data, 20 paired runs
+\caption{Excluding the terminals built from logged outcomes and the load ratio, generated data, 20 paired runs
 per configuration (difference: \texttt{noprofile} minus \texttt{noleak}, bootstrap interval of the
 mean; $p$ uncorrected, Holm-adjusted 0.54, 0.76, 0.54).}\label{tab:noprofile}
 \end{table}
 No difference in $\mathcal{C}$ is detected: $\mathcal{C}$ is higher with \texttt{noprofile} in 12 of the
-20 pairs and lower in 7. The interval excludes a mean loss above 0.002. The mean differences per
-test run are $+0.012$, $-0.006$, $+0.018$, $-0.012$ and $+0.016$. \texttt{noleak} reproduces
+20 pairs and lower in 7. The interval in the table treats the seeds as independent and is
+conditional on the five runs. The mean differences per test run are $+0.012$, $-0.006$, $+0.018$,
+$-0.012$ and $+0.016$; a $t$ interval over these five (computed after the run) is
+[$-0.011$, $+0.022$], so a loss of 0.01, the smallest effect of interest named in the plan, is not
+excluded. The planned test had a simulated power of 0.67 for such a loss. \texttt{noleak} reproduces
 Section~\ref{sec:exp-runfolds} exactly (same $\mathcal{C}$ and rule for all 20 seeds). 17 of its
-20 rules read at least one of the seven terminals, most often latency (6) and network capacity
-(5). Reading them therefore brought no measurable gain on these test worlds, although the
-test worlds are built by the same loader and carry the same marks. This is one data set; the
-result does not show that the terminals are harmless on data where more tasks are rejected.
-The exclusion was decided on validity grounds before the run (\texttt{literature\_notes.md},
-Section~20), and the run finds no cost. Reproduce with
+20 rules read at least one of the excluded terminals, most often latency (6) and network
+capacity (5). The plan expected a lower $\mathcal{C}$ without them, as for the transfer time; that
+did not appear. All 20 \texttt{noleak} rules and 18 of the 20 \texttt{noprofile} rules read the
+execution time or the remaining energy, which fail the same requirement and stay
+(Section~\ref{sec:legitimate-inputs}); the other two are the arrival time alone. The experiment
+therefore cannot tell whether the excluded terminals carried nothing useful or whether those
+two replaced them. This is one data set; the result does not show that the terminals are
+harmless on data where more tasks are rejected. The exclusion was decided on validity grounds
+before the run (\texttt{literature\_notes.md}, Section~20); the run detects no difference, which
+is not evidence of no cost. Reproduce with
 \texttt{thesis/experiments/results\_noprofile\_realistic/posthoc.py}.
+
+\paragraph{Also hiding the execution time and the remaining energy.} To apply the requirement
+consistently, a further arm \texttt{noprofile\_nodec} also removes the execution time and the
+remaining energy from the rule (7 terminals); the decoder still reads both, as it reads the transfer
+time. It was compared with \texttt{noprofile} in the same design. Its plan, with the run-level
+interval, was written before the run; its hash was recorded before training, but nothing was
+committed, so its precedence is asserted, not recorded. Paired by seed and conditional on the five
+simulation runs, $\mathcal{C}$ is lower in 16 of 20 seeds: mean $-0.020$, bootstrap interval
+[$-0.032$, $-0.006$], exact signed-rank $p = 0.017$ (0.033 after Holm's correction over
+$\mathcal{C}$, $\bar{R}$ and $\mathcal{E}$, as planned). The smallest effect of interest was 0.01. With the observed
+spread, the test had a power of about 0.26 for it (computed after the run), so the point estimate
+is probably high. The mean response time of the scheduled tasks is higher ($+0.30$, $p = 0.0005$),
+over different sets of scheduled tasks. The differences per simulation run are $-0.030$, $-0.029$,
+$-0.018$, $+0.019$ and $-0.040$; the $t$ interval over them, [$-0.048$, $+0.009$], includes 0, so across runs
+the loss is not established. Five GP runs instead of two end on the arrival time alone, and
+disk and image size are read more often. With 3 of its 7 terminals constant (against 3 of 9),
+part of the effect may come from the search. One candidate cause: a short logged execution time
+marks a rejected row, whose transfer time is logged as 0, so the execution time could partly
+reveal the transfer time the rule is denied. This design cannot separate that from legitimate
+information; the check below addresses it. Because this arm was motivated by, and decided on, the same
+five test runs, those runs now serve as selection data. A confirmatory result needs fresh runs.
+The default terminal set is unchanged. Reproduce with
+\texttt{thesis/experiments/results\_nodec\_realistic/posthoc.py}.
+
+\paragraph{Where the loss comes from (exploratory).} Without training, the 40 stored rules were
+scored on rewritten copies of their test worlds: in E every row's execution time is its CPU demand
+(recovered from the logged CPU energy and the generator's constants); in B every row of a
+satellite carries its battery at the window's start, rebuilt from the completed rows; EB does
+both. The plan and the script were hashed before scoring, and all 40 stored $\mathcal{C}$ were
+reproduced on the original worlds. The loss is the same on every variant: $-0.0196$ on the
+original worlds, $-0.0199$ on EB. The planned primary difference of the two is $-0.0004$ (exact
+signed-rank $p = 0.54$). The planned verdict, that the loss persists, holds only at the seed level.
+Over the five runs, the interval of the loss on EB is [$-0.049$, $+0.009$], so the loss being
+explained is itself not established, and several seeds selected the same rule.
+
+B removes the battery's mark. Within a world, satellites with and without a completed task were
+perfectly separated by the logged value (median AUC 1.000) and barely by the rebuilt one
+(0.571). The loss did not change: the run-level interval of the change is
+[$-0.0024$, $+0.0023$]. The test is weak by construction. Under the logged decoder the remaining
+energy is the decoder's own energy budget, so B can detect a use of the mark only beyond that
+budget. The budget itself, built from logged outcomes for both arms, is untouched.
+
+E was nearly empty. On completed rows, queue wait plus network time is a median 0.017 of one step
+of the loader's rescaling to integers from 5 to 30, so only 473 of 14\,359 jobs changed. As
+loaded, the execution time is almost the CPU demand, a property known on arrival.
+
+After a referee review, a control removed the decoder's transfer leak for both arms: every job's
+transfer time was set to the value a rejected row gets; this also shortens the completed tasks'
+durations, for both arms. The loss stayed ($-0.022$, 16 of 20 seeds
+lower, run-level interval [$-0.051$, $+0.007$]), so the candidate channel above does not account
+for it. As far as this design can tell, the rules lose legitimate job-length information. B also
+changes the decoder's energy constraint for both arms, and about a fifth of the rebuilt batteries
+use the satellite's first completion after the window's start. The same five runs are used for
+the third time.
+
+The same checks compared fixed rules. Shortest execution first, $-e_j$, reads only an input
+\texttt{noprofile} may use. It is higher in $\mathcal{C}$ than the mean rule of both arms on every
+test run (0.266 against 0.235 and 0.215), as it beat every GP run of Section~\ref{sec:exp-generated}
+in $\mathcal{C}$. Its $\bar{R}$ is higher (17.6 against 14.2), but $\bar{R}$ averages only the tasks a
+rule schedules, and this rule schedules about 13\% more, so part of the difference is the metric
+(weakness~(i) of Section~\ref{sec:fixed}). The arms were trained on a weighted fitness of all three
+objectives, normalised over the population, so a fixed rule has no fitness of its own to compare.
+Reproduce with \texttt{thesis/experiments/results\_nodec\_cause\_realistic/cause.py} and
+\texttt{check\_rewrite.py}.
+
+\paragraph{Does the search miss shortest execution first? (exploratory)} The 20 \texttt{noprofile}
+runs were repeated and reproduced the stored results exactly. In each final population, $-e_j$
+replaced the individual of lowest fitness, and the run's own fitness and selection were applied on
+the last training world (plan and script hashed before the run). In all 20 seeds (5 of 5 runs, 15
+distinct selected rules) it ranks 41st to 97th of 100 there by the population-relative fitness,
+outside the 20 the selection considers, although its training $\mathcal{C}$ is higher than the
+selected rule's in every seed (0.267 against 0.234). By the planned rule this reads as the
+objective's choice. Checks made after a referee review qualify it. With each training world in turn
+as the last, 16 of 20 worlds give the same reading and 4 are mixed, and in 14 seeds the selection
+would return $-e_j$ for some choice of the last world. Selecting by training $\mathcal{C}$ over the
+whole population returns it, or a rule behaving like it, in 12 seeds. In those 12 seeds, what
+removes it is the top-20 filter by one world's population-relative fitness: the fitness and the
+selection protocol together. In the other 8, another rule has a higher or equal training
+$\mathcal{C}$. On the tasks both rules schedule, $-e_j$ has the lower mean response
+time in all 20 seeds. It schedules more and shorter tasks, and its higher $\bar{R}$ comes from the
+extra tasks, which finish late. This fits the cause of weakness~(i) of Section~\ref{sec:fixed}, a
+mean over scheduled tasks only, though not its stated example. The fixed-bound fitness, close to
+monotone in $\mathcal{C}$ here, ranks $-e_j$ 1st to 5th in the population. Only in the 7 seeds where
+a rule behaving like $-e_j$ was already in the final population can the search itself be cleared.
+Whether training with the fixed-bound fitness on the \texttt{noprofile} inputs does better is not
+shown; the existing configuration \texttt{fixed} uses the full terminal set, including the leaking
+inputs. Reproduce with \texttt{thesis/experiments/results\_sef\_probe\_realistic/probe.py} and
+\texttt{posthoc.py}.
 
 \section{Generated Data: Physical Units and the Online Decoder}
 \label{sec:exp-online}
@@ -498,8 +595,160 @@ motivate the choice of objectives and are not results about evolved rules. On th
 fixed-bound fitness without the energy term, Eq.~\eqref{eq:fon}, was adopted for the online
 decoder: unlike the default it never preferred fewer accepted requests, and unlike $C$ alone it
 separates the many trees that share the highest $C$ of a world, for about four fifths by where
-the requests run and one fifth by which are accepted. Whether it leads the search to better
-rules than $C$ alone or than the default has not been tested.
+the requests run and one fifth by which are accepted.
+
+\emph{First GP runs: four fitnesses.} The plan was written before the run
+(\texttt{results\_online\_fitness\_realistic/README.md}): the default fitness, the fixed-bound
+fitness with and without the energy term, and $C$ alone ($w_R=w_E=0$); 20 seeds each with the
+folds of Section~\ref{sec:split}, the same seed giving the same initial population, training
+worlds and test run in every arm; primary metric the test $C$ of the selected rule; three
+planned comparisons of the adopted fitness with the others, paired by seed (exact Wilcoxon
+signed-rank test \citep{wilcoxon1945individual}), with Holm's correction
+\citep{holm1979simple}; smallest effect of interest $0.005$. Table~\ref{tab:online-fitness}
+gives the result. The first two points are the planned tests; the others are secondary or were
+added after the run, and are descriptive.
+
+(i)~\emph{Planned.} Given the five folds, the adopted fitness tends to reach a \emph{lower}
+test $C$ than $C$ alone: mean paired difference $-0.0060$ (bootstrap $95\%$ interval $-0.0106$
+to $-0.0019$), median $-0.0007$; higher in 3 seeds, equal in 6, lower in 11;
+$\hat A_{12}=0.40$ \citep{vargha2000a12}; adjusted $p=0.020$. The 20 seeds are replicates of
+the search on five training/test pairs, not 20 independent data sets: with the five test runs
+as units the direction holds in 4 of 5 and $p=0.125$ (it cannot be below $0.0625$), and,
+post hoc, leaving out one test run raises the adjusted $p$ to $0.097$ or $0.126$ for two of the
+five. This is weak evidence against the adopted fitness, not an established difference.
+(ii)~\emph{Planned.} Against the default and against fixed bounds with the energy term there is
+no significant difference at the $5\%$ level (adjusted $p=0.65$ for both), and the comparison
+is inconclusive: the per-seed differences have a standard deviation of about $0.01$, for which
+the planned power to detect $0.005$ was $0.53$, and less in fact, since 6 and 4 of the 20
+differences are exact zeros.
+(iii)~\emph{Secondary.} No arm is higher on average than a random search with the same budget
+(1500 random trees scored on the training worlds, $C=0.8793$) or than the best hand-written
+rule (most energy left, $0.8809$): the adopted fitness is $0.0058$ and $0.0074$ below them
+(unadjusted $p=0.011$ and $0.0006$), $C$ alone is level with both; single runs are above the
+rule (3 seeds with fixed bounds and energy, 2 with the adopted fitness). The comparison favours
+random search, which selects its rule by the training $C$ over all 20 training worlds, while a
+GP run does so only among its 20 best by fitness.
+(iv)~\emph{Post hoc.} About three quarters of the difference of (i) arises in that final
+selection: choosing the rule from the whole last population by training $C$ brings the four
+arms to $0.8768$--$0.8787$ and the difference to $-0.0015$ (unadjusted $p=0.24$); the per-seed
+difference between the two selections is $-0.0045$ (interval $-0.0083$ to $-0.0013$).
+(v)~\emph{Post hoc.} Under $C$ alone the selected rule is a single terminal in all 20 seeds,
+the satellite's remaining energy in 18 of them, which \emph{is} the hand-written rule. Either
+the search finds the best simple rule, or this is drift: under $C$ alone most trees of a world
+tie, the tournament keeps the first tree drawn on a tie and hoist mutation only shrinks a tree,
+so a population under tied fitness shrinks to single terminals whatever they are worth. On one
+test run the two terminals found have the same training $C$ to five decimals and test $C$
+$0.842$ and $0.856$. No control was run.
+(vi)~\emph{Post hoc.} There is almost no room above the hand-written rule: the best of the
+1500 random trees \emph{chosen on the test run itself}, an oracle and not an obtainable rule,
+is above it by $0.0000$ to $0.0021$ (mean $0.0008$), in no seed by the $0.005$ of interest,
+although the upper bound is $0.049$ above it. No fitness could have shown a gain of that size
+here; the experiment could only show which fitness loses less.
+
+In short, with this terminal set and decoder GP has not on average produced a rule better than
+\emph{most energy left} with any of the four fitnesses, the sampled search space holds almost
+nothing better, and the adopted fitness did worse than $C$ alone on these folds, mostly through
+the final selection. The terminal set and the selection step, neither varied here, are open
+questions.
+
+\emph{How much room is there? A diagnostic} (\texttt{results\_online\_inputs\_realistic}; no GP
+run, exploratory, the same 150 worlds). Let $N(j)$ be the satellites that could serve request
+$j$ alone, that is idle and with their initial battery $B_s$, and $\varepsilon_j$ its energy
+(the smallest over $N(j)$ if it depended on the satellite). For any $v_s\ge 0$, the number of
+requests accepted by any schedule satisfies
+\begin{equation}
+  |A| \;\le\; \sum_{j}\max\bigl(0,\,1-\varepsilon_j\min_{s\in N(j)}v_s\bigr)\;+\;\sum_s B_s\,v_s .
+  \label{eq:battery-bound}
+\end{equation}
+\emph{Proof.} A request accepted on $s$ is feasible there with a later start and a smaller
+battery, hence also alone: $s\in N(j)$. For it, $1\le\max(0,1-\varepsilon_j v_s)+\varepsilon_j v_s
+\le\max(0,1-\varepsilon_j\min_{s'\in N(j)}v_{s'})+\varepsilon_j v_s$. Summing over the accepted
+requests, those on $s$ have total energy at most $B_s$, which gives the bound. The argument does not use that
+the decoder accepts every feasible request, so the bound also holds for a scheduler that may
+refuse requests; it ignores time, so it need not be attainable; it is derived here, not taken
+from a paper. Minimised over $v$ by a simple search (any $v$ is valid), its mean over the worlds
+is $0.9145$, against $0.930$ for the pooled bound of Table~\ref{tab:online-runs} and $0.881$ for
+\emph{most energy left}. That rule equals the bound in 109 of the 150 worlds and is at least one
+request below it in 39; the mean gap is $0.034$ and the median $0$. So, for the success rate,
+this data leaves at most $0.034$ on average to any rule, with any inputs; nothing is implied
+for the response time. Three further observations. First, 8 of the 17 inputs are constant in
+this setting (seven are $0$, one is $5$); since the trees have no numeric constants, these are
+also the only constants a tree can use. Second, the deadline of a request is exactly
+$(1+\delta_D)$ times the sum of its execution time and its size over the nominal link rate, and
+its energy is its execution time times $5$~J/ms up to rounding: inputs for them would add no
+information, only expressions a tree cannot build for lack of constants. Third, of the requests
+the rule rejects, $0.068$ of all requests could not be served by any linked satellite even
+alone, $0.048$ could have been served alone by some satellite but earlier requests had used up
+the batteries, and $0.003$ would have waited too long; these $0.051$ cannot all be accepted
+together, as the bound shows. \emph{Legitimacy of the inputs under this loader} (audit in the same folder; criterion of
+Section~\ref{sec:legitimate-inputs}; online decoder, estimated transfer, the logged transfer
+time and hop count excluded). By construction, every value a rule reads is a property of the
+request, a state from before the world, orbital geometry, a random draw or the decoder's own
+state. The execution time of a request the logged run completed is recovered from its logged
+CPU energy, which the generator computes as one constant times the demand for all five runs,
+so it is the same quantity as for a rejected request; for the original log that identity is an
+assumption. No value identifies the logged outcome of a request or the satellite the logged run
+chose. Associations with the logged outcome exist (pooled AUC against the logged status: $0.57$
+for the execution time, $0.43$ for the size), and they are not evidence either way. Only part
+of them has a cause the decoder shares: $35\%$ of the logged rejections are very short requests
+for which the access point found no server (median $7$ against $128$~ms), since a deadline
+proportional to the demand leaves them almost no slack, and the decoder rejects $48\%$ of
+these; $63\%$ are battery rejections at the chosen node, where the rejected requests are not
+shorter and of which the decoder accepts two thirds; and the association of the size comes
+from the simulator counting the time on the link twice, which the decoder does not do (against
+the decoder's own outcome the sign is reversed, $0.54$). One part of the instance does not
+meet the criterion: the satellites of a world are those named in its first 100 rows, so a rule
+chooses among satellites selected by what the logged run did in that same window. The
+simulator offers a request $9.7$ neighbours on average and $82\%$ of them are in that set, all
+of them for $40\%$ of the requests; the logged run's own choice always is, and $20\%$ of the
+set's members are named only by rejections. A rule cannot read this, but every number of this
+section so far is conditional on it.
+
+\emph{The other satellite set.} With the option of Eq.~\eqref{eq:dome-set} a world has every
+satellite in the dome during its window: $14.1$ per world instead of $9.9$, and every neighbour
+the simulator offers a request is then a candidate. This is another problem, so the comparison
+is descriptive (deterministic rules, no GP run, no test). The mean success rate of the five
+hand-written rules is $0.0024$ to $0.0037$ higher on it ($0.8809$ and $0.8832$ for \emph{most
+energy left}). Per simulation run the difference of a rule lies between $0.0000$ and $0.0067$
+and is never negative; per world its median is $0$, and it is negative in $5$ to $23$ of the
+$150$ worlds, depending on the rule. The order of the rules by mean is the same (two of them
+are within $0.0001$ of each other on both sets), the distance from the best to the worst is
+$0.020$ on both, and the bound of Eq.~\eqref{eq:battery-bound} is $0.9145$ and $0.9162$,
+which leaves the same room ($0.034$ and $0.033$). The link rates of the shared satellites are
+drawn again on the second set. A control, the named satellites with the new rates, differs
+from the first set by $-0.0002$ to $-0.0003$, so the added satellites account for $+0.0027$ to
+$+0.0039$. A gain of this size is small next to the room under the bound and as large as the
+differences between methods in Table~\ref{tab:online-fitness}, so a comparison made on the
+first set cannot be assumed to hold on the second. The added satellites change so little
+because the logged run had drained most of them earlier in the same run: $440$ of the $632$
+hold less than $5$~kJ (median $323$~J, against $41$~kJ for the named ones). If those $440$ had
+a full battery, the success rate would be $0.059$ to $0.065$ higher and the order of the rules
+would change; filling all $632$ gives the same figures. (As a check, with the batteries of the
+added satellites set to zero every rule has the success rate of the control in all $150$
+worlds, as it must.) The selection made by the logged run is thus carried by the batteries,
+a state from before the window that the second set keeps. No rule was evolved on the second set. One
+generated data set whose worlds were also used to design the setting: a confirmation needs
+fresh worlds.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{lccc}
+\toprule
+Fitness & test $C$, mean & median [IQR] & mean size \\
+\midrule
+Default (population-relative, with energy) & 0.8754 & 0.8712 [0.8547, 0.8739] & 4.8 \\
+Fixed bounds, with energy & 0.8709 & 0.8637 [0.8542, 0.8727] & 8.6 \\
+Fixed bounds, no energy (adopted, Eq.~\eqref{eq:fon}) & 0.8734 & 0.8715 [0.8635, 0.8739] & 9.0 \\
+$C$ alone & 0.8794 & 0.8737 [0.8712, 0.8739] & 1.0 \\
+\midrule
+Random search, same budget & 0.8793 & & 11.6 \\
+Most energy left (hand-written) & 0.8809 & & 1 \\
+Upper bound for any rule (pooled batteries) & 0.9295 & & \\
+\bottomrule
+\end{tabular}
+\caption{Online decoder, generated data, real units: test $C$ of the rule selected after
+training with each fitness (20 seeds, folds over runs), and the baselines on the same test
+runs. Not comparable with any table of the batch decoder.}\label{tab:online-fitness}
+\end{table}
 
 \emph{Two estimates move the figures in the third decimal.} The battery estimate is an upper one
 (Section~\ref{sec:real-units}): subtracting the energy of the requests in progress at the start
@@ -518,12 +767,12 @@ tables, and most energy left stays ahead of fastest link in each draw.
         conversion factor $k_w$ comes from the logged execution times of the whole world. Under both
         models $e_j$ includes the original simulator's queueing, and the satellites' energy budgets
         $E_s$ and the terminals CPU capacity, bandwidth, latency and network capacity are built
-        from logged outcomes of the original run. Those four terminals, with RAM, elevation angle
-        and load ratio, are excluded by default only since Section~\ref{sec:exp-noprofile}. Every
+        from logged outcomes of the original run. Those four terminals, with RAM and elevation angle
+        (and the constant load ratio), are excluded by default only since Section~\ref{sec:exp-noprofile}. Every
         other GP result of this chapter was obtained with them in the terminal set, and 17 of the
         20 \texttt{noleak} rules of Section~\ref{sec:exp-noprofile} read at least one of them.
-        The execution time and the remaining energy still fail the requirement and stay, because
-        the decoder reads them.
+        The execution time and the remaining energy still fail the requirement and stay, although
+        the transfer time, which the decoder reads too, was excluded from the rule.
   \item The setting of Section~\ref{sec:exp-online} has its own threats. Its level of $C$
         depends on which satellites may run a request (the neighbours of its access point, as in
         the simulated system, or the access point as well), a modelling decision. The access
@@ -532,14 +781,21 @@ tables, and most energy left stays ahead of fastest link in each draw.
         access point are not in the log. That the access point never runs its own request is a
         side effect of the simulator's code, not a stated rule.
         The battery at the start of a window is reconstructed from the log and ignores requests
-        in progress. The candidate satellites of a world are those the logged run named, so they
-        depend on that run's policy. The decoder is a one-stage simplification of the simulator
-        (Section~\ref{sec:online}). The rule cannot read the deadline, the sunset or the energy
-        of a request, which are what the feasibility test uses. The fitness for this decoder
-        was chosen from random trees on these same worlds and no evolution has been run with it,
-        so the setting is not yet one on which GP has been evaluated.
+        in progress. The candidate satellites of a world are those the logged run named in that
+        window, by a completion or a rejection: $82\%$ of those the simulated system offers are
+        among them, so the set depends on that run's policy and on its outcome. For the
+        hand-written rules the set with every satellite in the dome gives a success rate $0.002$
+        to $0.004$ higher and the same order; no rule was evolved on it. The decoder is a one-stage simplification of the simulator
+        (Section~\ref{sec:online}). No input carries the deadline or the energy of a request; both are determined by inputs the
+        rule reads, but a tree, having no constants, cannot build them. The sunset is information
+        no input carries, and it rarely binds here. The inputs were audited for leakage and kept; the
+        recovery of the execution time of completed requests rests on the generator's energy
+        model. The fitness for this decoder
+        was chosen from random trees on these same worlds, and in the one GP experiment with it
+        no arm exceeded random search or the best hand-written rule, so the setting is not yet
+        one on which GP is shown to help.
         All 150 worlds were used to design it; they come from five runs of one data
-        seed on half the constellation, and no rule has been evolved on it.
+        seed on half the constellation.
   \item One trace, split into consecutive windows: train and test worlds come from the same
         distribution and test worlds are temporally adjacent to training ones. On generated data,
         consecutive worlds of one run share 71\% of their satellites (Jaccard index), worlds of
@@ -566,6 +822,10 @@ tables, and most energy left stays ahead of fastest link in each draw.
         operators have not been evaluated (configurations \texttt{depth*} of \texttt{run\_ablation.py}).
   \item All results use the population-relative fitness. The fixed-bound fitness of
         Section~\ref{sec:fixed}, designed to remove the misalignment discussed above, has not
-        been evaluated yet (configurations \texttt{fixed} and \texttt{fixed+clones+worlds3} of
-        \texttt{run\_ablation.py}).
+        been used for training yet (configurations \texttt{fixed} and \texttt{fixed+clones+worlds3} of
+        \texttt{run\_ablation.py}). A probe of the final populations
+        (Section~\ref{sec:exp-noprofile}) found that the top-20 filter by the population-relative
+        fitness keeps out the fixed rule $-e_j$, whose completion ratio is higher than every selected
+        rule's, on most choices of the last training world, while the fixed-bound fitness ranks it
+        near the top. A fixed-bound run on the \texttt{noprofile} inputs has not been defined yet.
 \end{itemize}

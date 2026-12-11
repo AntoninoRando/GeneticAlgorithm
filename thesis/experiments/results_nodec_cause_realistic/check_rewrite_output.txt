@@ -1,0 +1,31 @@
+job.executionTime changed O->E for 473 of 14359 jobs
+  O: AUC completed vs rejected, pooled 0.555, median within world 0.634
+  E: AUC completed vs rejected, pooled 0.552, median within world 0.630
+sat.remainingEnergy changed O->B for 1316 of 1484 satellites
+  O: AUC with vs without a completed row, pooled 0.855, median within world 1.000 (137 worlds with both kinds)
+  B: AUC with vs without a completed row, pooled 0.593, median within world 0.571 (137 worlds with both kinds)
+
+Per test run, original worlds O: mean C
+                                  run 0  run 1  run 2  run 3  run 4   mean
+  shortest execution first        0.231  0.240  0.320  0.253  0.286  0.2660
+  shortest job first (+transfer)  0.233  0.244  0.321  0.253  0.287  0.2676
+  FCFS                            0.169  0.174  0.231  0.184  0.209  0.1934
+  noprofile (mean of 4 seeds)     0.221  0.226  0.278  0.195  0.254  0.2350
+  noprofile_nodec (mean of 4 seeds)0.191  0.197  0.260  0.214  0.214  0.2154
+
+Mean over the 5 test runs of C (higher better), R and E (lower better)
+  shortest execution first         C 0.2660  R 17.58  E 159.7
+  shortest job first (+transfer)   C 0.2676  R 17.32  E 159.2
+  FCFS                             C 0.1934  R 21.78  E 162.0
+  noprofile                        C 0.2350  R 14.19  E 162.9
+  noprofile_nodec                  C 0.2154  R 14.49  E 163.3
+  The arms were trained on 0.6 C + 0.25 R + 0.15 E with R and E normalised over the population, so no rule above has a fitness of its own.
+
+Execution-time mark on 10326 loaded completed rows, in rescale steps: median 0.017, p90 0.051, max 3.715; share above half a step 0.017
+Delta_B per run: -0.0033, +0.0001, +0.0004, +0.0015, +0.0010; t interval 95% [-0.0024, +0.0023]
+Delta_EB per run: -0.0035, +0.0004, -0.0002, +0.0013, +0.0002; t interval 95% [-0.0026, +0.0019]
+
+Uniform transfer time 1 (decoder's transfer leak removed for both arms):
+  mean C noprofile 0.2399, noprofile_nodec 0.2179
+  D mean -0.0219 [seed bootstrap 95% -0.0350, -0.0079], 16 lower / 4 higher, signed-rank p = 0.0062
+  per run: -0.0312, -0.0348, -0.0220, +0.0180, -0.0397; t interval 95% [-0.0508, +0.0069]

@@ -1,0 +1,12 @@
+GENERATED data, real units; 14359 jobs, 10326 completed in the log, 4033 rejected (Status column)
+
+Job.deadline against (1 + delta) * (job.executionTime + job.imageSize / b_isl), delta = 0.1, b_isl = 2150 MB/s (the nominal rate, not the satellite's):
+  largest absolute difference 0.000e+00 ms: the deadline is determined by two inputs a rule reads (no new information)
+  AUC of the deadline against the logged outcome: 0.554
+
+Job.energy against a linear function of job.executionTime and job.imageSize (least squares, no intercept):
+  coefficients 4.99999 J per ms and 3.85217e-05 J per MB; R^2 = 1.000000 (pooled, dominated by the long jobs)
+  completed in the log : |energy / 5 - executionTime| at most 0.52 ms (executionTime is rounded to whole ms, at least 1); relative residual min -0.1369, quartiles -0.0014 +0.0000 +0.0015, max +0.1426; above 5% in absolute value for 0.011 of them
+  rejected in the log  : |energy / 5 - executionTime| at most 1.00 ms (executionTime is rounded to whole ms, at least 1); relative residual min -531.2194, quartiles -0.0023 -0.0000 +0.0018, max +0.3287; above 5% in absolute value for 0.136 of them
+  AUC against the logged outcome: energy 0.573, its relative residual 0.512, the absolute value of that residual 0.432; for comparison job.executionTime 0.573, job.imageSize 0.433
+  how the values are built (real_units.load_real_world): for a job completed in the log, executionTime is the logged CPU energy over rho and energy the logged total; for a rejected one, executionTime is the logged 'Execution time' and energy a formula of it and the size. Both depend on the logged status, so both need the legitimacy check of section 20; it has not been made for the real-units loader.

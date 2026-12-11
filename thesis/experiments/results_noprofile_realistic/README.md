@@ -6,12 +6,20 @@ Generated worlds only (`data/realistic/worlds`): never pool these results with
 
 ## Plan, written 2026-12-11 before the run
 
+> **Record of precedence (added after the referee review of 2026-12-11).** The plan
+> was written before the run, but this folder was untracked until commit ebc7ff5,
+> made after the run, together with the results. Nothing in version control
+> shows that the plan came first. One sentence of the pairing paragraph
+> ("referee review of 2026-12-11") refers to an earlier review. Read the
+> plan as asserted, not recorded. Future plans are committed before the run,
+> as was done for `results_runfolds_confirm`.
+
 ### Why
 
 An audit of every input (`leak_audit.py` in this folder, output in
 `leak_audit_output.txt`) showed that the default loader builds seven formula
 inputs from columns whose value depends on the outcome of the run that
-produced the log:
+produced the log (correction after the referee review: six of them; see the note under the table):
 
 | Input | Built from | AUC (completed vs rejected task / satellite with vs without a completed row) |
 |---|---|---|
@@ -19,7 +27,14 @@ produced the log:
 | `sat.elevationAngle` | mean logged queue length of the satellite; 45.0 when it has no completed row | 0.000 |
 | `sat.latency`, `sat.bandwidth`, `sat.networkCapacity` | mean logged transfer time of the satellite (0 on rejected rows) | 0.993, 0.035, 0.054 |
 | `sat.cpuCapacity` | mean logged execution time (wait + CPU + network on completed rows, CPU demand only on rejected rows) | 0.337 |
-| `sat.loadRatio` | tasks assigned so far divided by `sat.cpuCapacity` | (inherits `cpuCapacity`) |
+| `sat.loadRatio` | tasks in the satellite's task list divided by `sat.cpuCapacity` | none: always 0 |
+
+**Correction (after the run, referee review of 2026-12-11).** `sat.loadRatio` is not
+built from outcomes. Nothing fills `Satellite::tasks`: both loaders set it empty, and
+the C++ code never adds to it. So it is 0 for every satellite at every decision, under
+both loaders. It stays in the excluded set so that the code matches the configuration
+that was run. The reason is that it is constant, and that its definition divides by
+`sat.cpuCapacity`. It is not a leak of its own.
 
 AUC 0.5 would mean that the value tells nothing about the outcome. The
 decoder uses none of these seven values (it uses `job.executionTime`,
@@ -105,7 +120,7 @@ other work. 40 runs take about 3 minutes.
 
 The number of `noleak` winners that read any of the seven inputs.
 
-## Results (run 2026-12-11, after the plan above; no deviation from it)
+## Results (run 2026-12-11; no deviation from the plan above)
 
 Files:
 - `ablation.json` holds the 40 runs and `run_output.txt` the script's own summary.
@@ -126,7 +141,7 @@ The command was the one in the plan and took 620 s.
 - Mean +0.0055, with a bootstrap 95% interval of [-0.0018, +0.0128].
 - 7 seeds lower, 12 higher, 1 equal.
 - Exact signed-rank p = 0.18.
-- **No significant difference at the 5% level.** The interval excludes a loss larger than 0.002 for the mean. It does not exclude a gain of up to 0.013.
+- **No significant difference at the 5% level.** The bootstrap interval treats the 20 seeds as independent, so it is conditional on the 5 runs. It does not support the conclusion "no cost" (see below).
 
 **Secondary metrics.**
 - R: p = 0.76.
@@ -135,14 +150,19 @@ The command was the one in the plan and took 620 s.
 
 **Per test run** (the independent units; descriptive): +0.012, -0.006, +0.018, -0.012 and +0.016. Three runs are higher and two lower.
 
+**Added after the run (referee review; not in the plan).**
+- **Run-level interval.** The four seeds of a test run share one training set, so the independent unit is the run. Over the 5 run means, the mean is +0.0055 and the t interval 95% is [-0.0111, +0.0220]; the bootstrap over the 5 runs gives [-0.0048, +0.0155], a rough guide with 5 units. **At the run level a loss of 0.01, the smallest effect of interest, is not excluded.**
+- **Power of the planned test,** simulated with the observed sd of the differences (0.0171), seeds treated as independent: 0.22 for a mean loss of 0.005 and 0.67 for 0.01. The plan named the smallest effect but gave no power figure, which the experiment protocol asks for.
+
 **Reproducibility.** `noleak` gives the same C and the same tree as `../results_runfolds_realistic/` for 20 of 20 seeds.
 
 **Use of the inputs.**
+- 20 of the 20 `noleak` winners and 18 of the 20 `noprofile` winners read `job.executionTime` or `sat.remainingEnergy`, the two inputs that fail the criterion but stay (the other two `noprofile` winners are `job.arrivalTime` alone).
 - 17 of the 20 `noleak` winners read at least one of the seven inputs. By input: `sat.latency` 6, `sat.networkCapacity` 5, `sat.elevationAngle` 3, `sat.bandwidth` 3, `sat.cpuCapacity` 3, `sat.loadRatio` 2, `job.ram` 0.
 - No `noprofile` winner reads any of them.
 
 **Reading.**
-- The rules of today's default often used inputs that mark the original run's outcome, but on these test worlds this gave them no measurable advantage.
-- Leaving the inputs out did not cost completion here: the observed loss is at most about 0.002 in mean C.
+- No difference in C was detected (p = 0.18). This is not evidence of no cost: at the run level a loss of up to about 0.01 is not excluded, and the test had power 0.67 for a loss of that size.
+- **The expected direction did not appear.** The plan expected a lower C without the inputs (as for the transfer time, section 14); the observed mean is +0.0055. A possible reason, not tested: `job.executionTime` and `sat.remainingEnergy` carry the same outcome signal and remain readable, so they may stand in for the removed inputs. This experiment cannot tell that apart from "the inputs were useless".
 - This is a single data set (5 runs, generated data) analysed conditionally on those runs. Over the 5 independent test runs the sign is mixed, so it says nothing about other data.
 - It does not show that the inputs are harmless where the leak is stronger, for example with a larger share of rejected tasks.

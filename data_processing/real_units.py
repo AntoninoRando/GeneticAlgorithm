@@ -48,7 +48,8 @@ Per task (one row of the world file):
   ``numberOfHops`` for the logged transfer model, but they are outcomes of the
   original run [kaufman2011leakage]: use ``--estimated-transfer``.
 
-Per satellite (every server named in the rows):
+Per satellite (every server named in the rows; for another set of satellites see
+"Which satellites a world has" below):
 
 * Battery at the start of the world, reconstructed from the WHOLE run by
   :class:`BatteryTimeline`.  The simulator draws a task's CPU energy when its
@@ -78,8 +79,9 @@ Per satellite (every server named in the rows):
   original log has no such column.
 * Elevation and access-point flag: from the visibility file, else 0 / False.
 * Parallel slots: 5 ([C] ``cpu_capacity_queue``).
-* Link rate: drawn per satellite from the simulator's range, exactly as
-  ``data_factory`` does; ``bandwidth`` repeats it.
+* Link rate: drawn per satellite from the simulator's range, as
+  ``data_factory`` does (in name order from one generator per world; per
+  satellite name under ``satellites="dome"``); ``bandwidth`` repeats it.
 
 Propagation delay
 -----------------
@@ -121,11 +123,49 @@ thesis/literature_notes.md section 18.
 Not in the log, set to 0: ``Job.ram``, ``Job.disk``, ``Satellite.latency``,
 ``Satellite.networkCapacity``.  ``Satellite.cpuCapacity`` is the slot count.
 
-The satellites of a world are the servers named in its rows, as in
-``data_factory``: a dome satellite the original run never named is absent, so
-the candidate set still depends on the original run.  They are ordered by
-name (``data_factory`` orders them by how often the original run used them,
-which would make "the first satellite" mean "the original run's favourite").
+Which satellites a world has
+---------------------------
+The argument ``satellites`` (one of :data:`SATELLITE_SETS`):
+
+* ``"named"`` (default): the servers named in the world's rows, as in
+  ``data_factory``.  A dome satellite the original run never named is absent,
+  and a fifth of the set is satellites named only by a rejection, so the
+  candidate set is an OUTCOME of the original run in that very window (on the
+  generated data it holds 82% of the neighbours the simulator offers a
+  request; thesis/literature_notes.md section 22).
+* ``"dome"``: every satellite of the visibility file that is in the listening
+  dome at some sample of the window, whether a row names it or not.  Needs a
+  visibility file; only the samples of the world's own simulation run are read
+  (:class:`Visibility`).  The battery of a satellite that some row of the run
+  names is the timeline's, as for ``"named"``: a satellite the logged run
+  drained in an earlier window is in the set with its drained battery.  The
+  battery of a satellite NO row of the run names is the largest battery the
+  log shows for that run (:meth:`BatteryTimeline.largest`).  That is an upper
+  value under two assumptions: every satellite of a run starts with the same
+  budget, and the log shows a battery that is still (almost) untouched.  Such
+  a satellite completed and rejected nothing; what it may have drawn and the
+  log does not show is the link of an access point, a relayed hop and the
+  transfers of unlogged batch requests, each at most 500 MB / 2150 MB/s x 1 W
+  = 0.23 J (``realistic_trace/simulator.py``), and the CPU energy of a
+  request still in service when the run ends (it has no row; it is served
+  within its deadline, so that draw comes after the start of the run's last
+  window).  Pass the data set's timeline
+  (``batteries``): with the rows of one file only, every satellite that file
+  does not name would get the largest battery, and a warning is raised.  The
+  link rate is drawn per satellite from a generator seeded with the world's
+  seed AND the satellite's name (with a seed; without one the draws are not
+  reproducible, as for ``"named"``), so it does not depend on which other
+  satellites are in the set (under ``"named"`` the draws are in name order,
+  as before).  What the instance still takes from the logged run: the
+  batteries, the access point and the arrival of each request, and which
+  requests are in the log at all.
+  NOVEL / HEURISTIC CHOICE: it follows from the legitimacy criterion
+  [kaufman2011leakage], not from a paper on scheduling.  Chosen by the user on
+  2026-12-11 as an opt-in; another problem than ``"named"``: never pool the two.
+
+Either way the satellites are ordered by name (``data_factory`` orders them by
+how often the original run used them, which would make "the first satellite"
+mean "the original run's favourite").
 """
 
 from __future__ import annotations
@@ -134,6 +174,7 @@ import bisect
 import csv
 import math
 import random
+import warnings
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -154,6 +195,7 @@ TOPOLOGY_STEP_S = 2.0               # [T] Table 6.3: the visibility file has one
 ISL_RANGE_KM = 659.0                # [T] Table 6.3, [C] Laser_Communication_Range
 SPEED_OF_LIGHT_KM_S = 299792.458    # as in realistic_trace/scenario.py
 REACH = ("neighbours", "with_access_point", "all")   # which satellites a task can go to
+SATELLITE_SETS = ("named", "dome")  # which satellites a world has (module docstring)
 
 _REQUIRED = ("Execution time", "End Time", "Image_Size_MB", "Energy_CPU [J]", "Energy_TOTAL [J]",
              "Remaining_energy [J]", "Server Name", "Status")
@@ -205,29 +247,59 @@ def estimate_cpu_power_w(world_paths: Iterable[str]) -> float:
 class Visibility:
     """Elevation, dome membership and sunset of every satellite over time, as
     written by ``data_processing.realistic_trace`` (``visibility.csv``).  Times
-    are those of the trace (the offset of each run included)."""
+    are those of the trace (the offset of each run included).
+
+    A data set joins several simulation runs, and the last sample of a run has
+    the same trace time as the first sample of the next one.  Every query
+    therefore reads only the samples of ONE run: the run that contains the
+    time asked for (a time equal to a run's start belongs to that run, as in
+    :class:`BatteryTimeline`).  ``sample_runs`` gives, for each sample of
+    ``samples``, the trace time at which its run begins; without it the file
+    is taken as one run."""
 
     def __init__(self, samples: Dict[str, List[Tuple[float, bool, float, float, bool]]],
-                 run_starts: Optional[List[float]] = None):
-        self._samples = samples                     # server -> [(time, in dome, sunset s, elevation, AP)]
-        self._times = {name: [s[0] for s in rows] for name, rows in samples.items()}
+                 run_starts: Optional[List[float]] = None,
+                 sample_runs: Optional[Dict[str, List[float]]] = None):
         self.run_starts = sorted(run_starts or [])  # trace time at which each run begins
+        # server -> {start of the run, None for "one run": (times, [(time, in dome, sunset s, elevation, AP)])}
+        self._by_run: Dict[str, Dict[Optional[float], Tuple[list, list]]] = {}
+        self._split = sample_runs is not None and bool(self.run_starts)
+        for name, rows in samples.items():
+            per: Dict[Optional[float], list] = defaultdict(list)
+            for i, row in enumerate(rows):
+                per[sample_runs[name][i] if self._split else None].append(row)
+            self._by_run[name] = {run: ([r[0] for r in sorted(group)], sorted(group))
+                                  for run, group in per.items()}
 
     @classmethod
     def load(cls, path) -> "Visibility":
-        samples: Dict[str, list] = defaultdict(list)
+        raw: Dict[str, list] = defaultdict(list)
         run_start: Dict[str, float] = {}
         with Path(path).open(newline="", encoding="utf-8-sig") as handle:
             for row in csv.DictReader(handle):
                 run, time = row.get("Run", "0"), float(row["Time"])
                 run_start[run] = min(time, run_start.get(run, time))
-                samples[row["Server Name"].strip()].append((
-                    float(row["Time"]), row["In dome"].strip() == "True",
+                raw[row["Server Name"].strip()].append((run, (
+                    time, row["In dome"].strip() == "True",
                     float(row["Sunset [s]"]), float(row["Elevation [deg]"]),
-                    row["Access point"].strip() == "True"))
-        for rows in samples.values():
-            rows.sort()
-        return cls(dict(samples), list(run_start.values()))
+                    row["Access point"].strip() == "True")))
+        if len(set(run_start.values())) != len(run_start):
+            raise RealUnitsError(f"{path}: two simulation runs begin at the same trace time, so "
+                                 "a world cannot be matched to its run")
+        samples = {name: [sample for _, sample in rows] for name, rows in raw.items()}
+        runs = {name: [run_start[run] for run, _ in rows] for name, rows in raw.items()}
+        return cls(samples, list(run_start.values()), runs)
+
+    def _of(self, server: str, when_s: float) -> Tuple[list, list]:
+        """``(times, samples)`` of ``server`` in the run that contains trace
+        time ``when_s``; two empty lists if it is not in that run."""
+        runs = self._by_run.get(server)
+        if not runs:
+            return [], []
+        if not self._split:
+            return runs[None]
+        i = bisect.bisect_right(self.run_starts, when_s)
+        return runs.get(self.run_starts[max(i - 1, 0)], ([], []))
 
     @classmethod
     def for_worlds_dir(cls, worlds_dir) -> Optional["Visibility"]:
@@ -239,21 +311,24 @@ class Visibility:
             candidate = repo_relative.resolve().parent / "visibility.csv"
         return cls.load(candidate) if candidate.is_file() else None
 
-    def in_dome(self, server: str, time_s: float) -> bool:
+    def in_dome(self, server: str, time_s: float, when_s: Optional[float] = None) -> bool:
         """True if ``server`` is in the listening dome, with time left before
         its sunset, at the sample taken exactly at ``time_s`` (a topology
-        update): the simulator's condition for a candidate (for diagnostics)."""
-        times = self._times.get(server, [])
+        update): the simulator's condition for a candidate (for diagnostics).
+        ``when_s`` is a trace time inside the run that is meant (default
+        ``time_s``); pass the arrival of the request, because an update at a run
+        boundary is in the file once for each of the two runs."""
+        times, rows = self._of(server, time_s if when_s is None else when_s)
         i = bisect.bisect_left(times, time_s)
         if i == len(times) or times[i] != time_s:
             return False
-        _, dome, sunset, _, _ = self._samples[server][i]
+        _, dome, sunset, _, _ = rows[i]
         return bool(dome and sunset > 0)
 
     def window(self, server: str, start_s: float, end_s: float):
         """``(dome entry, loss of signal, elevation, access point)`` of
         ``server`` for a world that runs from ``start_s`` to ``end_s`` (trace
-        seconds).
+        seconds), read from the samples of the run that contains ``start_s``.
 
         Loss of signal is the trace time at which the satellite leaves the
         dome, taken from the first sample of the window at which it is inside;
@@ -262,15 +337,22 @@ class Visibility:
         at ``start_s`` (samples are 2 s apart, so an entry is known to 2 s).
         Elevation and the AP flag are those of the sample in force at
         ``start_s``.
+
+        The sample in force at ``start_s`` is the satellite's last sample at or
+        before it, if it is less than one step (2 s) old.  It is read from the
+        file, as :meth:`Geometry.update_time` does, and not computed as a
+        multiple of 2 s, so a run that does not start on an even second is
+        read correctly.
         """
-        rows = self._samples.get(server)
+        times, rows = self._of(server, start_s)
         if not rows:
             return None, None, 0.0, False
-        first = math.floor(start_s / TOPOLOGY_STEP_S) * TOPOLOGY_STEP_S
-        i = bisect.bisect_left(self._times[server], first)
+        i = bisect.bisect_right(times, start_s) - 1
         elevation, access_point, los, entry = 0.0, False, None, None
-        if i < len(rows) and rows[i][0] == first:
+        if i >= 0 and times[i] > start_s - TOPOLOGY_STEP_S:
             elevation, access_point = rows[i][3], rows[i][4]
+        else:
+            i += 1                                  # no sample in force: start at the next one
         while i < len(rows) and rows[i][0] <= end_s:
             time, in_dome, sunset, _, _ = rows[i]
             if in_dome:
@@ -279,6 +361,13 @@ class Visibility:
             i += 1
         return entry, los, elevation, access_point
 
+    def in_view(self, start_s: float, end_s: float) -> List[str]:
+        """Names, sorted, of the satellites that are in the dome at some sample
+        of a world that runs from ``start_s`` to ``end_s``, among the samples of
+        the run that contains ``start_s``: those for which :meth:`window` gives
+        a loss of signal."""
+        return sorted(name for name in self._by_run
+                      if self.window(name, start_s, end_s)[1] is not None)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Geometry: where a request enters, and how far every satellite is from there
@@ -291,23 +380,42 @@ class Geometry:
     the network, and are held until the next update, as the simulator does."""
 
     def __init__(self, positions: Dict[str, Dict[float, Tuple[float, float, float]]],
-                 entries: Dict[int, str]):
-        self._positions = positions                 # server -> {update time: (x, y, z)}
+                 entries: Dict[int, str],
+                 by_run: Optional[List[Tuple[float, Dict[str, Dict[float, tuple]]]]] = None):
+        # One table per simulation run: the last update of a run has the same
+        # trace time as the first update of the next one, so a query reads only
+        # the run that contains its time (as Visibility does).  ``by_run`` is
+        # [(trace time at which the run begins, server -> {update time: (x, y, z)})];
+        # without it ``positions`` is taken as one run.
+        runs = by_run if by_run else [(-math.inf, positions)]
+        self._runs = sorted(((start, table, sorted({t for by_time in table.values() for t in by_time}))
+                             for start, table in runs), key=lambda run: run[0])
+        self._starts = [run[0] for run in self._runs]
         self._entries = entries                     # task id -> access point
-        # Every time at which the file has a topology update, over all runs.
-        self._updates = sorted({time for by_time in positions.values() for time in by_time})
+
+    def _run(self, time_s: float):
+        """``(positions, update times)`` of the run that contains ``time_s``."""
+        i = bisect.bisect_right(self._starts, time_s)
+        _, table, updates = self._runs[max(i - 1, 0)]
+        return table, updates
 
     @classmethod
     def load(cls, positions_path, entries_path) -> "Geometry":
-        positions: Dict[str, dict] = defaultdict(dict)
+        tables: Dict[str, Dict[str, dict]] = defaultdict(lambda: defaultdict(dict))
+        start: Dict[str, float] = {}
         with Path(positions_path).open(newline="", encoding="utf-8-sig") as handle:
             for row in csv.DictReader(handle):
-                positions[row["Server Name"].strip()][float(row["Time"])] = (
+                run, time = row.get("Run", "0"), float(row["Time"])
+                start[run] = min(time, start.get(run, time))
+                tables[run][row["Server Name"].strip()][time] = (
                     float(row["X [km]"]), float(row["Y [km]"]), float(row["Z [km]"]))
         with Path(entries_path).open(newline="", encoding="utf-8-sig") as handle:
             entries = {int(row["Task ID"]): row["Entry Server"].strip()
                        for row in csv.DictReader(handle)}
-        return cls(dict(positions), entries)
+        if len(set(start.values())) != len(start):
+            raise RealUnitsError(f"{positions_path}: two simulation runs begin at the same trace "
+                                 "time, so a request cannot be matched to its run")
+        return cls({}, entries, [(start[run], dict(table)) for run, table in tables.items()])
 
     @classmethod
     def for_worlds_dir(cls, worlds_dir) -> Optional["Geometry"]:
@@ -329,17 +437,18 @@ class Geometry:
 
     def update_time(self, time_s: float) -> Optional[float]:
         """The topology update in force at trace time ``time_s``: the last one
-        of the file at or before it (None before the first).  Taken from the
-        file, not computed as a multiple of the step, so a run that does not
-        start on a multiple of 2 s is read correctly."""
-        i = bisect.bisect_right(self._updates, time_s)
-        return self._updates[i - 1] if i else None
+        of the run that contains ``time_s``, at or before it (None before the
+        first).  Taken from the file, not computed as a multiple of the step,
+        so a run that does not start on a multiple of 2 s is read correctly."""
+        _, updates = self._run(time_s)
+        i = bisect.bisect_right(updates, time_s)
+        return updates[i - 1] if i else None
 
     def positions_at(self, time_s: float) -> Dict[str, Tuple[float, float, float]]:
         """Position of every satellite of the network at the update in force at
-        ``time_s`` (for diagnostics)."""
+        ``time_s``, in the run that contains ``time_s`` (for diagnostics)."""
         step = self.update_time(time_s)
-        return {name: by_time[step] for name, by_time in self._positions.items()
+        return {name: by_time[step] for name, by_time in self._run(time_s)[0].items()
                 if step in by_time}
 
     def distance_km(self, a: str, b: str, time_s: float) -> Optional[float]:
@@ -347,8 +456,9 @@ class Geometry:
         topology update in force at trace time ``time_s``; None if either is
         not in the network then."""
         step = self.update_time(time_s)
-        pa = self._positions.get(a, {}).get(step)
-        pb = self._positions.get(b, {}).get(step)
+        table, _ = self._run(time_s)
+        pa = table.get(a, {}).get(step)
+        pb = table.get(b, {}).get(step)
         if pa is None or pb is None:
             return None
         return math.dist(pa, pb)
@@ -363,7 +473,7 @@ class Geometry:
         entry = self.entry(task_id)
         if entry is None:
             return None
-        if self.update_time(time_s) not in self._positions.get(entry, {}):
+        if self.update_time(time_s) not in self._run(time_s)[0].get(entry, {}):
             # A request enters through a satellite of the network.  Without this
             # test a positions file that does not belong to the worlds would
             # silently leave every task without a link.
@@ -478,6 +588,16 @@ class BatteryTimeline:
             return max(values), "idle"
         return None, "unknown"
 
+    def largest(self, time_s: float) -> Optional[float]:
+        """The largest battery the log shows for any server in the run that
+        contains ``time_s`` (before a completion, or on a rejected row); None
+        if the run has no row.  Used for a satellite no row of the run names
+        (module docstring, "Which satellites a world has"): an upper value."""
+        begin, end = self._run(time_s)
+        values = [r[1] for rows in self._completed.values() for r in rows if begin <= r[0] < end]
+        values += [v for rows in self._idle.values() for t, v in rows if begin <= t < end]
+        return max(values) if values else None
+
     def in_progress(self, server: str, time_s: float) -> float:
         """Joules of the tasks ``server`` completed in this run that had arrived
         BEFORE and not ended at ``time_s``.  :meth:`at` does not subtract them, so
@@ -500,6 +620,7 @@ class RealWorld:
     cpu_power_w: float          # rho, joules per second of CPU
     start_s: float              # trace time of the world's first arrival
     delay_model: str = "constant"   # "geometry/<reach>" or "constant"
+    satellite_set: str = "named"    # one of SATELLITE_SETS
 
 
 def load_real_world(world_path: str, limit: Optional[int] = None,
@@ -509,7 +630,8 @@ def load_real_world(world_path: str, limit: Optional[int] = None,
                     batteries: Optional[BatteryTimeline] = None,
                     link_delay_s: Optional[float] = None,
                     geometry: Optional[Geometry] = None,
-                    reach: str = "neighbours") -> RealWorld:
+                    reach: str = "neighbours",
+                    satellites: str = "named") -> RealWorld:
     """Jobs and satellites of one world in real units (module docstring).
 
     ``limit`` keeps the first rows, as ``data_factory`` does.  ``cpu_power_w``
@@ -523,9 +645,18 @@ def load_real_world(world_path: str, limit: Optional[int] = None,
     pair that constant instead (seconds); with neither, the constant is the
     659 km of the estimated transfer model, an upper value (the results are
     sensitive to it, see literature_notes.md sections 17 and 18).
+    ``satellites`` (module docstring, "Which satellites a world has"): "named",
+    the servers the rows name, or "dome", every satellite in the dome during
+    the window according to ``visibility``.
     """
     if reach not in REACH:
         raise RealUnitsError(f"reach must be one of {REACH}, not {reach!r}")
+    if satellites not in SATELLITE_SETS:
+        raise RealUnitsError(f"satellites must be one of {SATELLITE_SETS}, not {satellites!r}")
+    if satellites == "dome" and visibility is None:
+        raise RealUnitsError(
+            "satellites='dome' takes the satellites of a world from visibility.csv, and there "
+            "is none next to the worlds directory (data_processing.realistic_trace writes it).")
     per_pair = geometry is not None and link_delay_s is None
     constant_s = _LINK_DELAY_S if link_delay_s is None else float(link_delay_s)
     rows = _load_csv_rows(world_path, limit)
@@ -541,6 +672,12 @@ def load_real_world(world_path: str, limit: Optional[int] = None,
     if not rho > 0.0:
         raise RealUnitsError("cpu_power_w must be positive")
     if batteries is None:
+        if satellites == "dome":
+            warnings.warn(
+                "satellites='dome' without the data set's battery timeline: every satellite this "
+                "file does not name gets the largest battery of the file. Pass batteries= "
+                "(BatteryTimeline.from_worlds over all worlds), as load_real_worlds does.",
+                RuntimeWarning, stacklevel=2)
         batteries = BatteryTimeline.from_worlds(
             [world_path], visibility.run_starts if visibility is not None else None)
 
@@ -558,6 +695,11 @@ def load_real_world(world_path: str, limit: Optional[int] = None,
     arrival_s = [n if n is not None else (s - start_s if s is not None else 0.0)
                  for s, n in zip(system, normalized)]
     end_s = start_s + max(arrival_s)
+    if visibility is not None and any(start_s < begin <= end_s for begin in visibility.run_starts[1:]):
+        # Visibility and Geometry read one run per query (the run of the time asked for).
+        raise RealUnitsError(f"{world_path}: the world runs from trace second {start_s:g} to "
+                             f"{end_s:g}, across the start of a simulation run; a world must lie "
+                             "inside one run")
 
     # ── jobs ──────────────────────────────────────────────────────────────────
     jobs = []
@@ -595,14 +737,28 @@ def load_real_world(world_path: str, limit: Optional[int] = None,
         jobs.append(job)
 
     # ── satellites ────────────────────────────────────────────────────────────
-    names = sorted({(row.get("Server Name") or "").strip() for row in rows} - {""})   # by name
-    if not names:
-        raise RealUnitsError(f"{world_path}: no row names a server")
+    dome = satellites == "dome"
+    if dome:
+        # Every satellite in view during the window, named by a row or not: the
+        # set no longer depends on what the original run did in the window
+        # [kaufman2011leakage]; NOVEL / HEURISTIC CHOICE, literature_notes.md section 22.
+        names = visibility.in_view(start_s, end_s)                                    # by name
+        if not names:
+            raise RealUnitsError(f"{world_path}: visibility.csv has no satellite in the dome "
+                                 "during this world. The file does not belong to these worlds.")
+    else:
+        names = sorted({(row.get("Server Name") or "").strip() for row in rows} - {""})   # by name
+        if not names:
+            raise RealUnitsError(f"{world_path}: no row names a server")
     link_rng = random.Random(None if seed is None else f"link-rate:{seed}")
-    satellites = []
+    sats = []
     for idx, name in enumerate(names):
-        battery, _ = batteries.at(name, start_s)
+        battery, how = batteries.at(name, start_s)
+        if how == "unknown" and dome:               # no row of the run names it: it ran nothing
+            battery = batteries.largest(start_s)
         battery = battery or 0.0
+        if dome and seed is not None:               # one generator per satellite: the rate of a
+            link_rng = random.Random(f"link-rate:{seed}:{name}")    # satellite ignores the others
 
         sat = Satellite()
         sat.id = idx
@@ -632,9 +788,9 @@ def load_real_world(world_path: str, limit: Optional[int] = None,
         sat.rejectedTasks = []
         sat.tasks = []
         sat.deadTasks = []
-        satellites.append(sat)
-    for sat in satellites:
-        sat.neighbors = [other.id for other in satellites if other.id != sat.id]
+        sats.append(sat)
+    for sat in sats:
+        sat.neighbors = [other.id for other in sats if other.id != sat.id]
 
     # ── propagation delay per pair, from the positions ───────────────────────
     if per_pair:
@@ -651,15 +807,17 @@ def load_real_world(world_path: str, limit: Optional[int] = None,
             job.linkDelay = 0.0                     # not read when linkDelays is set
 
     minute = float(max((job.arrivalTime for job in jobs), default=0))
-    return RealWorld(satellites=satellites, jobs=jobs, minute=minute,
+    return RealWorld(satellites=sats, jobs=jobs, minute=minute,
                      energy_rate=rho / MS_PER_S, cpu_power_w=rho, start_s=start_s,
-                     delay_model=f"geometry/{reach}" if per_pair else "constant")
+                     delay_model=f"geometry/{reach}" if per_pair else "constant",
+                     satellite_set=satellites)
 
 
 def load_real_worlds(world_paths: Sequence[str], limit: Optional[int] = None,
                      worlds_dir: Optional[str] = None, seeds: Optional[Sequence[int]] = None,
                      link_delay_s: Optional[float] = None,
-                     reach: str = "neighbours") -> List[RealWorld]:
+                     reach: str = "neighbours",
+                     satellites: str = "named") -> List[RealWorld]:
     """Every world of a data set, with one rho, one battery timeline, one
     visibility file and one geometry for all.  rho and the timeline are read
     from ALL the given worlds (training and test alike): they describe the
@@ -673,5 +831,6 @@ def load_real_worlds(world_paths: Sequence[str], limit: Optional[int] = None,
         world_paths, visibility.run_starts if visibility is not None else None)
     return [load_real_world(path, limit=limit, cpu_power_w=rho, visibility=visibility,
                             seed=None if seeds is None else seeds[i], batteries=batteries,
-                            link_delay_s=link_delay_s, geometry=geometry, reach=reach)
+                            link_delay_s=link_delay_s, geometry=geometry, reach=reach,
+                            satellites=satellites)
             for i, path in enumerate(world_paths)]

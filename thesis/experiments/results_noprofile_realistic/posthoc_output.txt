@@ -15,7 +15,15 @@ Per test run (independent units; descriptive, no test):
   test run 3: seeds [3, 8, 13, 18], mean C difference -0.0120
   test run 4: seeds [4, 9, 14, 19], mean C difference +0.0155
 
+POST HOC (after review): the test run as the unit
+  mean of the 5 run means +0.0055; t interval 95% [-0.0111, +0.0220]
+  bootstrap over the 5 runs (10000 resamples, seed 0): [-0.0048, +0.0155]  (only 5 units: a rough guide)
+  power of the planned test for a mean loss of 0.005: 0.22 (normal differences with the observed sd 0.0171, seeds treated as independent, 2000 simulations, seed 1)
+  power of the planned test for a mean loss of 0.01: 0.67 (normal differences with the observed sd 0.0171, seeds treated as independent, 2000 simulations, seed 1)
+
 Reproducibility: noleak C and tree identical to results_runfolds_realistic for 20 of 20 seeds
+noleak winners reading job.executionTime or sat.remainingEnergy: 20 of 20
+noprofile winners reading job.executionTime or sat.remainingEnergy: 18 of 20
 noleak winners reading one of the seven inputs: 17 of 20
   by input: job.ram 0, sat.elevationAngle 3, sat.latency 6, sat.bandwidth 3, sat.networkCapacity 5, sat.cpuCapacity 3, sat.loadRatio 2
 noprofile winners reading one of them (must be 0): 0

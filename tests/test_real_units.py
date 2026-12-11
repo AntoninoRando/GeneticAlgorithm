@@ -505,6 +505,303 @@ class Batteries(unittest.TestCase):
         self.assertTrue(120.5 < found.run_starts[0] < 120.6)
 
 
+class DomeSatellites(unittest.TestCase):
+    """satellites="dome": the satellites of a world come from the visibility
+    file, not from the rows (literature_notes.md section 22)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        # The world runs from trace second 100 to 103 and names A and B.
+        self.path = write_world(self.tmp.name, [
+            completed(1, 0.0, 0.2, "A", remaining=9000.0),
+            completed(2, 1.5, 0.1, "B", remaining=400.0, wait_s=0.3, size=215.0),
+            rejected(3, 2.0, 0.05, "B", remaining=7.0, size=21.5),
+            completed(4, 3.0, 0.4, "A", remaining=7000.0),
+        ])
+        # A: in the dome from the start.  B: named by the log, never in the dome.
+        # C: in the dome, never named.  D: enters at 102, never named.
+        # E: in the dome only after the world.
+        self.rows = [
+            [0, 100.0, "A", 56.0, "True", 40, "True", 495.0],
+            [0, 100.0, "B", 20.0, "False", 0, "False", 900.0],
+            [0, 102.0, "B", 21.0, "False", 0, "False", 890.0],
+            [0, 100.0, "C", 61.0, "True", 90, "False", 480.0],
+            [0, 100.0, "D", 39.0, "False", 0, "False", 700.0],
+            [0, 102.0, "D", 40.5, "True", 150, "False", 690.0],
+            [0, 100.0, "E", 30.0, "False", 0, "False", 800.0],
+            [0, 200.0, "E", 50.0, "True", 90, "False", 600.0],
+        ]
+        self.visibility = ru.Visibility.load(write_visibility(self.tmp.name, self.rows))
+
+    def load(self, **kw):
+        kw.setdefault("visibility", self.visibility)
+        kw.setdefault("batteries", ru.BatteryTimeline.from_worlds([self.path]))
+        return ru.load_real_world(self.path, cpu_power_w=RHO, **kw)
+
+    def test_without_the_data_set_s_timeline_there_is_a_warning(self):
+        with self.assertWarns(RuntimeWarning):
+            ru.load_real_world(self.path, cpu_power_w=RHO, visibility=self.visibility,
+                               satellites="dome")
+
+    def test_a_satellite_drained_in_an_earlier_window_keeps_its_battery(self):
+        # One run, two windows.  Window 0 (trace second 100) drains D; window 1
+        # (110) names only A.  D is in view in window 1: it is in the set with
+        # the 30 J the log gives it, not with a full battery.  N is named by no
+        # row of the run: it gets the largest battery the log shows.
+        first = write_world(self.tmp.name, [completed(1, 0.0, 0.2, "D", remaining=30.0)], "w0.csv")
+        second = write_world(self.tmp.name,
+                             [completed(2, 0.0, 0.2, "A", remaining=9000.0, start=110.0)], "w1.csv")
+        visibility = ru.Visibility.load(write_visibility(self.tmp.name, [
+            [0, 100.0, "D", 60.0, "True", 300, "False", 480.0],
+            [0, 110.0, "D", 60.0, "True", 290, "False", 480.0],
+            [0, 110.0, "A", 56.0, "True", 40, "False", 495.0],
+            [0, 110.0, "N", 50.0, "True", 80, "False", 600.0]]))
+        timeline = ru.BatteryTimeline.from_worlds([first, second], visibility.run_starts)
+        world = ru.load_real_world(second, cpu_power_w=RHO, visibility=visibility,
+                                   batteries=timeline, satellites="dome")
+        self.assertEqual({s.name: s.remainingEnergy for s in world.satellites},
+                         {"A": 10000.0, "D": 30.0, "N": 10000.0})
+
+    def test_the_window_starts_at_the_sample_in_force_at_the_first_arrival(self):
+        # The world runs from trace second 101 to 101.5; samples are 2 s apart,
+        # so the sample in force at its start is the one of second 100.
+        path = write_world(self.tmp.name, [
+            completed(1, 0.0, 0.2, "A", remaining=9000.0, start=101.0),
+            completed(2, 0.5, 0.2, "A", remaining=8000.0, start=101.0)], "odd.csv")
+        visibility = ru.Visibility.load(write_visibility(self.tmp.name, [
+            [0, 98.0, "G", 41.0, "True", 2, "False", 480.0],        # left before the world
+            [0, 100.0, "G", 39.0, "False", 0, "False", 480.0],
+            [0, 100.0, "F", 41.0, "True", 2, "False", 480.0],       # in the dome at 100 only
+            [0, 102.0, "F", 39.0, "False", 0, "False", 480.0],
+            [0, 100.0, "A", 56.0, "True", 40, "False", 495.0],
+            [0, 102.0, "H", 41.0, "True", 90, "False", 495.0]]))    # enters after the last arrival
+        world = ru.load_real_world(path, cpu_power_w=RHO, visibility=visibility, satellites="dome",
+                                   batteries=ru.BatteryTimeline.from_worlds([path]))
+        sats = {s.name: s for s in world.satellites}
+        self.assertEqual(sorted(sats), ["A", "F"])
+        self.assertEqual(sats["F"].operationalUntil, 1000.0)        # leaves at 102, 1 s after the start
+
+    def test_a_world_reads_only_the_samples_of_its_own_run(self):
+        # Run 0 ends at trace second 300, where run 1 begins: the file has a
+        # sample of each run at 300.  BOTH is a name the two runs share.
+        path = write_world(self.tmp.name,
+                           [completed(1, 0.0, 0.2, "NEW", remaining=9000.0, start=300.0)], "run1.csv")
+        visibility = ru.Visibility.load(write_visibility(self.tmp.name, [
+            [0, 298.0, "OLD", 60.0, "True", 50, "False", 480.0],
+            [0, 300.0, "OLD", 60.0, "True", 48, "False", 480.0],
+            [0, 300.0, "BOTH", 60.0, "True", 48, "False", 480.0],
+            [1, 300.0, "BOTH", 30.0, "False", 0, "False", 800.0],
+            [1, 300.0, "NEW", 56.0, "True", 40, "False", 495.0],
+            [1, 300.0, "TOO", 50.0, "True", 80, "False", 600.0]]))
+        self.assertEqual(visibility.run_starts, [298.0, 300.0])
+        world = ru.load_real_world(path, cpu_power_w=RHO, visibility=visibility, satellites="dome",
+                                   batteries=ru.BatteryTimeline.from_worlds([path], visibility.run_starts))
+        self.assertEqual([s.name for s in world.satellites], ["NEW", "TOO"])
+        self.assertEqual(visibility.in_view(298.0, 299.5), ["OLD"])
+        self.assertFalse(visibility.in_dome("OLD", 300.0))          # 300 belongs to run 1
+        self.assertTrue(visibility.in_dome("OLD", 300.0, 299.0))    # asked for the run of 299
+        self.assertTrue(visibility.in_dome("NEW", 300.0))
+        self.assertFalse(visibility.in_dome("BOTH", 300.0))
+        self.assertTrue(visibility.in_dome("BOTH", 300.0, 299.0))
+        # The same holds for the sunset of a satellite the rows name.
+        self.assertEqual(visibility.window("BOTH", 300.0, 303.0)[1], None)
+        self.assertEqual(visibility.window("BOTH", 298.5, 300.0)[1], 348.0)
+
+    def test_samples_need_not_lie_on_even_seconds(self):
+        # A run that starts on an odd second has its samples at 101, 103, ...
+        # The sample in force at 102.5 is the one of 101, as for the geometry.
+        path = write_world(self.tmp.name, [
+            completed(1, 0.0, 0.2, "A", remaining=9000.0, start=102.5),
+            completed(2, 0.4, 0.2, "A", remaining=8000.0, start=102.5)], "offgrid.csv")
+        visibility = ru.Visibility.load(write_visibility(self.tmp.name, [
+            [0, 101.0, "A", 56.0, "True", 40, "True", 495.0],
+            [0, 103.0, "A", 57.0, "True", 38, "False", 495.0],
+            [0, 101.0, "Y", 50.0, "True", 80, "False", 600.0],
+            [0, 103.0, "Y", 51.0, "True", 78, "False", 600.0],
+            [0, 99.0, "Z", 41.0, "True", 2, "False", 480.0],        # its last sample is 3.5 s old
+            [0, 103.0, "LATE", 41.0, "True", 90, "False", 480.0]])) # after the last arrival
+        self.assertEqual(visibility.in_view(102.5, 102.9), ["A", "Y"])
+        self.assertEqual(visibility.window("Y", 102.5, 102.9), (102.5, 181.0, 50.0, False))
+        self.assertEqual(visibility.window("A", 102.5, 102.9), (102.5, 141.0, 56.0, True))
+        self.assertEqual(visibility.window("Z", 102.5, 102.9), (None, None, 0.0, False))
+        world = ru.load_real_world(path, cpu_power_w=RHO, visibility=visibility, satellites="dome",
+                                   batteries=ru.BatteryTimeline.from_worlds([path]))
+        self.assertEqual([s.name for s in world.satellites], ["A", "Y"])
+
+    def test_a_time_before_the_first_run_reads_the_first_run(self):
+        visibility = ru.Visibility.load(write_visibility(self.tmp.name, [
+            [0, 298.0, "OLD", 60.0, "True", 50, "False", 480.0],
+            [1, 300.0, "NEW", 56.0, "True", 40, "False", 495.0]]))
+        self.assertTrue(visibility.in_dome("OLD", 298.0, 100.0))
+        self.assertFalse(visibility.in_dome("NEW", 300.0, 100.0))
+
+    def test_a_world_across_two_runs_is_refused(self):
+        path = write_world(self.tmp.name, [
+            completed(1, 0.0, 0.2, "OLD", remaining=9000.0, start=299.0),
+            completed(2, 1.5, 0.2, "OLD", remaining=8000.0, start=299.0)], "across.csv")
+        visibility = ru.Visibility.load(write_visibility(self.tmp.name, [
+            [0, 298.0, "OLD", 60.0, "True", 50, "False", 480.0],
+            [1, 300.0, "NEW", 56.0, "True", 40, "False", 495.0]]))
+        with self.assertRaisesRegex(ru.RealUnitsError, "inside one run"):
+            ru.load_real_world(path, cpu_power_w=RHO, visibility=visibility)
+
+    def test_two_runs_with_one_start_time_are_refused(self):
+        folder = Path(self.tmp.name)
+        with self.assertRaisesRegex(ru.RealUnitsError, "same trace time"):
+            ru.Visibility.load(write_visibility(self.tmp.name, [
+                [0, 300.0, "OLD", 60.0, "True", 50, "False", 480.0],
+                [1, 300.0, "NEW", 56.0, "True", 40, "False", 495.0]]))
+        with (folder / "positions.csv").open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerows([["Run", "Time", "Server Name", "X [km]", "Y [km]", "Z [km]"],
+                              [0, 300.0, "OLD", 0, 0, 0], [1, 300.0, "NEW", 100, 0, 0]])
+        with (folder / "entry_points.csv").open("w", newline="") as handle:
+            csv.writer(handle).writerows([["Task ID", "Entry Server"], [1, "NEW"]])
+        with self.assertRaisesRegex(ru.RealUnitsError, "same trace time"):
+            ru.Geometry.load(folder / "positions.csv", folder / "entry_points.csv")
+
+    def test_geometry_reads_only_the_updates_of_its_own_run(self):
+        folder = Path(self.tmp.name)
+        with (folder / "positions.csv").open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["Run", "Time", "Server Name", "X [km]", "Y [km]", "Z [km]"])
+            writer.writerows([[0, 298.0, "OLD", 0, 0, 0], [0, 300.0, "OLD", 0, 0, 0],
+                              [0, 300.0, "BOTH", 10, 0, 0],
+                              [1, 300.0, "NEW", 100, 0, 0], [1, 300.0, "BOTH", 500, 0, 0],
+                              [1, 302.0, "NEW", 100, 0, 0]])
+        with (folder / "entry_points.csv").open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerows([["Task ID", "Entry Server"], [1, "NEW"]])
+        geometry = ru.Geometry.load(folder / "positions.csv", folder / "entry_points.csv")
+        self.assertEqual(sorted(geometry.positions_at(300.5)), ["BOTH", "NEW"])
+        self.assertEqual(sorted(geometry.positions_at(300.0)), ["BOTH", "NEW"])   # 300 is run 1
+        self.assertEqual(geometry.positions_at(300.0)["BOTH"], (500.0, 0.0, 0.0))
+        self.assertEqual(sorted(geometry.positions_at(299.0)), ["OLD"])
+        self.assertIsNone(geometry.distance_km("OLD", "NEW", 300.5))
+        self.assertEqual(geometry.distance_km("BOTH", "NEW", 300.5), 400.0)
+        self.assertEqual((geometry.update_time(299.9), geometry.update_time(300.0)), (298.0, 300.0))
+        delays = geometry.link_delays_ms(1, 300.5, ["BOTH", "NEW", "OLD"])
+        self.assertEqual((delays[1], delays[2]), (-1.0, -1.0))      # itself; not in this run
+        self.assertAlmostEqual(delays[0], 400.0 / ru.SPEED_OF_LIGHT_KM_S * 1000.0)
+
+    def test_the_default_is_the_servers_the_rows_name(self):
+        world = self.load()
+        self.assertEqual([s.name for s in world.satellites], ["A", "B"])
+        self.assertEqual(world.satellite_set, "named")
+
+    def test_dome_is_every_satellite_in_view_during_the_window(self):
+        world = self.load(satellites="dome")
+        self.assertEqual([s.name for s in world.satellites], ["A", "C", "D"])
+        self.assertEqual([s.id for s in world.satellites], [0, 1, 2])
+        self.assertEqual(world.satellites[0].neighbors, [1, 2])
+        self.assertEqual(world.satellite_set, "dome")
+        self.assertEqual(self.visibility.in_view(100.0, 103.0), ["A", "C", "D"])
+
+    def test_sunset_and_entry_of_a_satellite_the_log_does_not_name(self):
+        sats = {s.name: s for s in self.load(satellites="dome").satellites}
+        self.assertEqual((sats["C"].operationalUntil, sats["C"].cpuBusyUntil), (90000.0, 0.0))
+        self.assertEqual((sats["D"].operationalUntil, sats["D"].cpuBusyUntil), (152000.0, 2000.0))
+        self.assertEqual(sats["C"].elevationAngle, 61.0)
+
+    def test_a_named_satellite_keeps_its_battery_and_an_unnamed_one_gets_the_largest(self):
+        sats = {s.name: s for s in self.load(satellites="dome").satellites}
+        # A: 9000 J left after a task of 0.2 s * 5000 J/s.  The largest battery
+        # the log shows is that 10000 J (B shows 900 J before its first task).
+        self.assertEqual(sats["A"].remainingEnergy, 10000.0)
+        self.assertEqual(sats["C"].remainingEnergy, 10000.0)
+        self.assertEqual(sats["D"].remainingEnergy, 10000.0)
+        timeline = ru.BatteryTimeline.from_worlds([self.path])
+        self.assertEqual(timeline.largest(100.0), 10000.0)
+        self.assertEqual(timeline.at("C", 100.0), (None, "unknown"))
+
+    def test_the_largest_battery_is_that_of_the_run(self):
+        paths = [write_world(self.tmp.name, [completed(1, 0.0, 0.2, "A", remaining=9000.0)],
+                             "run0.csv"),
+                 write_world(self.tmp.name, [rejected(2, 0.0, 0.05, "B", remaining=600.0, start=500.0)],
+                             "run1.csv")]
+        timeline = ru.BatteryTimeline.from_worlds(paths, run_starts=[100.0, 500.0])
+        self.assertEqual(timeline.largest(100.0), 10000.0)
+        self.assertEqual(timeline.largest(500.0), 600.0)
+        self.assertIsNone(ru.BatteryTimeline({}, {}).largest(0.0))
+
+    def test_the_link_rate_of_a_satellite_does_not_depend_on_the_others(self):
+        rate = {s.name: s.linkRate for s in self.load(satellites="dome", seed=7).satellites}
+        without_c = ru.Visibility.load(write_visibility(
+            self.tmp.name, [r for r in self.rows if r[2] != "C"]))
+        other = {s.name: s.linkRate
+                 for s in self.load(satellites="dome", seed=7, visibility=without_c).satellites}
+        self.assertEqual(sorted(other), ["A", "D"])
+        self.assertEqual((rate["A"], rate["D"]), (other["A"], other["D"]))
+        self.assertNotEqual(rate["A"], rate["C"])
+        self.assertNotEqual(rate["A"], self.load(satellites="dome", seed=8).satellites[0].linkRate)
+        for value in rate.values():
+            self.assertTrue(2150.0 <= value <= 3125.0)
+
+    def test_the_default_draws_the_link_rates_as_before(self):
+        import random
+        rng = random.Random("link-rate:7")
+        expected = [rng.uniform(2150.0, 3125.0) for _ in range(2)]
+        self.assertEqual([s.linkRate for s in self.load(seed=7).satellites], expected)
+
+    def test_pair_delays_cover_the_dome_satellites(self):
+        geometry = write_geometry(self.tmp.name, [
+            (100.0, "A", 0.0, 0.0, 0.0), (100.0, "C", 300.0, 0.0, 0.0),
+            (100.0, "D", 0.0, 400.0, 0.0), (100.0, "B", 5000.0, 0.0, 0.0),
+            (102.0, "A", 0.0, 0.0, 0.0), (102.0, "C", 300.0, 0.0, 0.0),
+            (102.0, "D", 0.0, 400.0, 0.0), (102.0, "B", 5000.0, 0.0, 0.0),
+        ], [(1, "A"), (2, "A"), (3, "A"), (4, "A")])
+        world = self.load(satellites="dome", geometry=geometry)
+        delays = world.jobs[0].linkDelays                  # A (the access point), C, D
+        self.assertEqual(len(delays), 3)
+        self.assertLess(delays[0], 0.0)
+        self.assertAlmostEqual(delays[1], 300.0 / ru.SPEED_OF_LIGHT_KM_S * 1000.0)
+        self.assertAlmostEqual(delays[2], 400.0 / ru.SPEED_OF_LIGHT_KM_S * 1000.0)
+
+    def test_the_online_decoder_can_use_a_satellite_the_log_does_not_name(self):
+        from scheduler import (FitnessEvaluator, SchedulerGP, SimulationSnapshot,
+                               buildTerminalRegistry)
+        # The access point is A: under the link rule "neighbours" it runs nothing
+        # itself, so every job goes to C or D, which no row names.
+        geometry = write_geometry(self.tmp.name, [
+            (t, name, x, 0.0, 0.0) for t in (100.0, 102.0)
+            for name, x in (("A", 0.0), ("C", 300.0), ("D", 400.0))
+        ], [(1, "A"), (2, "A"), (3, "A"), (4, "A")])
+        world = self.load(satellites="dome", geometry=geometry, seed=1)
+        snap = SimulationSnapshot(world.minute, world.satellites, world.jobs, world.energy_rate)
+        fe = FitnessEvaluator(buildTerminalRegistry())
+        fe.estimatedTransfer, fe.onlineDecoder = True, True
+        ga = SchedulerGP([], [], seed=0)
+        ga.initialize(populationSize=2, maxDepth=2, hoistRate=0.0)
+        placed = fe.schedule(ga.getPopulation()[0], snap)
+        self.assertEqual(len(placed), 4)
+        self.assertTrue(all(world.satellites[int(p[1])].name in ("C", "D") for p in placed))
+
+    def test_dome_needs_a_visibility_file(self):
+        with self.assertRaises(ru.RealUnitsError) as caught:
+            ru.load_real_world(self.path, cpu_power_w=RHO, satellites="dome")
+        self.assertIn("visibility.csv", str(caught.exception))
+
+    def test_a_visibility_file_of_other_worlds_is_an_error(self):
+        elsewhere = ru.Visibility.load(write_visibility(
+            self.tmp.name, [[0, 900.0, "A", 56.0, "True", 40, "False", 495.0]]))
+        with self.assertRaises(ru.RealUnitsError):
+            self.load(satellites="dome", visibility=elsewhere)
+
+    def test_an_unknown_set_is_refused(self):
+        with self.assertRaises(ru.RealUnitsError):
+            self.load(satellites="all")
+
+    def test_load_real_worlds_passes_the_set_on(self):
+        worlds = Path(self.tmp.name) / "worlds"
+        worlds.mkdir()
+        path = write_world(worlds, [completed(1, 0.0, 0.2, "A", remaining=9000.0)])
+        named = ru.load_real_worlds([path], worlds_dir=str(worlds), seeds=[1])[0]
+        dome = ru.load_real_worlds([path], worlds_dir=str(worlds), seeds=[1], satellites="dome")[0]
+        self.assertEqual([s.name for s in named.satellites], ["A"])
+        self.assertEqual([s.name for s in dome.satellites], ["A", "C"])     # the world is one instant
+
+
 class MainEndToEnd(unittest.TestCase):
     """main.py --real-units on worlds written here (no data/ needed)."""
 
@@ -542,6 +839,32 @@ class MainEndToEnd(unittest.TestCase):
         self.assertIn('Jobs scheduled: 100%', out)
         self.assertIn(' ms  |  Energy: 3750.0 J', out)
 
+    def test_dome_satellites(self):
+        write_visibility(self.tmp.name, [
+            [0, 100.0 + 10 * w, name, 56.0, "True", 400, "False", 495.0]
+            for w in range(2) for name in ("A", "B", "C")])
+        out = self.run_main(['--real-units', '--online-decoder', '--estimated-transfer',
+                             '--dome-satellites'])
+        self.assertIn('every satellite in view', out)
+        named = self.run_main(['--real-units', '--online-decoder', '--estimated-transfer'])
+        self.assertIn('those the log names', named)
+        # The worlds main.py builds really have the other satellites.
+        paths = sorted(str(p) for p in self.worlds.glob('world_*.csv'))
+        for dome, names in ((True, ['A', 'B', 'C']), (False, ['A', 'B'])):
+            context = self.main.real_units_context(paths, str(self.worlds), False,
+                                                   dome_satellites=dome)
+            sats = self.main.load_world(paths[0], 0, 1, real=context)[0]
+            self.assertEqual([s.name for s in sats], names)
+
+    def test_dome_satellites_needs_real_units_and_a_visibility_file(self):
+        import contextlib
+        import io
+        for extra, text in ((['--dome-satellites'], '--real-units'),
+                            (['--dome-satellites', '--real-units'], 'visibility.csv')):
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as caught:
+                self.run_main(extra)
+            self.assertIn(text, str(caught.exception))
+
     def test_real_units_says_what_is_missing(self):
         out = self.run_main(['--real-units'])
         self.assertIn('without --estimated-transfer', out)
@@ -558,6 +881,69 @@ class MainEndToEnd(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as caught:
             self.main.run_genetic_algorithm(config)
         self.assertIn('--real-units', str(caught.exception))
+
+
+class DomeEndToEnd(unittest.TestCase):
+    """A run with --dome-satellites, and formula_test.py rebuilding its worlds."""
+
+    def setUp(self):
+        import main
+        import formula_test
+        self.main, self.ft = main, formula_test
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.worlds = Path(self.tmp.name) / 'worlds'
+        self.worlds.mkdir()
+        # Four jobs of 1000 J per world.  A, the only satellite the log names,
+        # has 1100 J in the first world and 100 J in the second.  C is in view
+        # and named by no row: it gets the largest battery of the log, 1100 J.
+        # So C is 1/4 then 0 on the named set, and 2/4 then 1/4 with C.
+        for w in range(2):
+            start = 100.0 + 10 * w
+            write_world(self.worlds, [
+                completed(1, 0.0, 0.2, 'A', remaining=100.0, start=start),
+                rejected(2, 1.0, 0.2, 'A', remaining=100.0, start=start),
+                rejected(3, 2.0, 0.2, 'A', remaining=100.0, start=start),
+                rejected(4, 3.0, 0.2, 'A', remaining=100.0, start=start),
+            ], name=f'world_{w:03d}.csv')
+        write_visibility(self.tmp.name, [
+            [0, 100.0 + 10 * w, name, 56.0, "True", 400, "False", 495.0]
+            for w in range(2) for name in ("A", "C")])
+
+    def train(self, extra):
+        import contextlib
+        import io
+        config, _ = self.main.resolve_config(
+            ['--worlds-dir', str(self.worlds), '--generations', '3', '--population', '10',
+             '--max-depth', '3', '--seed', '1', '--print-every', '0', '--enable-metrics',
+             '--metrics-dir', self.tmp.name, '--metrics-prefix', 't', '--real-units',
+             '--online-decoder', '--estimated-transfer', *extra])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.main.run_genetic_algorithm(config)
+        return out.getvalue()
+
+    def test_the_two_sets_give_other_success_rates_here(self):
+        import re
+        rate = lambda text: re.search(r'Jobs scheduled: (\d+)%', text).group(1)   # noqa: E731
+        self.assertIn(rate(self.train([])), ('25', '0'))
+        self.assertIn(rate(self.train(['--dome-satellites'])), ('50', '25'))
+
+    def test_formula_test_rebuilds_the_worlds_of_a_dome_run(self):
+        import contextlib
+        import io
+        import formula_io
+        self.train(['--dome-satellites'])
+        log = Path(self.tmp.name) / 't_formulas.jsonl'
+        self.assertTrue(formula_io.read_log(log)["run"]["dome_satellites"])
+        out = Path(self.tmp.name) / 'out.json'
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = self.ft.main_cli(['--log', str(log), '--worlds', 'visited', '--out', str(out)])
+        result = json.loads(out.read_text(encoding='utf-8'))
+        # Every logged measurement is reproduced: with the named set it would not be.
+        self.assertEqual(code, 0)
+        self.assertTrue(result["check"]["valid"])
+        self.assertTrue(result["settings"]["dome_satellites"])
 
 
 REALISTIC = Path("data/realistic")
@@ -624,6 +1010,82 @@ class GeneratedData(unittest.TestCase):
                 self.assertGreaterEqual(size / 2150.0 + delay_s, logged - 1e-9)
                 checked += 1
         self.assertGreater(checked, 1000)
+
+    def test_dome_holds_every_named_satellite_and_more(self):
+        visibility = ru.Visibility.for_worlds_dir(str(REALISTIC / "worlds"))
+        timeline = ru.BatteryTimeline.from_worlds(self.paths, visibility.run_starts)
+        rho = ru.estimate_cpu_power_w(self.paths)
+        budget = self.report["scenario"]["initial_energy_j"]
+        more = 0
+        for path in self.paths[:30]:
+            kw = dict(cpu_power_w=rho, visibility=visibility, batteries=timeline, seed=1, limit=100)
+            named = ru.load_real_world(path, **kw)
+            dome = ru.load_real_world(path, satellites="dome", **kw)
+            in_dome = {s.name: s for s in dome.satellites}
+            for s in named.satellites:
+                self.assertIn(s.name, in_dome)
+                self.assertEqual(s.remainingEnergy, in_dome[s.name].remainingEnergy)
+                self.assertEqual(s.operationalUntil, in_dome[s.name].operationalUntil)
+            for s in dome.satellites:
+                self.assertTrue(0.0 < s.remainingEnergy <= budget + 1e-6)
+                self.assertGreater(s.operationalUntil, 0.0)
+                # The battery is the timeline's whenever a row of the run names
+                # the satellite, in this window or another.
+                value, kind = timeline.at(s.name, dome.start_s)
+                self.assertEqual(s.remainingEnergy,
+                                 timeline.largest(dome.start_s) if kind == "unknown" else value)
+            more += len(dome.satellites) - len(named.satellites)
+        self.assertGreater(more, 0)
+
+    @unittest.skipUnless((REALISTIC / "positions.csv").is_file(), "needs positions.csv")
+    def test_dome_at_a_run_boundary_holds_only_satellites_of_that_run(self):
+        # The last visibility sample of a run and the first of the next one have
+        # the same trace time; a world must read only its own run's.
+        visibility = ru.Visibility.for_worlds_dir(str(REALISTIC / "worlds"))
+        geometry = ru.Geometry.for_worlds_dir(str(REALISTIC / "worlds"))
+        timeline = ru.BatteryTimeline.from_worlds(self.paths, visibility.run_starts)
+        rho = ru.estimate_cpu_power_w(self.paths)
+        per_run = len(self.paths) // self.report["runs"]
+        for index in range(per_run, len(self.paths), per_run):       # first world of runs 1, 2, ...
+            world = ru.load_real_world(self.paths[index], cpu_power_w=rho, visibility=visibility,
+                                       batteries=timeline, seed=1, limit=100, satellites="dome")
+            self.assertGreaterEqual(world.start_s, visibility.run_starts[index // per_run])
+            in_network = geometry.positions_at(world.start_s + 4.0)
+            for s in world.satellites:
+                self.assertIn(s.name, in_network)
+
+    def test_the_stored_outputs_name_their_satellite_set(self):
+        from unittest import mock
+        sys.path.insert(0, str(Path("thesis/experiments").resolve()))
+        import run_experiments as rx
+        env = {rx.WORLDS_DIR_ENV: str(REALISTIC / "worlds"), rx.REAL_UNITS_ENV: "1"}
+        with mock.patch.dict(os.environ, env):
+            os.environ.pop(rx.SATELLITES_ENV, None)
+            self.assertIn("Satellites of a world: named.", rx.provenance())
+            with mock.patch.dict(os.environ, {rx.SATELLITES_ENV: "dome"}):
+                self.assertIn("Satellites of a world: dome.", rx.provenance())
+        # The audits of the default set pin it, whatever the environment says.
+        for script in ("results_online_inputs_realistic/leak_audit.py",
+                       "results_online_inputs_realistic/leak_audit_causes.py",
+                       "results_online_inputs_realistic/diagnostic.py",
+                       "results_online_fitness_realistic/headroom.py",
+                       "results_online_fitness_realistic/random_search.py"):
+            text = (Path("thesis/experiments") / script).read_text(encoding="utf-8")
+            self.assertIn('os.environ[rx.SATELLITES_ENV] = "named"', text, script)
+
+    def test_the_experiment_scripts_read_the_set_from_the_environment(self):
+        from unittest import mock
+        sys.path.insert(0, str(Path("thesis/experiments").resolve()))
+        import run_experiments as rx
+        env = {rx.WORLDS_DIR_ENV: str(REALISTIC / "worlds"), rx.REAL_UNITS_ENV: "1"}
+        with mock.patch.dict(os.environ, env):
+            os.environ.pop(rx.SATELLITES_ENV, None)
+            named = [len(s.satellites) for s in rx.load_all_worlds()[0]]
+            with mock.patch.dict(os.environ, {rx.SATELLITES_ENV: "dome"}):
+                dome = [len(s.satellites) for s in rx.load_all_worlds()[0]]
+            self.assertEqual(named, [len(s.satellites) for s in rx.load_all_worlds()[0]])
+        self.assertTrue(all(d >= n for d, n in zip(dome, named)))
+        self.assertGreater(sum(dome), sum(named))
 
     def test_values_are_physical(self):
         rho = ru.estimate_cpu_power_w(self.paths)

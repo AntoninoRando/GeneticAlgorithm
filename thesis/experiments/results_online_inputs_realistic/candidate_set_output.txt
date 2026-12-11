@@ -1,0 +1,50 @@
+python3 thesis/experiments/results_online_inputs_realistic/candidate_set.py
+Code: commit 34bd557 + uncommitted changes. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff. Satellites of a world: named and dome, each labelled below; link-rate seed of world i: 1000 + i.
+GENERATED data, real units, online decoder, estimated transfer; 150 worlds from 5 runs, 14359 jobs. Two problems, not two methods.
+
+== 1. The instances ==
+  named  satellites per world   9.89 (min 4, max 16); linked candidates per job  8.34 (jobs with none: 0); neighbours the simulator offers that are in the set 0.817; linked candidates that are not such a neighbour at arrival 0.048
+  dome   satellites per world  14.11 (min 8, max 22); linked candidates per job 10.17 (jobs with none: 0); neighbours the simulator offers that are in the set 1.000; linked candidates that are not such a neighbour at arrival 0.046
+  every named satellite is in the dome set, with the same battery, sunset and dome entry: 1484 of 1484
+  satellites only in the dome set: 632; battery from the log's timeline: after 605, before 16, idle 1, unknown 10 ('unknown' = no row of the run names it: it gets the largest battery the log shows for the run)
+  battery at the start, median: named satellites 41491 J (below 5 kJ: 0.245); satellites only in the dome set 323 J (below 5 kJ: 0.696)
+  that largest battery, per run: [100000.0] J
+  the link rate of a satellite is drawn again under 'dome' (one generator per satellite), so the two instances also differ in the rates of the satellites they share
+
+== 2. Hand-written rules: success rate C and response time R (ms), mean over worlds ==
+  rule                        C named   C dome     diff   median       +/0/-                           diff per run  R named   R dome  on unnamed
+  First feasible satellite     0.8704   0.8730  +0.0026  +0.0000    25/120/5 +0.0030 +0.0032 +0.0014 +0.0038 +0.0017    329.5    327.6       0.033
+  Earliest start               0.8704   0.8731  +0.0026  +0.0000    23/122/5 +0.0030 +0.0039 +0.0007 +0.0038 +0.0017    329.0    327.1       0.033
+  Least-loaded satellite       0.8672   0.8709  +0.0037  +0.0000    29/113/8 +0.0040 +0.0042 +0.0028 +0.0067 +0.0010    330.4    328.3       0.047
+  Most energy left             0.8809   0.8832  +0.0024  +0.0000    17/128/5 +0.0027 +0.0034 +0.0000 +0.0038 +0.0020    323.8    321.9       0.004
+  Fastest link                 0.8605   0.8636  +0.0030  +0.0000    38/89/23 +0.0036 +0.0018 +0.0009 +0.0029 +0.0060    332.1    330.1       0.027
+  named  order by mean C: Most energy left > Earliest start > First feasible satellite > Least-loaded satellite > Fastest link; best minus worst 0.0203
+  dome   order by mean C: Most energy left > Earliest start > First feasible satellite > Least-loaded satellite > Fastest link; best minus worst 0.0197
+  named  worlds in which all five rules have the same C: 64 of 150; 'Most energy left' strictly above the four others: 22
+  dome   worlds in which all five rules have the same C: 62 of 150; 'Most energy left' strictly above the four others: 22
+
+== 2b. Control: the named satellites with the link rates of the dome instance ==
+  rule                        C control               control - named (rates only)                         dome - control (added satellites only)
+  First feasible satellite       0.8701 -0.0002; 3/142/5; per run -0.0011 to +0.0003                  +0.0028; 23/126/1; per run +0.0013 to +0.0042
+  Earliest start                 0.8702 -0.0002; 3/142/5; per run -0.0011 to +0.0003                  +0.0028; 21/128/1; per run +0.0013 to +0.0042
+  Least-loaded satellite         0.8670 -0.0002; 3/142/5; per run -0.0014 to +0.0004                  +0.0039; 28/119/3; per run +0.0010 to +0.0067
+  Most energy left               0.8806 -0.0003; 2/143/5; per run -0.0014 to +0.0000                  +0.0027; 17/133/0; per run +0.0014 to +0.0039
+  Fastest link                   0.8604 -0.0002; 18/107/25; per run -0.0031 to +0.0044                  +0.0032; 25/124/1; per run +0.0017 to +0.0049
+
+== 2c. Counterfactual: the dome set with another battery for the satellites the window does not name ==
+  the 632 added satellites as logged: 440 below 5 kJ, 192 with 5 kJ or more, 78 above 50 kJ
+  rule                         C dome  C empty  worlds where empty differs from the control   C full  full - dome  C refilled  refilled - dome
+  First feasible satellite     0.8730   0.8701                                            0   0.9355      +0.0625      0.9355          +0.0625
+  Earliest start               0.8731   0.8702                                            0   0.9359      +0.0628      0.9359          +0.0628
+  Least-loaded satellite       0.8709   0.8670                                            0   0.9361      +0.0652      0.9361          +0.0652
+  Most energy left             0.8832   0.8806                                            0   0.9424      +0.0592      0.9424          +0.0592
+  Fastest link                 0.8636   0.8604                                            0   0.9290      +0.0654      0.9290          +0.0654
+  empty (0 J)                order by mean C: Most energy left > Earliest start > First feasible satellite > Least-loaded satellite > Fastest link; best minus worst 0.0202
+  full (largest of the run)  order by mean C: Most energy left > Least-loaded satellite > Earliest start > First feasible satellite > Fastest link; best minus worst 0.0134
+  refilled (below 5 kJ only) order by mean C: Most energy left > Least-loaded satellite > Earliest start > First feasible satellite > Fastest link; best minus worst 0.0134
+
+== 3. Upper bounds on C for any rule (means over worlds) ==
+  set     feasible alone  pooled batteries  battery bound  greedy packing  Most energy left  gap to the bound    gap below one job
+  named           0.9319            0.9295         0.9145          0.9001            0.8809            0.0337                  111
+  dome            0.9363            0.9353         0.9162          0.9012            0.8832            0.0330                  109
+  (battery bound and greedy packing: diagnostic.battery_bound; the packing ignores time and is not a schedule of the decoder; last column: worlds in which the rule is less than one job below the bound)

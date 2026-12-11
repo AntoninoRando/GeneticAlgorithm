@@ -1,0 +1,482 @@
+[
+ {
+  "seed": 0,
+  "fold": 0,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8739986693887168,
+   "R": 329.661478473735,
+   "E": 137295.83790557308,
+   "C_train": 0.8942953266935788,
+   "tree": "((MIN(ABS(job.imageSize), ABS(pair.transferEstimate)) * ((sat.energyReserved - job.imageSize) /? (job.imageSize + sat.remainingEnergy))) - MIN(ABS((sat.latency * sat.completedTasks)), ((sat.remainingEnergy * sat.loadRatio) - (sat.cpuBusyUntil * sat.loadRatio))))",
+   "size": 26
+  },
+  "rules": {
+   "First feasible satellite": 0.8572977035447098,
+   "Earliest start": 0.8576310368780431,
+   "Least-loaded satellite": 0.8575644549953744,
+   "Most energy left": 0.8736619690520164,
+   "Fastest link": 0.8470628535284771
+  },
+  "bound": 0.9201140335567126
+ },
+ {
+  "seed": 1,
+  "fold": 1,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8464808727512698,
+   "R": 316.95341150080384,
+   "E": 129464.14495810817,
+   "C_train": 0.9164955251436637,
+   "tree": "(ABS((job.executionTime * pair.transferEstimate)) * ABS(INV(sat.elevationAngle)))",
+   "size": 8
+  },
+  "rules": {
+   "First feasible satellite": 0.8395876002084572,
+   "Earliest start": 0.8382542668751239,
+   "Least-loaded satellite": 0.8320116607681433,
+   "Most energy left": 0.8559891469829483,
+   "Fastest link": 0.8261427705556162
+  },
+  "bound": 0.9159179052633228
+ },
+ {
+  "seed": 2,
+  "fold": 2,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.9292200450727551,
+   "R": 327.6000798336887,
+   "E": 140675.06505445816,
+   "C_train": 0.8724362776114261,
+   "tree": "ABS((pair.transferEstimate * (sat.remainingEnergy * sat.cpuCapacity)))",
+   "size": 6
+  },
+  "rules": {
+   "First feasible satellite": 0.9221447762555509,
+   "Earliest start": 0.9224781095888841,
+   "Least-loaded satellite": 0.9214530199831493,
+   "Most energy left": 0.9295282888003537,
+   "Fastest link": 0.9170077722600427
+  },
+  "bound": 0.9663956723128986
+ },
+ {
+  "seed": 3,
+  "fold": 3,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8718771230193181,
+   "R": 312.36151789144486,
+   "E": 133168.4586194172,
+   "C_train": 0.8951935064002763,
+   "tree": "(sat.remainingEnergy * pair.transferEstimate)",
+   "size": 3
+  },
+  "rules": {
+   "First feasible satellite": 0.8698177574336367,
+   "Earliest start": 0.870870389012584,
+   "Least-loaded satellite": 0.8632838203933378,
+   "Most energy left": 0.8712037223459174,
+   "Fastest link": 0.8578419033758096
+  },
+  "bound": 0.9012649222291933
+ },
+ {
+  "seed": 4,
+  "fold": 4,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.872214782747902,
+   "R": 342.8579987978882,
+   "E": 135117.49766251163,
+   "C_train": 0.8763014736898572,
+   "tree": "ABS((((sat.latency + job.executionTime) - MAX(sat.cpuCapacity, job.executionTime)) + (ABS(sat.remainingEnergy) * ABS(pair.transferEstimate))))",
+   "size": 14
+  },
+  "rules": {
+   "First feasible satellite": 0.8629495094527976,
+   "Earliest start": 0.8629495094527976,
+   "Least-loaded satellite": 0.8615427125013636,
+   "Most energy left": 0.8738711401362182,
+   "Fastest link": 0.8546882230034846
+  },
+  "bound": 0.9439123772496203
+ },
+ {
+  "seed": 5,
+  "fold": 0,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8733286357186832,
+   "R": 330.2859011559125,
+   "E": 137223.988566523,
+   "C_train": 0.8953438554594989,
+   "tree": "(ABS((sat.completedTasks + sat.remainingEnergy)) * ABS((pair.transferEstimate * job.arrivalTime)))",
+   "size": 9
+  },
+  "rules": {
+   "First feasible satellite": 0.8572977035447098,
+   "Earliest start": 0.8576310368780431,
+   "Least-loaded satellite": 0.8575644549953744,
+   "Most energy left": 0.8736619690520164,
+   "Fastest link": 0.8470628535284771
+  },
+  "bound": 0.9201140335567126
+ },
+ {
+  "seed": 6,
+  "fold": 1,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8461262628221918,
+   "R": 317.0410728229482,
+   "E": 129457.32424090433,
+   "C_train": 0.9164955251436637,
+   "tree": "((MIN(MIN(sat.networkCapacity, pair.transferEstimate), (sat.completedTasks - sat.energyReserved)) + (MIN(sat.cpuBusyUntil, sat.elevationAngle) /? (sat.networkBusyUntil - pair.transferEstimate))) /? -(-(INV(sat.cpuBusyUntil))))",
+   "size": 20
+  },
+  "rules": {
+   "First feasible satellite": 0.8395876002084572,
+   "Earliest start": 0.8382542668751239,
+   "Least-loaded satellite": 0.8320116607681433,
+   "Most energy left": 0.8559891469829483,
+   "Fastest link": 0.8261427705556162
+  },
+  "bound": 0.9159179052633228
+ },
+ {
+  "seed": 7,
+  "fold": 2,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.9295282888003537,
+   "R": 326.1233375819175,
+   "E": 140305.84300087235,
+   "C_train": 0.8719797558722956,
+   "tree": "((sat.remainingEnergy * job.executionTime) - (sat.bandwidth * sat.completedTasks))",
+   "size": 7
+  },
+  "rules": {
+   "First feasible satellite": 0.9221447762555509,
+   "Earliest start": 0.9224781095888841,
+   "Least-loaded satellite": 0.9214530199831493,
+   "Most energy left": 0.9295282888003537,
+   "Fastest link": 0.9170077722600427
+  },
+  "bound": 0.9663956723128986
+ },
+ {
+  "seed": 8,
+  "fold": 3,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8715370556792507,
+   "R": 312.0543495793625,
+   "E": 133209.40873237915,
+   "C_train": 0.8952277146950649,
+   "tree": "(MIN(MIN(INV(sat.cpuBusyUntil), MAX(job.arrivalTime, sat.cpuBusyUntil)), (INV(job.executionTime) /? MAX(sat.cpuBusyUntil, sat.networkBusyUntil))) /? ABS(-((pair.transferEstimate /? sat.remainingEnergy))))",
+   "size": 19
+  },
+  "rules": {
+   "First feasible satellite": 0.8698177574336367,
+   "Earliest start": 0.870870389012584,
+   "Least-loaded satellite": 0.8632838203933378,
+   "Most energy left": 0.8712037223459174,
+   "Fastest link": 0.8578419033758096
+  },
+  "bound": 0.9012649222291933
+ },
+ {
+  "seed": 9,
+  "fold": 4,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8718814494145687,
+   "R": 343.06912184905775,
+   "E": 135097.6443693239,
+   "C_train": 0.876844951950727,
+   "tree": "(((sat.remainingEnergy + sat.completedTasks) * (job.imageSize * sat.cpuBusyUntil)) /? MAX(MIN(job.arrivalTime, job.disk), (job.arrivalTime /? pair.transferEstimate)))",
+   "size": 15
+  },
+  "rules": {
+   "First feasible satellite": 0.8629495094527976,
+   "Earliest start": 0.8629495094527976,
+   "Least-loaded satellite": 0.8615427125013636,
+   "Most energy left": 0.8738711401362182,
+   "Fastest link": 0.8546882230034846
+  },
+  "bound": 0.9439123772496203
+ },
+ {
+  "seed": 10,
+  "fold": 0,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8736619690520164,
+   "R": 329.8600284638341,
+   "E": 137234.77268001094,
+   "C_train": 0.8938003771986291,
+   "tree": "((sat.remainingEnergy - sat.completedTasks) /? (sat.elevationAngle + sat.completedTasks))",
+   "size": 7
+  },
+  "rules": {
+   "First feasible satellite": 0.8572977035447098,
+   "Earliest start": 0.8576310368780431,
+   "Least-loaded satellite": 0.8575644549953744,
+   "Most energy left": 0.8736619690520164,
+   "Fastest link": 0.8470628535284771
+  },
+  "bound": 0.9201140335567126
+ },
+ {
+  "seed": 11,
+  "fold": 1,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8519539814983148,
+   "R": 311.55854305870383,
+   "E": 128502.53263045428,
+   "C_train": 0.9164742598592406,
+   "tree": "ABS((-(sat.remainingEnergy) * pair.transferEstimate))",
+   "size": 5
+  },
+  "rules": {
+   "First feasible satellite": 0.8395876002084572,
+   "Earliest start": 0.8382542668751239,
+   "Least-loaded satellite": 0.8320116607681433,
+   "Most energy left": 0.8559891469829483,
+   "Fastest link": 0.8261427705556162
+  },
+  "bound": 0.9159179052633228
+ },
+ {
+  "seed": 12,
+  "fold": 2,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.9291949554670204,
+   "R": 326.2769669310417,
+   "E": 140292.59604992883,
+   "C_train": 0.8719312271063755,
+   "tree": "ABS(((pair.transferEstimate * sat.completedTasks) + (sat.remainingEnergy + job.disk)))",
+   "size": 8
+  },
+  "rules": {
+   "First feasible satellite": 0.9221447762555509,
+   "Earliest start": 0.9224781095888841,
+   "Least-loaded satellite": 0.9214530199831493,
+   "Most energy left": 0.9295282888003537,
+   "Fastest link": 0.9170077722600427
+  },
+  "bound": 0.9663956723128986
+ },
+ {
+  "seed": 13,
+  "fold": 3,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8708528451529349,
+   "R": 311.73765700032567,
+   "E": 132883.21069829227,
+   "C_train": 0.8947804629220153,
+   "tree": "MIN(MAX(job.executionTime, sat.networkCapacity), (sat.remainingEnergy /? sat.elevationAngle))",
+   "size": 7
+  },
+  "rules": {
+   "First feasible satellite": 0.8698177574336367,
+   "Earliest start": 0.870870389012584,
+   "Least-loaded satellite": 0.8632838203933378,
+   "Most energy left": 0.8712037223459174,
+   "Fastest link": 0.8578419033758096
+  },
+  "bound": 0.9012649222291933
+ },
+ {
+  "seed": 14,
+  "fold": 4,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8715274975245343,
+   "R": 342.2872557473496,
+   "E": 134893.98543460344,
+   "C_train": 0.8752913726797564,
+   "tree": "(ABS(sat.remainingEnergy) * (sat.elevationAngle + job.ram))",
+   "size": 6
+  },
+  "rules": {
+   "First feasible satellite": 0.8629495094527976,
+   "Earliest start": 0.8629495094527976,
+   "Least-loaded satellite": 0.8615427125013636,
+   "Most energy left": 0.8738711401362182,
+   "Fastest link": 0.8546882230034846
+  },
+  "bound": 0.9439123772496203
+ },
+ {
+  "seed": 15,
+  "fold": 0,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8739953023853498,
+   "R": 329.81542651047437,
+   "E": 137253.566945046,
+   "C_train": 0.8937795438652959,
+   "tree": "(((MAX(job.disk, sat.remainingEnergy) - ABS(job.executionTime)) + ABS((sat.remainingEnergy /? job.executionTime))) + (MIN(INV(sat.elevationAngle), MIN(sat.cpuCapacity, sat.cpuCapacity)) /? (ABS(sat.networkCapacity) - (job.imageSize /? sat.bandwidth))))",
+   "size": 25
+  },
+  "rules": {
+   "First feasible satellite": 0.8572977035447098,
+   "Earliest start": 0.8576310368780431,
+   "Least-loaded satellite": 0.8575644549953744,
+   "Most energy left": 0.8736619690520164,
+   "Fastest link": 0.8470628535284771
+  },
+  "bound": 0.9201140335567126
+ },
+ {
+  "seed": 16,
+  "fold": 1,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8556280358718372,
+   "R": 309.6674552817663,
+   "E": 128453.5266887705,
+   "C_train": 0.9165005756487142,
+   "tree": "(((job.executionTime - sat.completedTasks) * sat.remainingEnergy) - ABS(-(sat.energyReserved)))",
+   "size": 9
+  },
+  "rules": {
+   "First feasible satellite": 0.8395876002084572,
+   "Earliest start": 0.8382542668751239,
+   "Least-loaded satellite": 0.8320116607681433,
+   "Most energy left": 0.8559891469829483,
+   "Fastest link": 0.8261427705556162
+  },
+  "bound": 0.9159179052633228
+ },
+ {
+  "seed": 17,
+  "fold": 2,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.9292200450727551,
+   "R": 327.6000798336887,
+   "E": 140675.06505445816,
+   "C_train": 0.8724362776114261,
+   "tree": "(pair.transferEstimate * (sat.remainingEnergy - sat.latency))",
+   "size": 5
+  },
+  "rules": {
+   "First feasible satellite": 0.9221447762555509,
+   "Earliest start": 0.9224781095888841,
+   "Least-loaded satellite": 0.9214530199831493,
+   "Most energy left": 0.9295282888003537,
+   "Fastest link": 0.9170077722600427
+  },
+  "bound": 0.9663956723128986
+ },
+ {
+  "seed": 18,
+  "fold": 3,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.8712037223459174,
+   "R": 312.49684984065783,
+   "E": 133165.45996600628,
+   "C_train": 0.8946935064002762,
+   "tree": "MAX(((job.ram - pair.transferEstimate) - job.imageSize), (sat.remainingEnergy * MAX(pair.transferEstimate, sat.cpuBusyUntil)))",
+   "size": 11
+  },
+  "rules": {
+   "First feasible satellite": 0.8698177574336367,
+   "Earliest start": 0.870870389012584,
+   "Least-loaded satellite": 0.8632838203933378,
+   "Most energy left": 0.8712037223459174,
+   "Fastest link": 0.8578419033758096
+  },
+  "bound": 0.9012649222291933
+ },
+ {
+  "seed": 19,
+  "fold": 4,
+  "split": "runfolds",
+  "n_train": 20,
+  "n_test": 30,
+  "trees": 1500,
+  "random": {
+   "C": 0.872214782747902,
+   "R": 342.8579987978882,
+   "E": 135117.49766251163,
+   "C_train": 0.8763014736898572,
+   "tree": "(((-(sat.completedTasks) - MAX(sat.completedTasks, sat.networkBusyUntil)) * (-(job.disk) /? MAX(sat.latency, sat.completedTasks))) + (ABS(INV(pair.transferEstimate)) /? -((sat.remainingEnergy - job.disk))))",
+   "size": 22
+  },
+  "rules": {
+   "First feasible satellite": 0.8629495094527976,
+   "Earliest start": 0.8629495094527976,
+   "Least-loaded satellite": 0.8615427125013636,
+   "Most energy left": 0.8738711401362182,
+   "Fastest link": 0.8546882230034846
+  },
+  "bound": 0.9439123772496203
+ }
+]

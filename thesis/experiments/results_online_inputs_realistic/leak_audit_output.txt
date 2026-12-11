@@ -1,0 +1,52 @@
+python3 thesis/experiments/results_online_inputs_realistic/leak_audit.py
+Code: commit 34bd557 + uncommitted changes. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff. Satellites of a world: named.
+GENERATED data, real units, online decoder; 150 worlds, 14359 jobs, 1484 satellites
+
+== A. Job values against the logged status (positive = completed in the log) ==
+  10326 completed, 4033 rejected
+  job.arrivalTime (input)            pooled AUC 0.493; per world: median 0.466, quartiles 0.409 to 0.557 (150 worlds with both classes)
+  job.imageSize (input)              pooled AUC 0.433; per world: median 0.406, quartiles 0.315 to 0.470 (150 worlds with both classes)
+  job.executionTime (input)          pooled AUC 0.573; per world: median 0.656, quartiles 0.508 to 0.780 (150 worlds with both classes)
+  Job.deadline (decoder)             pooled AUC 0.554; per world: median 0.612, quartiles 0.480 to 0.734 (150 worlds with both classes)
+  Job.energy (decoder)               pooled AUC 0.573; per world: median 0.657, quartiles 0.509 to 0.780 (150 worlds with both classes)
+  number of linked candidates        pooled AUC 0.705; per world: median 0.500, quartiles 0.500 to 0.517 (150 worlds with both classes)
+  job.executionTime within one task type (pooled):
+    CPU_Intensive           3918 completed,  1098 rejected: AUC 0.523; median 344 ms completed, 324 ms rejected
+    CPU_and_Data_Intensive  2198 completed,  1292 rejected: AUC 0.613; median 400 ms completed, 256 ms rejected
+    Generic_Service         4210 completed,  1643 rejected: AUC 0.673; median 39 ms completed, 15 ms rejected
+  jobs at the 1 ms floor of the execution time: 206, of which completed 0 and rejected 206
+
+== B. Satellite values at the start of the world (positive = the logged run completed a job on it within the world's rows) ==
+  1194 satellites with a completed row, 290 without
+  sat.remainingEnergy (input)        pooled AUC 0.633; per world: median 0.571, quartiles 0.154 to 0.750 (137 worlds with both classes)
+  sat.elevationAngle (input)         pooled AUC 0.434; per world: median 0.389, quartiles 0.200 to 0.667 (137 worlds with both classes)
+  sat.bandwidth (input)              pooled AUC 0.481; per world: median 0.500, quartiles 0.278 to 0.733 (137 worlds with both classes)
+  sat.cpuBusyUntil (input)           pooled AUC 0.501; per world: median 0.500, quartiles 0.500 to 0.562 (137 worlds with both classes)
+  Satellite.operationalUntil (decoder) pooled AUC 0.518; per world: median 0.571, quartiles 0.333 to 0.722 (137 worlds with both classes)
+  access-point flag (not read)       pooled AUC 0.384; per world: median 0.286, quartiles 0.167 to 0.521 (137 worlds with both classes)
+
+== C. Jobs completed in the log: the satellite the logged run chose against the job's other linked candidates ==
+  10318 completed jobs with at least two linked candidates; logged satellite not in the world 0, in the world but not linked 0; chance of picking it at random 0.126
+  sat.remainingEnergy (at the start)     P(logged choice > another candidate) 0.657; strictly the largest in 0.163 of the jobs, strictly the smallest in 0.034
+  sat.elevationAngle                     P(logged choice > another candidate) 0.410; strictly the largest in 0.080 of the jobs, strictly the smallest in 0.163
+  sat.bandwidth (drawn at random)        P(logged choice > another candidate) 0.500; strictly the largest in 0.124 of the jobs, strictly the smallest in 0.125
+  sat.cpuBusyUntil (at the start)        P(logged choice > another candidate) 0.499; strictly the largest in 0.048 of the jobs, strictly the smallest in 0.000
+  pair.transferEstimate                  P(logged choice > another candidate) 0.479; strictly the largest in 0.113 of the jobs, strictly the smallest in 0.148
+  Satellite.operationalUntil (decoder)   P(logged choice > another candidate) 0.580; strictly the largest in 0.179 of the jobs, strictly the smallest in 0.084
+
+== D. The satellites of a world are the servers its rows name: against the neighbours the simulator offers ==
+  per job: neighbours of its access point in the dome (what the simulator offers) mean 9.70; of them in the world's set 7.93 (0.817); linked candidates the decoder offers 8.34
+  jobs whose every true neighbour is in the world's set: 5688 of 14359
+  linked candidates that are NOT a neighbour in the dome when the job arrives: 5803 of 119706 (0.048)
+  satellites offered by the simulator to some job of a world but absent from its set: mean 2.19 per world (the sets hold 9.89 satellites on average); worlds with none missing: 49 of 150
+  battery of the missing satellites at the start of the world, by how the timeline of the whole data set would obtain it: after 328, unknown 1
+  true neighbours per job, completed in the log 10.31, rejected 8.15; AUC 0.693
+
+== E. Hand-written rules against the log ==
+  rule                       accepted of the jobs completed / rejected in the log    sent to the logged satellite (of the accepted jobs completed in the log)
+  First feasible satellite   0.973 / 0.604                                              0.253
+  Earliest start             0.974 / 0.603                                              0.253
+  Least-loaded satellite     0.970 / 0.602                                              0.242
+  Most energy left           0.984 / 0.614                                              0.289
+  Fastest link               0.963 / 0.594                                              0.229
+  (chance of the logged satellite among the linked candidates: 0.126)

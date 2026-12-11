@@ -145,6 +145,10 @@ def create_jobs_from_csv(
         execution_raw = row["execution_raw"] if row["execution_raw"] is not None else (execution_min + execution_max) / 2.0
         transfer_raw = row["transfer_raw"] if row["transfer_raw"] is not None else (transfer_min + transfer_max) / 2.0
         image_raw = row["image_raw"] if row["image_raw"] is not None else (image_min + image_max) / 2.0
+        # Rejected rows log no queue length, so every rejected task gets the
+        # midpoint and job.ram marks the outcome: main.py leaves job.ram out of
+        # the terminal set by default [kaufman2011leakage] (heuristic choice,
+        # thesis/literature_notes.md section 20).
         queue_raw = row["queue_raw"] if row["queue_raw"] is not None else (queue_min + queue_max) / 2.0
 
         execution_time = int(round(_rescale(execution_raw, execution_min, execution_max, 5.0, 30.0)))
@@ -344,6 +348,12 @@ def create_satellites_from_csv(
             sat.latency = _rescale(profile["transfer_mean"], transfer_min, transfer_max, 8.0, 70.0) * 0.2
             sat.bandwidth = _rescale(profile["transfer_mean"], transfer_min, transfer_max, 220.0, 50.0) * 0.2
 
+        # 45.0 (without the * 0.2 of the other branch) for a server with no row
+        # that logs a queue length, i.e. no completed row on the data used: the
+        # value marks the servers the original run never used.  These satellite
+        # fields are means over logged outcomes, so main.py leaves them out of
+        # the terminal set by default [kaufman2011leakage] (heuristic choice,
+        # thesis/literature_notes.md section 20).
         if profile["queue_mean"] is None:
             sat.elevationAngle = 45.0
         else:

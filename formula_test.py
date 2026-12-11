@@ -272,12 +272,14 @@ def excluded_inputs(header: dict, names: Sequence[str]) -> Tuple[List[str], Opti
     if "excluded_terminals" in header:
         return list(header["excluded_terminals"]), None
     import main
+    # Such a log predates the seven profile inputs being left out (2026-12-11,
+    # main.PROFILE_INPUTS), so they count as drawable.
     idx = main.excluded_terminal_indices(estimated_transfer=bool(header.get("estimated_transfer")),
-                                         real_units=bool(header.get("real_units")))
+                                         profile_inputs=True)
     return ([names[i] for i in idx],
-            "This log does not record the inputs the run left out; assumed the defaults of "
-            "main.py (no --hop-count-input, no --transfer-time-input, no --profile-inputs, no "
-            "constant pruning).")
+            "This log does not record the inputs the run left out, so they are unknown. "
+            "Assumed: hop count and transfer time left out, no constant pruning, and the seven "
+            "profile inputs drawable (they were left out only after logs recorded the list).")
 
 
 def terminals_of(tree: dict) -> set:
@@ -464,8 +466,13 @@ def run(args) -> dict:
     if header.get("real_units"):
         # pair_delay: as the run had it (a run from before the per-pair delay has
         # no such key and used the constant).
-        real = main.real_units_context(paths, header["worlds_dir"], bool(header.get("demo")),
-                                       pair_delay=bool(header.get("pair_delay")))
+        from data_processing.real_units import RealUnitsError
+        try:
+            real = main.real_units_context(paths, header["worlds_dir"], bool(header.get("demo")),
+                                           pair_delay=bool(header.get("pair_delay")),
+                                           dome_satellites=bool(header.get("dome_satellites")))
+        except (RealUnitsError, FileNotFoundError) as error:
+            raise SystemExit(f"The worlds of this run cannot be rebuilt: {error}")
         if header.get("pair_delay") and real["geometry"] is None:
             raise SystemExit("The run used a propagation delay per pair, but positions.csv and "
                              "entry_points.csv are not next to the worlds directory.")
@@ -523,6 +530,7 @@ def run(args) -> dict:
             "provenance": provenance(scheduler, paths),
             "settings": {k: header.get(k) for k in (
                 "worlds_dir", "demo", "csv_row_limit", "worlds_per_eval", "real_units",
+                "dome_satellites",
                 "online_decoder", "pair_delay", "estimated_transfer", "track_busy_until",
                 "earliest_free_tie_break")},
             "excluded_terminals": excluded,

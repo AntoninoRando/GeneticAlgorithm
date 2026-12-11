@@ -1,0 +1,27 @@
+seeds paired: 20 (0..19); split ['runfolds']; test worlds per seed [30]
+noprofile         C median 0.2264 [IQR 0.2190, 0.2619]  R median 14.1076 [IQR 13.9464, 14.3074]  E median 157.1500 [IQR 149.6333, 175.1000]
+noprofile_nodec   C median 0.2095 [IQR 0.1998, 0.2380]  R median 14.1798 [IQR 14.1130, 15.0381]  E median 157.0000 [IQR 149.4333, 174.2500]
+
+Paired by seed: noprofile_nodec - noprofile
+  C: median diff -0.0245, Walsh median -0.0219, mean -0.0196 [bootstrap 95% -0.0323, -0.0058], 16 lower / 4 higher / 0 equal, signed-rank p = 0.0167
+  R: median diff +0.1605, Walsh median +0.2246, mean +0.3016 [bootstrap 95% +0.1307, +0.4802], 3 lower / 17 higher / 0 equal, signed-rank p = 0.0005
+  E: median diff +0.1333, Walsh median +0.2167, mean +0.3517 [bootstrap 95% -0.3700, +1.1117], 9 lower / 11 higher / 0 equal, signed-rank p = 0.5397
+  Holm over C, R, E [holm1979simple]: C 0.0334, R 0.0014, E 0.5397
+
+The test run as the unit (planned; no test with 5 units):
+  test run 0: seeds [0, 5, 10, 15], mean C difference -0.0295
+  test run 1: seeds [1, 6, 11, 16], mean C difference -0.0289
+  test run 2: seeds [2, 7, 12, 17], mean C difference -0.0181
+  test run 3: seeds [3, 8, 13, 18], mean C difference +0.0186
+  test run 4: seeds [4, 9, 14, 19], mean C difference -0.0399
+  mean of the 5 run means -0.0196; t interval 95% [-0.0477, +0.0086]
+  bootstrap over the 5 runs (10000 resamples, seed 0): [-0.0336, -0.0004]  (rough guide)
+
+Reproducibility: noprofile C and tree identical to results_noprofile_realistic for 20 of 20 seeds
+
+Inputs read by the winners (substring count on the tree text):
+  noprofile: job.arrivalTime 20, job.disk 4, job.imageSize 2, job.executionTime 17, sat.completedTasks 5, sat.cpuBusyUntil 4, sat.networkBusyUntil 3, sat.energyReserved 4, sat.remainingEnergy 10
+    single-leaf winners 2; job.arrivalTime alone 2
+  noprofile_nodec: job.arrivalTime 20, job.disk 13, job.imageSize 10, sat.completedTasks 5, sat.networkBusyUntil 4, sat.energyReserved 3
+    single-leaf winners 5; job.arrivalTime alone 5
+noprofile_nodec winners reading a removed input (must be 0): 0

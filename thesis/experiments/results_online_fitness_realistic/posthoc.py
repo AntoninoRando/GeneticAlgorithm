@@ -3,7 +3,9 @@ online decoder, paired by seed (same initial population, training set and test r
 
     python3 thesis/experiments/results_online_fitness_realistic/posthoc.py
 
-Reads ablation.json and baselines.json in this folder; standard library only.
+Reads ablation.json and baselines.json in this folder.  The helpers are standard
+library only; main() also imports mann_whitney_p from run_ablation.py, which
+needs the scheduler module.
 """
 import json
 import os
@@ -113,6 +115,7 @@ def main():
             assert by[name][s]["fold"] == by[CHOSEN][s]["fold"], "test runs differ"
             assert by[name][s]["train_runs"] == by[CHOSEN][s]["train_runs"], "training runs differ"
             assert by[name][s]["online"] and by[name][s]["real_units"] and by[name][s]["estimated"]
+            assert (by[name][s].get("satellites") or "named") == "named", "runs on another satellite set"
     folds = sorted({by[CHOSEN][s]["fold"] for s in seeds})
     value = lambda name, key: [by[name][s][key] for s in seeds]
 
@@ -192,6 +195,51 @@ def main():
     for name in ARMS:
         print(f"{name:14s} " + " ".join(
             f"{st.fmean(by[name][s]['C'] for s in seeds if by[name][s]['fold'] == f):8.4f}" for f in folds))
+
+    # ── Added AFTER seeing the results (not part of the plan) ────────────────
+    print("\nPOST HOC (added after the run, not planned)")
+    for name, diffs, _ in lines:
+        print(f"  sd of the 20 per-seed differences of C, {CHOSEN} minus {name}: {st.stdev(diffs):.4f}")
+    print("  Selected rules per arm: single terminals, the most frequent rule, diversity of the final population")
+    for name in ARMS:
+        trees = [by[name][s]["tree"] for s in seeds]
+        common = max(sorted(set(trees)), key=trees.count)
+        print(f"    {name:14s} one node in {sum(by[name][s]['size'] == 1 for s in seeds):2d} of {len(seeds)} seeds; "
+              f"most frequent rule: {common[:50]} ({trees.count(common)} seeds); "
+              f"structural diversity {st.fmean(value(name, 'diversity')):.2f}")
+    if os.path.exists(path):
+        sizes = [base[s]["random"]["size"] for s in seeds]
+        print(f"    random search  one node in {sum(x == 1 for x in sizes):2d} of {len(seeds)} seeds; mean size {st.fmean(sizes):.1f}; "
+              f"{len({base[s]['random']['tree'] for s in seeds})} distinct rules")
+        energy = [base[s]["rules"]["Most energy left"] for s in seeds]
+        for name in ARMS:
+            same = sum(abs(by[name][s]["C"] - e) < 1e-12 for s, e in zip(seeds, energy))
+            print(f"    {name:14s} test C equal to that of the hand-written rule 'Most energy left' in {same} of {len(seeds)} seeds")
+
+    # ── Added after the review of the experiment (post hoc as well) ──────────
+    print("  Leaving one test run out (16 seeds): Holm-adjusted p of the three planned tests")
+    for f in folds:
+        keep = [k for k, s in enumerate(seeds) if by[CHOSEN][s]["fold"] != f]
+        ps_f = [wilcoxon_exact_p([diffs[k] for k in keep]) for _, diffs, _ in lines]
+        print(f"    without run {f}: " + ", ".join(f"vs {n} {a:.4f}" for n, a in zip(FAMILY, holm(ps_f))))
+    did = [(by[CHOSEN][s]["C"] - by["online+c"][s]["C"]) - (by[CHOSEN][s]["C_all"] - by["online+c"][s]["C_all"])
+           for s in seeds]
+    lo, hi = bootstrap_mean_ci(did)
+    print(f"  Part of the difference {CHOSEN} minus online+c that arises in the final selection (difference with "
+          f"the planned selection minus difference with the whole-population selection, per seed): mean "
+          f"{st.fmean(did):+.4f} (95% CI {lo:+.4f}, {hi:+.4f}), Wilcoxon p = {wilcoxon_exact_p(did):.4f}")
+    print("  online+c, per test run: selected rule, its training C and its test C")
+    for f in folds:
+        rows = sorted({(by["online+c"][s]["tree"], by["online+c"][s]["C_train"], by["online+c"][s]["C"])
+                       for s in seeds if by["online+c"][s]["fold"] == f})
+        print(f"    run {f}: " + "; ".join(f"{t} training {a:.6f} test {c:.4f}" for t, a, c in rows))
+    nz = [sum(d != 0 for d in diffs) for _, diffs, _ in lines]
+    print(f"  Non-zero differences entering the three planned tests: {nz[0]}, {nz[1]}, {nz[2]} of {len(seeds)}")
+    if os.path.exists(path):
+        print("  Seeds in which an arm is above 'Most energy left' / above random search on the test run:")
+        for name in ARMS:
+            print(f"    {name:14s} {sum(by[name][s]['C'] > e + 1e-12 for s, e in zip(seeds, energy))} / "
+                  f"{sum(by[name][s]['C'] > r + 1e-12 for s, r in zip(seeds, random_c))} of {len(seeds)}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,26 @@
+seed fold  oracle best C  most energy left   gain  trees above it (of 1500)  distinct test C
+   0    0         0.8740            0.8737 +0.0003            5                    204
+   1    1         0.8570            0.8560 +0.0010            5                    208
+   2    2         0.9309            0.9295 +0.0014           13                    144
+   3    3         0.8733            0.8712 +0.0021           44                    172
+   4    4         0.8739            0.8739 +0.0000            0                    184
+   5    0         0.8737            0.8737 +0.0000            0                    181
+   6    1         0.8570            0.8560 +0.0010            2                    208
+   7    2         0.9309            0.9295 +0.0014           15                    143
+   8    3         0.8723            0.8712 +0.0010           25                    142
+   9    4         0.8739            0.8739 +0.0000            0                    165
+  10    0         0.8737            0.8737 +0.0000            0                    183
+  11    1         0.8563            0.8560 +0.0003            2                    200
+  12    2         0.9309            0.9295 +0.0014            7                    129
+  13    3         0.8733            0.8712 +0.0021           36                    178
+  14    4         0.8739            0.8739 +0.0000            0                    184
+  15    0         0.8740            0.8737 +0.0003            4                    198
+  16    1         0.8570            0.8560 +0.0010            6                    203
+  17    2         0.9312            0.9295 +0.0017           13                    125
+  18    3         0.8723            0.8712 +0.0011           36                    170
+  19    4         0.8739            0.8739 +0.0000            0                    163
+
+self-check passed: the selected trees are those of baselines.json (20 seeds)
+the seeds of one test run share their training worlds: run 0: yes, run 1: yes, run 2: yes, run 3: yes, run 4: yes
+gain of the oracle over 'most energy left': mean +0.0008, min +0.0000, max +0.0021; seeds with a gain of at least 0.005: 0 of 20
+random trees above 'most energy left' on the test run: median 5 of 1500 (min 0, max 44)

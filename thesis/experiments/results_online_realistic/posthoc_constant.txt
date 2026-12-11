@@ -1,7 +1,7 @@
 Command: python3 thesis/experiments/online_posthoc.py --worlds-dir data/realistic/worlds --delay-model constant
 
 Worlds: data/realistic/worlds, 150 worlds from 5 simulation run(s), all scored (nothing is trained), first 100 rows of each. GENERATED data: never mix with the original log.
-Code: commit 23120a3 + uncommitted changes. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff.
+Code: commit 34bd557 + uncommitted changes. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff.
 THIS FILE: the CONSTANT-delay model of literature_notes.md section 17 (659 km for every pair, every satellite of the world a candidate). 'default delay' in the titles of sections 4-10 means that model here. It is NOT the loader's default: see posthoc.txt.
 The only random element of a world is the link rate drawn per satellite (seed 1000 + world index, as in run_experiments.py); section 9 repeats the rules with other draws.
 CPU power rho = 4999.949 J/s; visibility file: True; runs: 5 (starts [0.0, 300.0, 600.0, 900.0, 1200.0])
@@ -35,13 +35,13 @@ distance to the node the ORIGINAL run chose (km): median 375.2, mean 366.7, min 
   as a delay (ms):                               median 1.252, mean 1.223, min 0.1437, max 2.197
 check: logged transfer time lies in [size/3125, size/2150] + distance/c for 10326 of 10326 completed rows (the simulator's own formula)
   width of that interval (ms): median 0.008586, mean 0.8901, min 0.001451, max 70.29  (as a distance, km: median 3)
-  negative controls, same check with one thing wrong (rows passing of rows tested): another request's access point: 71 of 464; one update later: 3510 of 10326; one update earlier: 3365 of 10235
+  negative controls, same check with one thing wrong (rows passing of rows tested): another request's access point: 71 of 464; one update later: 3499 of 10283; one update earlier: 3365 of 10235
   (the generator writes both the log and the geometry files, so this checks that the loader reads them consistently, not the generator)
 completed rows whose logged executor is within range of the access point: 10326 of 10326
 satellites within range, per job, by the job's status in the log: Completed: median 8, mean 8.92, min 1, max 15; Rejected: median 7, mean 6.843, min 1, max 15
-neighbours of the access point in the WHOLE network, per job: median 16, mean 16.03, min 6, max 40
-  of which in the dome (the simulated system's candidates): median 10, mean 9.768, min 1, max 29
-  of which among the world's satellites (what the loader can link): median 8, mean 7.933, min 1, max 15; jobs for which all of them are: 5620 of 14359
+neighbours of the access point in the WHOLE network, per job: median 16, mean 15.94, min 6, max 26
+  of which in the dome (the simulated system's candidates): median 10, mean 9.704, min 1, max 20
+  of which among the world's satellites (what the loader can link): median 8, mean 7.933, min 1, max 15; jobs for which all of them are: 5688 of 14359
 delay of the pairs the default loader links (ms): median 1.294, mean 1.262, min 0.07894, max 2.198  (constant model: 2.20)
 
 == 3.1 Online decoder, estimated transfer, propagation delay: constant 659 km (2.20 ms for every pair), all worlds ==

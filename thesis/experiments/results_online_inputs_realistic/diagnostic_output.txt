@@ -1,0 +1,59 @@
+GENERATED data, real units, online decoder, estimated transfer; 150 worlds; scheduler build RelWithDebInfo
+
+== 1. Inputs of the planned terminal set (17): in how many worlds does the value differ between jobs / between satellites at the start ==
+  job.arrivalTime          varies in 150 of 150 worlds
+  job.ram                  varies in   0 of 150 worlds   <- constant: carries no information
+  job.disk                 varies in   0 of 150 worlds   <- constant: carries no information
+  job.imageSize            varies in 150 of 150 worlds
+  job.executionTime        varies in 150 of 150 worlds
+  sat.elevationAngle       varies in 150 of 150 worlds
+  sat.latency              varies in   0 of 150 worlds   <- constant: carries no information
+  sat.bandwidth            varies in 150 of 150 worlds
+  sat.completedTasks       varies in   0 of 150 worlds; updated while decoding
+  sat.cpuBusyUntil         varies in  84 of 150 worlds; updated while decoding
+  sat.networkBusyUntil     varies in   0 of 150 worlds   <- constant: carries no information
+  sat.cpuCapacity          varies in   0 of 150 worlds   <- constant: carries no information
+  sat.networkCapacity      varies in   0 of 150 worlds   <- constant: carries no information
+  sat.energyReserved       varies in   0 of 150 worlds   <- constant: carries no information
+  sat.remainingEnergy      varies in 150 of 150 worlds; updated while decoding
+  sat.loadRatio            varies in   0 of 150 worlds   <- constant: carries no information
+  pair.transferEstimate    varies in 150 of 150 worlds
+  constant inputs: 8 of 17 (job.ram, job.disk, sat.latency, sat.networkBusyUntil, sat.cpuCapacity, sat.networkCapacity, sat.energyReserved, sat.loadRatio)
+  not exposed by any input: Job.deadline, Job.energy, Satellite.operationalUntil (sunset), Satellite.cpuSlots
+
+== 2. Python replica of the online decoder against the C++ one ==
+  First feasible satellite   same jobs on the same satellites in 150 of 150 worlds
+  Earliest start             same jobs on the same satellites in 150 of 150 worlds
+  Least-loaded satellite     same jobs on the same satellites in 150 of 150 worlds
+  Most energy left           same jobs on the same satellites in 150 of 150 worlds
+  Fastest link               same jobs on the same satellites in 150 of 150 worlds
+  largest difference in a start or end time: 0.00e+00
+
+== 3. Rejections of 'Most energy left' (the best hand-written rule), all worlds ==
+  jobs 14359; accepted 12640 (0.8803 pooled); rejected 1719
+  avoidable in principle: battery used up by earlier jobs      689  0.0480 of the jobs
+  avoidable in principle: both                                  18  0.0013 of the jobs
+  avoidable in principle: waiting for a slot                    31  0.0022 of the jobs
+  unavoidable: battery on every linked satellite               123  0.0086 of the jobs
+  unavoidable: deadline on every linked satellite              636  0.0443 of the jobs
+  unavoidable: several causes                                  222  0.0155 of the jobs
+  ('unavoidable': no satellite could run the job even idle and with its initial battery; 'avoidable in principle': some satellite could have, alone)
+
+== 4. Upper bounds on C for any rule (mean over worlds of each world's value) ==
+  feasible on some satellite alone                              0.9319
+  pooled batteries (rx.online_ceiling, the thesis table)         0.9295
+  batteries of the satellites each job is linked to (new)       0.9145
+  time-free greedy packing (not a schedule; tightness check)    0.9001
+  'Most energy left'                                            0.8809
+  new bound minus 'Most energy left': mean 0.0337, median 0.0000, max 0.3800; worlds where the rule reaches the new bound (within 1e-9): 109 of 150; worlds with a gap of at least one job: 39
+
+== 5. Hand-written rules, Python replica (exploratory; all rules tried are listed; parameter-free rules only) ==
+  rule                                                                  mean C  worlds above / equal / below the reference   mean diff
+  Most energy left (reference, expressible today)                       0.8809      0 / 150 /   0                     +0.0000
+  Least energy left that fits (control, expressible today)              0.8548      3 /  77 /  70                     -0.0261
+  Largest slack (control: = earliest completion)                        0.8609      2 /  76 /  72                     -0.0200
+  NEW INFO: least time left in view first                               0.8670      7 /  90 /  53                     -0.0138
+  NEW INFO: most time left in view first                                0.8703      3 / 116 /  31                     -0.0105
+  NEW INFO: most energy per time left in view                           0.8804      8 / 135 /   7                     -0.0005
+  Energy left after the job / job energy (control: = most energy left)  0.8809      0 / 150 /   0                     +0.0000
+  satellites that leave the view before the last arrival of their world: 31 of 1484

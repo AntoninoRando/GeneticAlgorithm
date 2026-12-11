@@ -43,6 +43,7 @@ class GAConfig(TypedDict):
     profile_inputs: bool
     estimated_transfer: bool
     real_units: bool
+    dome_satellites: bool
     online_decoder: bool
     worlds_per_eval: int
     # Reproducibility: -1 = fresh randomness every run; >= 0 = deterministic
@@ -107,6 +108,7 @@ def default_config() -> GAConfig:
         profile_inputs=False,
         estimated_transfer=False,
         real_units=False,
+        dome_satellites=False,
         online_decoder=False,
         worlds_per_eval=1,
         seed=-1,
@@ -214,12 +216,12 @@ parser.add_argument("--transfer-time-input", action=argparse.BooleanOptionalActi
                          "scheduler rejected, so it gives away the outcome of that run (Kaufman et "
                          "al. 2011). The decoder still uses it as part of the job's duration.")
 parser.add_argument("--profile-inputs", action=argparse.BooleanOptionalAction,
-                    help="Let formulas read the seven inputs the default loader builds from logged "
-                         "outcomes: job.ram, sat.elevationAngle, sat.latency, sat.bandwidth, "
-                         "sat.networkCapacity, sat.cpuCapacity, sat.loadRatio. Off by default: "
-                         "they tell apart tasks the original run rejected and satellites it never "
-                         "used (Kaufman et al. 2011). The decoder uses none of them. With "
-                         "--real-units they come from the simulator's parameters and stay in.")
+                    help="Let formulas read job.ram, sat.elevationAngle, sat.latency, sat.bandwidth, "
+                         "sat.networkCapacity and sat.cpuCapacity, which the default loader builds "
+                         "from logged outcomes, and sat.loadRatio (always 0). Off by default: the six "
+                         "tell apart tasks the original run rejected and satellites it never used "
+                         "(Kaufman et al. 2011). The decoder uses none of them. With --real-units "
+                         "they always stay in (there five of them are constants).")
 parser.add_argument("--estimated-transfer", action=argparse.BooleanOptionalAction,
                     help="Replace the logged transfer time by an estimate per (job, satellite) "
                          "pair, payload / link rate + propagation delay, from inputs known at "
@@ -239,6 +241,13 @@ parser.add_argument("--real-units", action=argparse.BooleanOptionalAction,
                          "simulator's log (the generated worlds have them, the demo data does "
                          "not). Off by default. Use it with --online-decoder and "
                          "--estimated-transfer. See thesis/literature_notes.md section 17.")
+parser.add_argument("--dome-satellites", action=argparse.BooleanOptionalAction,
+                    help="With --real-units: a world's satellites are every satellite in view "
+                         "during its window (visibility.csv), not only those the log names in "
+                         "the window. Without it the candidates are selected by what the original "
+                         "run did (a leak of its outcome into the problem instance). Off by "
+                         "default. Another problem than without it: never pool the two. "
+                         "Heuristic choice; see thesis/literature_notes.md section 22.")
 parser.add_argument("--online-decoder", action=argparse.BooleanOptionalAction,
                     help="Dispatch jobs one by one in order of arrival instead of all at once at "
                          "the end of the window: the formula chooses the satellite, a satellite "
@@ -360,9 +369,9 @@ def resolve_config(argv=None, config_dir: str = "runConfigurations"):
 
 
 #region Main loop
-# Inputs the default loader builds from the log's outcomes (queue length,
-# transfer and execution times of the original run), see
-# excluded_terminal_indices.
+# Six inputs the default loader builds from the log's outcomes (queue length,
+# transfer and execution times of the original run), plus sat.loadRatio, which
+# is always 0; see excluded_terminal_indices.
 PROFILE_INPUTS = ("job.ram", "sat.elevationAngle", "sat.latency", "sat.bandwidth",
                   "sat.networkCapacity", "sat.cpuCapacity", "sat.loadRatio")
 
@@ -394,12 +403,14 @@ def excluded_terminal_indices(hop_count_input: bool = False, constant=(),
     registry entry, so leaving it out draws terminals exactly as before it
     existed.
 
-    The seven PROFILE_INPUTS are left out unless --profile-inputs is given:
-    the default loader (data_factory.py) builds them from logged outcomes, so
-    they tell apart the tasks the original run rejected and the satellites it
-    never used (audit: thesis/experiments/results_noprofile_realistic/).  The
-    decoder uses none of them.  With --real-units they come from the
-    simulator's parameters and the geometry (real_units.py) and stay in.
+    The seven PROFILE_INPUTS are left out unless --profile-inputs is given.
+    The default loader (data_factory.py) builds six of them from logged
+    outcomes, so they tell apart the tasks the original run rejected and the
+    satellites it never used (audit: thesis/experiments/results_noprofile_realistic/);
+    sat.loadRatio is always 0 (nothing fills Satellite::tasks) and divides by
+    sat.cpuCapacity.  The decoder uses none of them.  With --real-units they
+    stay in: real_units.py draws bandwidth, takes the elevation from the
+    geometry and sets the other five to constants.
     Heuristic choice, see thesis/literature_notes.md section 20
     [kaufman2011leakage].
 
@@ -424,12 +435,15 @@ def excluded_terminal_indices(hop_count_input: bool = False, constant=(),
 # The three helpers below are what run_genetic_algorithm uses to build the
 # worlds and the evaluator.  They are module level so that formula_test.py
 # rebuilds a world of a run, and scores a formula, exactly as training did.
-def real_units_context(world_paths, worlds_dir: str, demo: bool, pair_delay: bool = True) -> dict:
+def real_units_context(world_paths, worlds_dir: str, demo: bool, pair_delay: bool = True,
+                       dome_satellites: bool = False) -> dict:
     """What --real-units reads once for the whole data set (literature_notes.md
     sections 17 and 18): the CPU power, the visibility file, the battery
     timeline and, with ``pair_delay``, the geometry for a propagation delay
     per (job, satellite) pair (None when the data set has no positions.csv and
     entry_points.csv: every pair then gets the constant delay).
+    ``dome_satellites``: the satellites of a world are those in view during
+    its window (section 22), which needs the visibility file.
     Raises data_processing.real_units.RealUnitsError or FileNotFoundError."""
     from data_processing import real_units as real_units_loader
     cpu_power = real_units_loader.estimate_cpu_power_w(world_paths)
@@ -438,8 +452,12 @@ def real_units_context(world_paths, worlds_dir: str, demo: bool, pair_delay: boo
         world_paths, visibility.run_starts if visibility is not None else None)
     geometry = (real_units_loader.Geometry.for_worlds_dir(worlds_dir)
                 if pair_delay and not demo else None)
+    if dome_satellites and visibility is None:
+        raise real_units_loader.RealUnitsError(
+            "--dome-satellites takes the satellites from visibility.csv, and there is none "
+            "next to the worlds directory (data_processing.realistic_trace writes it).")
     return {"cpu_power_w": cpu_power, "visibility": visibility, "batteries": batteries,
-            "geometry": geometry}
+            "geometry": geometry, "satellites": "dome" if dome_satellites else "named"}
 
 
 def load_world(world_path: str, job_limit: int, world_seed: int, real: dict = None):
@@ -457,7 +475,7 @@ def load_world(world_path: str, job_limit: int, world_seed: int, real: dict = No
             world = real_units_loader.load_real_world(
                 world_path, limit=effective_limit, cpu_power_w=real["cpu_power_w"],
                 visibility=real["visibility"], seed=world_seed, batteries=real["batteries"],
-                geometry=real.get("geometry"))
+                geometry=real.get("geometry"), satellites=real.get("satellites", "named"))
         except real_units_loader.RealUnitsError as error:
             raise SystemExit(f"--real-units: {error}")
         return world.satellites, world.jobs, world.minute, world.energy_rate
@@ -566,6 +584,7 @@ def run_genetic_algorithm(config: GAConfig):
     earliest_free_tie_break = config["earliest_free_tie_break"]
     estimated_transfer = config["estimated_transfer"]
     real_units         = config["real_units"]
+    dome_satellites    = config["dome_satellites"]
     online_decoder     = config["online_decoder"]
     prune_constant_terminals = config["prune_constant_terminals"]
     worlds_per_eval    = max(1, config["worlds_per_eval"])
@@ -651,6 +670,9 @@ def run_genetic_algorithm(config: GAConfig):
     # Real units (thesis/literature_notes.md section 17): one CPU power and one
     # visibility file for the whole data set, read once.
     real_context = None
+    if dome_satellites and not real_units:
+        raise SystemExit("--dome-satellites needs --real-units: the rescaled loader has no "
+                         "visibility file to take the satellites from.")
     if real_units:
         from data_processing import real_units as real_units_loader
         try:
@@ -658,13 +680,22 @@ def run_genetic_algorithm(config: GAConfig):
             # The per-pair delay belongs to the estimated transfer model: without
             # it the decoder never reads Job.linkDelays, so the geometry is not loaded.
             real_context = real_units_context(world_paths, config["worlds_dir"], config["demo"],
-                                              pair_delay=bool(estimated_transfer))
+                                              pair_delay=bool(estimated_transfer),
+                                              dome_satellites=bool(dome_satellites))
         except (real_units_loader.RealUnitsError, FileNotFoundError) as error:
             raise SystemExit(f"--real-units: {error}")
         print(f"REAL UNITS: times in milliseconds, energy in joules; CPU power "
               f"{real_context['cpu_power_w']:.0f} J/s estimated from the log; sunset "
               + ("from visibility.csv." if real_context["visibility"] is not None
                  else "NOT modelled (no visibility.csv next to the worlds directory)."))
+        print("  Satellites of a world: "
+              + ("every satellite in view during its window (visibility.csv), whether the log "
+                 "names it or not (--dome-satellites; another problem than without it, never "
+                 "pool the two; thesis/literature_notes.md section 22)."
+                 if dome_satellites else
+                 "those the log names in the window, so the candidates depend on what the "
+                 "original run did there; --dome-satellites takes every satellite in view "
+                 "instead (thesis/literature_notes.md section 22)."))
         if estimated_transfer:
             print("  Propagation delay: "
                   + ("per (job, satellite) pair, the distance from the job's access point "
@@ -756,8 +787,10 @@ def run_genetic_algorithm(config: GAConfig):
     if online_decoder:
         if online_fitness_is_the_chosen_one(fixed_bounds, fitness_weights):
             print("  Fitness: success rate and response time with fixed bounds, no energy term. "
-                  "This is the fitness chosen for the online decoder, a heuristic choice "
-                  "(thesis/literature_notes.md section 19).")
+                  "This is the fitness chosen for the online decoder, a heuristic choice. In "
+                  "one experiment on five folds of generated data the success rate alone "
+                  "(--weight-jobs 1 --weight-time 0) tended to reach a higher test success rate; "
+                  "weak evidence (thesis/literature_notes.md section 19).")
         else:
             print("  Note: this is NOT the fitness chosen for the online decoder. An energy term "
                   "falls whenever one more job is accepted, and on generated data the "
@@ -765,8 +798,9 @@ def run_genetic_algorithm(config: GAConfig):
                   "fewer jobs than the best one available. Chosen: --fixed-bounds "
                   "--weight-energy 0, as in the configuration realistic-online "
                   "(thesis/literature_notes.md section 19).")
-        print("  Note: the online decoder is NOT a validated training setup yet. No GP experiment "
-              "has been run with it, and the success rate depends on a modelling decision: a job "
+        print("  Note: the online decoder is NOT a validated training setup yet. In the one GP "
+              "experiment with it no fitness gave a rule better on average than the hand-written 'most "
+              "energy left', and the success rate depends on a modelling decision: a job "
               "goes only to the neighbours of its access point (thesis/literature_notes.md "
               "sections 17 and 18). Use it to explore, not for results.")
 
@@ -821,6 +855,7 @@ def run_genetic_algorithm(config: GAConfig):
                  "world_files": len(world_paths), "worlds_per_eval": worlds_per_eval,
                  "csv_row_limit": csv_row_limit, "seed": seed,
                  "real_units": bool(real_units), "online_decoder": bool(online_decoder),
+                 "dome_satellites": bool(dome_satellites),
                  "pair_delay": bool(real_context and real_context.get("geometry") is not None),
                  "estimated_transfer": bool(estimated_transfer),
                  "fixed_bounds": bool(fixed_bounds), "track_busy_until": bool(track_busy_until),

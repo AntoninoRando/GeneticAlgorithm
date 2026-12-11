@@ -184,7 +184,8 @@ using namespace std;
 //    decoder itself, its simplifications and its bounds (Proposition 4,
 //    thesis/chapters/method.tex) are a NOVEL / HEURISTIC CHOICE of this
 //    project: see thesis/literature_notes.md section 17.  Hand-written rules
-//    measured on generated data; no GP run yet.
+//    measured on generated data; the first GP runs (section 19 of the notes)
+//    were not better on average than the best hand-written rule.
 // =============================================================================
 
 

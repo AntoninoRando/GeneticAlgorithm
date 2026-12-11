@@ -35,6 +35,10 @@ REAL_UNITS_ENV = "GA_REAL_UNITS"
 # online_posthoc.py: never pool results obtained with different values.
 LINK_DELAY_ENV = "GA_LINK_DELAY_S"      # a number of seconds: one constant delay instead of the geometry
 REACH_ENV = "GA_REACH"                  # which satellites get a link: one of real_units.REACH (default "neighbours")
+# Which satellites a real-units world has: one of real_units.SATELLITE_SETS.
+# "named" (default): those the log names in the window; "dome": every satellite
+# in view (literature_notes.md section 22).  Another problem: never pool the two.
+SATELLITES_ENV = "GA_SATELLITES"
 REG = buildTerminalRegistry()
 TERM = {t.name: i for i, t in enumerate(REG)}
 OPS = {NodeType.ADD: "+", NodeType.SUB: "-", NodeType.MUL: "*", NodeType.DIV: "/?",
@@ -82,11 +86,45 @@ def real_units_on():
     return os.environ.get(REAL_UNITS_ENV, "") not in ("", "0")
 
 
+def satellite_set():
+    """Which satellites a real-units world has: "named" (default) or "dome"
+    (literature_notes.md section 22).  Two problems: never pool their results."""
+    return os.environ.get(SATELLITES_ENV) or "named"
+
+
+def provenance(worlds_dir=None):
+    """One line for the head of a stored output: commit of the code, a
+    fingerprint of the data, and the satellite set of a real-units world."""
+    import hashlib
+    import subprocess
+    worlds_dir = worlds_dir or os.environ.get(WORLDS_DIR_ENV, DEFAULT_WORLDS_DIR)
+    try:
+        head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,
+                              text=True, timeout=20).stdout.strip() or "unknown"
+        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                               capture_output=True, text=True, timeout=60).stdout.strip()
+        code = head + (" + uncommitted changes" if dirty else "")
+    except Exception:                                   # no git here
+        code = "unknown"
+    digest = hashlib.sha256()
+    parent = os.path.dirname(os.path.abspath(worlds_dir))
+    for path in (os.path.join(worlds_dir, "manifest.json"), os.path.join(parent, "report.json")):
+        if os.path.isfile(path):
+            with open(path, "rb") as handle:
+                digest.update(handle.read().replace(b"\r\n", b"\n"))
+    line = (f"Code: commit {code}. Data fingerprint (sha256 of manifest.json and report.json): "
+            f"{digest.hexdigest()[:16]}.")
+    if real_units_on():
+        line += f" Satellites of a world: {satellite_set()}."
+    return line
+
+
 def load_all_worlds():
     """Every world of the worlds directory as a snapshot, and the simulation run
     of each (world_split.world_runs).  Loaded once per process."""
     worlds_dir = os.environ.get(WORLDS_DIR_ENV, DEFAULT_WORLDS_DIR)
-    key = (worlds_dir, real_units_on(), os.environ.get(LINK_DELAY_ENV), os.environ.get(REACH_ENV))
+    key = (worlds_dir, real_units_on(), os.environ.get(LINK_DELAY_ENV), os.environ.get(REACH_ENV),
+           os.environ.get(SATELLITES_ENV))
     if key not in _ALL_WORLDS:
         paths = [str(p) for p in load_world_paths(worlds_dir)]
         if len(paths) <= N_TRAIN:
@@ -104,7 +142,8 @@ def load_all_worlds():
             for w in ru.load_real_worlds(paths, limit=ROW_LIMIT, worlds_dir=worlds_dir,
                                          seeds=[1000 + i for i in range(len(paths))],
                                          link_delay_s=float(delay) if delay else None,
-                                         reach=os.environ.get(REACH_ENV, "neighbours")):
+                                         reach=os.environ.get(REACH_ENV, "neighbours"),
+                                         satellites=os.environ.get(SATELLITES_ENV) or "named"):
                 snaps.append(SimulationSnapshot(w.minute, w.satellites, w.jobs, w.energy_rate))
         else:
             for i, p in enumerate(paths):
@@ -366,6 +405,7 @@ def main():
         # with folds over runs every world is scored once and each run is shown.
         fe.onlineDecoder = True; fe.estimatedTransfer = True
         print("REAL UNITS, online decoder, estimated transfer time (ms, J); hand-written rules")
+        print(f"Satellites of a world: {satellite_set()} (\"named\" and \"dome\" are two problems)")
         print(f"{'baseline':26s} {'C':>7s} {'R ms':>8s} {'E J':>10s}"
               + ("".join(f" {'C run ' + str(f):>8s}" for f in folds) if len(folds) > 1 else ""))
         for name, tree in ONLINE_BASELINES.items():
