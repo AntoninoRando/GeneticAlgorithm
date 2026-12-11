@@ -150,13 +150,14 @@ class MainDemoMode(unittest.TestCase):
         self.main.SchedulerGP = Spy
         self.addCleanup(setattr, self.main, "SchedulerGP", real)
         names = [t.name for t in self.main.buildTerminalRegistry()]
-        leaked = sorted([names.index("job.transferTime"), names.index("job.numberOfHops")])
+        leaked = sorted([names.index("job.transferTime"), names.index("job.numberOfHops")]
+                        + [names.index(n) for n in self.main.PROFILE_INPUTS])
         pair = names.index("pair.transferEstimate")
         argv = ["--demo", "--generations", "1", "--population", "10", "--max-depth", "3",
                 "--seed", "1", "--print-every", "0", "--disable-metrics"]
         self.run_main(argv)
         self.assertEqual(seen[-1], sorted(leaked + [pair]))
-        self.run_main(argv + ["--hop-count-input", "--transfer-time-input"])
+        self.run_main(argv + ["--hop-count-input", "--transfer-time-input", "--profile-inputs"])
         self.assertEqual(seen[-1], [pair])
         # The estimated model runs end to end on loader-built worlds (every
         # satellite gets a link rate) and gives formulas its input.

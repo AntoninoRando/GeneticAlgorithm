@@ -130,6 +130,14 @@ CONFIGS = {
     # terminal set of main.py's defaults.  The transfer time stays in the
     # decoder's duration; only the rule's view of it is removed.
     "noleak":      dict(dropTerminals=("job.numberOfHops", "job.transferTime")),
+    # noleak without the seven inputs the default loader builds from logged
+    # outcomes (added 2026-12-11; main.py PROFILE_INPUTS, literature_notes.md
+    # section 20): the terminal set of main.py's defaults since then.  The
+    # decoder uses none of them.
+    "noprofile":   dict(dropTerminals=("job.numberOfHops", "job.transferTime", "job.ram",
+                                       "sat.elevationAngle", "sat.latency", "sat.bandwidth",
+                                       "sat.networkCapacity", "sat.cpuCapacity",
+                                       "sat.loadRatio")),
     # The estimated transfer model (added 2026-12-11): main.py's
     # --estimated-transfer with its default inputs.  It changes the decoder, so
     # C here and C of the logged-model configurations are not the same quantity.
@@ -259,6 +267,17 @@ def train_one(args):
         ranked.append((-m[0], m[1], i))
     i = min(ranked)[2]
     C, R, E = rx.mean_metrics(fe, P[i], _TEST)
+    # Extra fields only, online configurations (results_online_fitness_realistic/
+    # README.md): the training completion of the selected rule, and the rule the
+    # same criterion picks from the WHOLE final population, without the top-K by
+    # fitness first, whose ties are broken by index.  C, R, E are unchanged.
+    extra = {}
+    if online:
+        whole = min((-m[0], m[1], j) for j in range(len(P))
+                    for m in [rx.mean_metrics(fe, P[j], _TRAIN)])
+        C3, R3, E3 = rx.mean_metrics(fe, P[whole[2]], _TEST)
+        extra = dict(C_train=-min(ranked)[0], C_all=C3, R_all=R3, E_all=E3,
+                     tree_all=rx.tostr(P[whole[2]].tree))
     # The same rule scored with the other transfer-time model (logged <->
     # estimated), so that rules trained under either model can also be
     # compared on one problem (literature_notes.md section 15).  Extra fields
@@ -279,7 +298,7 @@ def train_one(args):
                 fixed_bounds=bool(fixed), weights=list(weights) if weights else [0.60, 0.25, 0.15],
                 link_delay_s=os.environ.get(rx.LINK_DELAY_ENV),      # None: per pair if the data has geometry
                 reach=os.environ.get(rx.REACH_ENV, "neighbours"),
-                C_other=C2, R_other=R2, E_other=E2)
+                C_other=C2, R_other=R2, E_other=E2, **extra)
 
 
 def mann_whitney_p(a, b):

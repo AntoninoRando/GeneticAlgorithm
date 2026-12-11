@@ -48,7 +48,7 @@ refute it, and a significant one would not replicate it.
   of the Walsh averages (D_i + D_j)/2 for i <= j. It is reported with the exact
   95% interval that belongs to the signed-rank test.
   - The source of that estimator and interval must be verified with
-    `cite-verify` before `analysis.py` is committed. If it cannot be verified,
+    `cite-verify` before `analysis.py` is committed (outcome: see "Deviations", 2). If it cannot be verified,
     it is reported as our implementation, with no citation.
 
 ### Data (generated after the plan commit)
@@ -370,8 +370,119 @@ shared loader, and the plan discloses the dependence instead.
 
 ## Deviations
 
-None yet.
+Recorded on 2026-12-11, after the plan commit (701ab6b) and **before any data
+was generated or any GP run was made**. None of them changes the design, the
+test or the decision table.
+
+1. **Shared files changed between the plan and the run's base commit.** The
+   whole working tree was committed as 3621e89 (with 23120a3 on top: only the
+   bibliography checker, its tests and two one-line edits). Compared with the
+   plan-time hashes above, three imported files changed in content, edited by
+   other sessions in between:
+   - `thesis/experiments/run_ablation.py`;
+   - `thesis/experiments/transfer_controls.py`;
+   - `include/scheduler/fitness_evaluator.h`.
+
+   The others match (`run_experiments.py`, `world_split.py` before this
+   task's edit, `data_factory.py`, `generate.py`, `simulator.py`,
+   `types.h`, `registry.h`, `bindings.cpp`, the orbit file), apart from line
+   endings. The run uses whatever its own commit holds, recorded in
+   `provenance.json`. The GP settings in `run_ablation.py` are still
+   POP, DEPTH, GENS, HOIST, SWITCH = 100, 4, 300, 0.05, 10.
+2. **Hodges–Lehmann source.** `hodges1963estimates` was found on Crossref and
+   added at the level **metadata only, not read**: the Project Euclid page gave
+   no text to an automated fetch. The plan said an unverifiable source gets no
+   citation, so it is listed for its **subject only** (location estimates
+   derived from rank tests, whose authors give the estimate its name) and
+   nothing is attributed to it. The formula (median of the Walsh averages) and
+   the exact interval (order statistics of the Walsh averages, from the no-tie
+   null of T+) are our implementation, with no source read. A source for the
+   interval is **not yet verified**.
+3. **Implementation details the plan left open**, fixed in code before the run:
+   - D_{b,f} and D_b are **rounded to 12 decimals** before ranking. C is a mean
+     of job fractions, so an exact zero or tie would otherwise survive as
+     floating-point residue (about 1e-17), and the zero and tie rules would
+     never apply.
+   - Tied |D_b| get mid-ranks, and the exact null of the test is enumerated
+     over the observed mid-ranks.
+   - The interval uses all D_b (zeros included) and the no-tie null, while the
+     test drops zeros and uses mid-ranks. With zeros or ties the two can
+     disagree; `analysis.py` prints a warning then.
+   - "Outside ±0.01" in the decision table means the 90% interval is not
+     entirely inside (-0.01, 0.01). A significant test with a Hodges–Lehmann
+     estimate of exactly 0 reads as "no direction".
+   - The failure rule tests a non-finite **C** only, as planned (a draft
+     tested R and E too).
+4. **Provenance and records, changed after the referee's review of the code**
+   (2026-12-11, before any data):
+   - `generate`, `check` and `train` all refuse to run while a file the
+     run imports is uncommitted. The checked files are `utils.py`,
+     `data_processing/`, `include/scheduler/`, `bindings.cpp`,
+     `CMakeLists.txt`, the four imported experiment scripts and this folder.
+     Only this folder's output files are exempt (`datasets.json`,
+     `checks.json`, `provenance.json`, `analysis.json`,
+     `analysis_output.txt`, `bNN/`).
+   - The plan's `commit.txt`, hashes and `git status` record became one
+     `provenance.json`. It holds:
+     - the commit;
+     - the module's file, sha256 and build type (which must be
+       `RelWithDebInfo`);
+     - LF-normalised hashes of the plan's listed files, to compare with the
+       plan-time hashes above;
+     - `git status` at every `train` call.
+
+     A later call from another commit or module is refused.
+   - Every result row records, **from the worker that trained it**:
+     - the worlds directory it loaded;
+     - one hash of those world files (and the `report.json` next to them);
+     - the hash of the compiled module it imported.
+
+     `analysis.py` refuses a row whose worlds or module differ from
+     `datasets.json` and `provenance.json`, a row from another commit, and
+     a row of another problem. "Another problem" means real units, the
+     estimated or online decoder, fixed bounds, other weights, or another
+     excluded-terminal count.
+   - **Starts and dataset records** go to `datasets.json`, not to "Run log".
+     It is written after every dataset and also holds the commit and the hash
+     of each dataset's world files. A dataset that already exists is kept only
+     if its report matches the rules: seed, runs, start, energy, orbit file.
+   - **Check 3** is `run_experiments.py --baselines-only`'s computation, done
+     inside `run_confirm.py check` per test run.
+   - **The rotated arm** is registered when each `_one` call starts, not at
+     import.
+   - **Failure rule:**
+     - a finished block is never retrained (`--force` retrains one with
+       `failures.json`, as a recorded deviation);
+     - one dataset call times out after 2 h;
+     - `reruns.json` and `failures.json` record what happened, and
+       `analysis.py` prints both.
+   - **Environment:** `GA_REAL_UNITS`, `GA_LINK_DELAY_S`, `GA_REACH` and
+     `GA_SPLIT` are removed before the workers start.
+   - **Shortest job first comparison:** it is labelled as a rule that reads
+     `job.transferTime`, which the arms may not.
+5. **Deviation 1 in detail: not checked.** Whether the changes to the three
+   files touch the `noleak` path (batch decoder, logged transfer model) was
+   **not checked**. The run uses its commit as it is.
 
 ## Run log
 
-Not run.
+Not run. The steps, from the repository root in WSL, each after the previous one:
+
+    # 1. Commit AND push everything the run imports (generate refuses otherwise),
+    #    then build the scheduler module from that commit as RelWithDebInfo
+    #    (AGENT.md); train refuses any other build.
+    # 2. Data and blind checks:
+    python3 thesis/experiments/results_runfolds_confirm/run_confirm.py generate   # about 1.5 min
+    python3 thesis/experiments/results_runfolds_confirm/run_confirm.py check      # descriptive checks 2 and 3
+    # 3. The GP runs (about 80 min; needs the user's go-ahead):
+    python3 thesis/experiments/results_runfolds_confirm/run_confirm.py train
+    # 4. The planned analysis:
+    python3 thesis/experiments/results_runfolds_confirm/analysis.py | tee thesis/experiments/results_runfolds_confirm/analysis_output.txt
+
+**Code checks before the run.** `run_confirm.py`, `analysis.py`, the split
+`onerun_rotated` in `world_split.py` and `tests/test_confirm_analysis.py`
+were tested on made-up results. `smoke_test.py` (output in
+`smoke_output.txt`) sends dataset 3's seeds and both arms through
+`run_ablation`. It uses `data/realistic`, 2 generations and a population of
+10, so its numbers mean nothing and are not kept. Every row had the planned test
+run, the planned training runs and the worker-side records.

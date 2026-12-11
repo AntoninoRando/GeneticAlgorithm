@@ -272,10 +272,12 @@ def excluded_inputs(header: dict, names: Sequence[str]) -> Tuple[List[str], Opti
     if "excluded_terminals" in header:
         return list(header["excluded_terminals"]), None
     import main
-    idx = main.excluded_terminal_indices(estimated_transfer=bool(header.get("estimated_transfer")))
+    idx = main.excluded_terminal_indices(estimated_transfer=bool(header.get("estimated_transfer")),
+                                         real_units=bool(header.get("real_units")))
     return ([names[i] for i in idx],
             "This log does not record the inputs the run left out; assumed the defaults of "
-            "main.py (no --hop-count-input, no --transfer-time-input, no constant pruning).")
+            "main.py (no --hop-count-input, no --transfer-time-input, no --profile-inputs, no "
+            "constant pruning).")
 
 
 def terminals_of(tree: dict) -> set:

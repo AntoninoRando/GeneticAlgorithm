@@ -173,6 +173,15 @@ SETTINGS: List[Setting] = [
             "gives that run's outcome away. Off (default): formulas never see it. The job's "
             "duration includes it either way.",
             "Operators"),
+    Setting("profile_inputs", "Log-profile inputs", "bool", False,
+            "--profile-inputs",
+            "On: formulas can read job.ram, sat.elevationAngle, sat.latency, sat.bandwidth, "
+            "sat.networkCapacity, sat.cpuCapacity and sat.loadRatio. The default loader builds "
+            "them from the log's outcomes, so they tell apart jobs the original simulator "
+            "rejected and satellites it never used. Off (default): formulas never see them. "
+            "The decoder uses none of them. With real units they come from the simulator's "
+            "parameters and formulas always see them.",
+            "Operators"),
     Setting("estimated_transfer", "Estimated transfer time", "bool", False,
             "--estimated-transfer",
             "On: the time to send a job's data is estimated for each satellite from the data "

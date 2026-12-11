@@ -1,0 +1,21 @@
+seeds paired: 20 (0..19); split ['runfolds']; test worlds per seed [30]
+noleak      C median 0.2287 [IQR 0.2142, 0.2450]  R median 14.0709 [IQR 13.9167, 14.4789]  E median 157.6000 [IQR 149.1167, 173.9750]
+noprofile   C median 0.2264 [IQR 0.2190, 0.2619]  R median 14.1076 [IQR 13.9464, 14.3074]  E median 157.1500 [IQR 149.6333, 175.1000]
+
+Paired by seed: noprofile - noleak
+  C: median diff +0.0020, Walsh median +0.0053, mean +0.0055 [bootstrap 95% -0.0018, +0.0128], 7 lower / 12 higher / 1 equal, signed-rank p = 0.1786
+  R: median diff +0.0178, Walsh median +0.0157, mean -0.0091 [bootstrap 95% -0.1638, +0.1284], 8 lower / 11 higher / 1 equal, signed-rank p = 0.7593
+  E: median diff +0.2833, Walsh median +0.2583, mean +0.2283 [bootstrap 95% -0.3067, +0.7533], 5 lower / 14 higher / 1 equal, signed-rank p = 0.2133
+  Holm over C, R, E [holm1979simple]: C 0.5357, R 0.7593, E 0.5357
+
+Per test run (independent units; descriptive, no test):
+  test run 0: seeds [0, 5, 10, 15], mean C difference +0.0117
+  test run 1: seeds [1, 6, 11, 16], mean C difference -0.0055
+  test run 2: seeds [2, 7, 12, 17], mean C difference +0.0176
+  test run 3: seeds [3, 8, 13, 18], mean C difference -0.0120
+  test run 4: seeds [4, 9, 14, 19], mean C difference +0.0155
+
+Reproducibility: noleak C and tree identical to results_runfolds_realistic for 20 of 20 seeds
+noleak winners reading one of the seven inputs: 17 of 20
+  by input: job.ram 0, sat.elevationAngle 3, sat.latency 6, sat.bandwidth 3, sat.networkCapacity 5, sat.cpuCapacity 3, sat.loadRatio 2
+noprofile winners reading one of them (must be 0): 0

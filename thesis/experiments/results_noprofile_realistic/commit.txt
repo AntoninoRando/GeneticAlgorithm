@@ -1,0 +1,32 @@
+b6391557bd7aaabe3d66672dc54cc92ec2a649a5
+ M docs/onboarding/changelog.html
+ M docs/onboarding/decoder.html
+ M docs/onboarding/quirks.html
+ M docs/onboarding/realistic-data.html
+ M docs/onboarding/references.html
+ M docs/onboarding/running.html
+ M docs/onboarding/theory.html
+ M formula_test.py
+ M main.py
+ M menu.py
+ M tests/test_config.py
+ M tests/test_demo_data.py
+ M tests/test_online_decoder.py
+ M tests/test_world_split.py
+ M thesis/chapters/experiments.tex
+ M thesis/chapters/method.tex
+ M thesis/experiments/online_posthoc.py
+ M thesis/experiments/results_online_realistic/posthoc.txt
+ M thesis/experiments/results_online_realistic/posthoc_constant.txt
+ M thesis/experiments/results_runfolds_confirm/README.md
+ M thesis/experiments/run_ablation.py
+ M thesis/experiments/world_split.py
+ M thesis/literature_notes.md
+ M thesis/references.bib
+?? tests/test_confirm_analysis.py
+?? thesis/experiments/results_noprofile_realistic/
+?? thesis/experiments/results_online_fitness_realistic/
+?? thesis/experiments/results_runfolds_confirm/analysis.py
+?? thesis/experiments/results_runfolds_confirm/run_confirm.py
+?? thesis/experiments/results_runfolds_confirm/smoke_output.txt
+?? thesis/experiments/results_runfolds_confirm/smoke_test.py

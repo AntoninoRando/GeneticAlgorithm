@@ -80,26 +80,27 @@
 <div class="table-wrap"><table>
 <tr><th>Terminal</th><th>Meaning</th><th>Range</th><th>Default</th><th>Comparable input in the papers</th></tr>
 <tr><td><code>job.arrivalTime</code></td><td>When the job arrived, from the start of the world</td><td class="num">0–10</td><td>on</td><td>AT (<a href="references.html#zhang2025mtgper">zhang2025mtgper</a> Table 2)</td></tr>
-<tr><td><code>job.ram</code></td><td>Memory the job needs (from its type and the queue length)</td><td class="num">1–16</td><td>on</td><td>resource demand in the feasibility constraints (<a href="references.html#magliarisi2025orbit">magliarisi2025orbit</a> Eqs. 8–9)</td></tr>
+<tr><td><code>job.ram</code></td><td>Memory the job needs (from its type and the queue length)</td><td class="num">1–16</td><td><strong>off</strong></td><td>resource demand in the feasibility constraints (<a href="references.html#magliarisi2025orbit">magliarisi2025orbit</a> Eqs. 8–9)</td></tr>
 <tr><td><code>job.disk</code></td><td>Storage the job needs (1.5–3 × image size)</td><td class="num">12–72</td><td>on</td><td>as above</td></tr>
 <tr><td><code>job.imageSize</code></td><td>Size of the job's data</td><td class="num">8–24</td><td>on</td><td>TS, task size (zhang2025mtgper Table 2)</td></tr>
 <tr><td><code>job.executionTime</code></td><td>How long the job computes</td><td class="num">5–30</td><td>on</td><td>ET (<a href="references.html#mtgp_multicloud">mtgp_multicloud</a> Table 2)</td></tr>
 <tr><td><code>job.transferTime</code></td><td>How long its data took to transfer, as logged</td><td class="num">1–8</td><td><strong>off</strong></td><td>VCT (mtgp_multicloud Table 2); transmission delay (zhang2025mtgper §2.1.2)</td></tr>
 <tr><td><code>job.numberOfHops</code></td><td>Links its result crossed on the way back, as logged</td><td class="num">1–5</td><td><strong>off</strong></td><td>none</td></tr>
-<tr><td><code>sat.elevationAngle</code></td><td>Called an angle, but computed from the server's mean queue length</td><td class="num">6–13</td><td>on</td><td>none named</td></tr>
-<tr><td><code>sat.latency</code>, <code>sat.bandwidth</code>, <code>sat.networkCapacity</code></td><td>Link quality, built from the server's mean logged transfer time</td><td>small positive</td><td>on</td><td>none named</td></tr>
-<tr><td><code>sat.cpuCapacity</code></td><td>Speed: the faster the server ran its tasks, the higher</td><td>small positive</td><td>on</td><td>CC (zhang2025mtgper Table 2)</td></tr>
+<tr><td><code>sat.elevationAngle</code></td><td>Called an angle, but computed from the server's mean queue length (45 for a server with no completed row)</td><td class="num">6–13, or 45</td><td><strong>off</strong></td><td>none named</td></tr>
+<tr><td><code>sat.latency</code>, <code>sat.bandwidth</code>, <code>sat.networkCapacity</code></td><td>Link quality, built from the server's mean logged transfer time</td><td>small positive</td><td><strong>off</strong></td><td>none named</td></tr>
+<tr><td><code>sat.cpuCapacity</code></td><td>Speed: the faster the server ran its tasks, the higher</td><td>small positive</td><td><strong>off</strong></td><td>CC (zhang2025mtgper Table 2)</td></tr>
 <tr><td><code>sat.remainingEnergy</code></td><td>Battery left</td><td class="num">14–26</td><td>on</td><td>RE (zhang2025mtgper Table 2)</td></tr>
 <tr><td><code>sat.completedTasks</code></td><td>Jobs given to this satellite so far in this decode: a live queue length</td><td class="num">0, 1, 2, …</td><td>on</td><td>NT, tasks at the satellite (zhang2025mtgper Table 2)</td></tr>
 <tr><td><code>sat.cpuBusyUntil</code></td><td>When the CPU is free (live only with <code>--track-busy-until</code>)</td><td class="num">always 0</td><td>on</td><td>available time (mtgp_multicloud Table 2)</td></tr>
-<tr><td><code>sat.networkBusyUntil</code>, <code>sat.energyReserved</code>, <code>sat.loadRatio</code></td><td>Network backlog, promised energy, load</td><td class="num">always 0</td><td>on</td><td>none named</td></tr>
+<tr><td><code>sat.networkBusyUntil</code>, <code>sat.energyReserved</code>, <code>sat.loadRatio</code></td><td>Network backlog, promised energy, load</td><td class="num">always 0</td><td>on (<code>sat.loadRatio</code> <strong>off</strong>)</td><td>none named</td></tr>
 <tr><td><code>pair.transferEstimate</code></td><td>Estimated transfer time of this job to this satellite, \(\tau(j,s)\) (<a href="data.html#transfer-estimate">how</a>)</td><td>median 0.03, up to about 9</td><td><strong>off</strong> (on with <code>--estimated-transfer</code>)</td><td>none named: this project's own model (<code>thesis/literature_notes.md</code> section 15)</td></tr>
 </table></div>
 
-<h3>Why three inputs are off and four do nothing</h3>
+<h3>Why ten inputs are off and four do nothing</h3>
 <ul>
   <li><strong><code>job.numberOfHops</code></strong> is only known <em>after</em> a job has run, so a real scheduler could not read it. Using it would be <strong>information leakage</strong>: training on information that is not available when the decision is made (<a href="references.html#kaufman2011leakage">kaufman2011leakage</a>). Turn it back on with <code>--hop-count-input</code>.</li>
   <li><strong><code>job.transferTime</code></strong> was logged for the satellite the original simulator chose, and is 0 for a task it rejected, so it gives away the outcome of that run. Turn it back on with <code>--transfer-time-input</code>. The decoder still uses it in the job's duration unless <code>--estimated-transfer</code> is on (<a href="gp-basics.html#leak">the whole story</a>).</li>
+  <li><strong>Seven inputs built from the log's outcomes</strong> (<code>job.ram</code>, <code>sat.elevationAngle</code>, <code>sat.latency</code>, <code>sat.bandwidth</code>, <code>sat.networkCapacity</code>, <code>sat.cpuCapacity</code> and <code>sat.loadRatio</code>) tell apart the jobs the original simulator rejected and the satellites it never used. Turn them back on with <code>--profile-inputs</code>; with <code>--real-units</code> they stay on (<a href="gp-basics.html#profile">the whole story</a>).</li>
   <li><strong><code>pair.transferEstimate</code></strong> is offered only when the decoder uses the same estimate (<code>--estimated-transfer</code>).</li>
   <li>Four satellite inputs are <strong>always 0</strong> in our data, because the loader never sets a backlog, reserved energy or a task list. <code>--prune-constant-terminals</code> stops GP from drawing them.</li>
 </ul>

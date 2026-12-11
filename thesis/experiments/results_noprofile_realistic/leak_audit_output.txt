@@ -1,0 +1,17 @@
+150 worlds, first 100 rows each: 14359 tasks (10326 completed, 4033 rejected), 1484 satellites (1194 with a completed row, 290 without)
+input                 AUC    sep    shuffled (sep = share of items outside the other class's range in their world; shuffled = same with the labels permuted within each world)
+job.arrivalTime        0.492  0.093  0.074
+job.ram                0.364  0.346  0.044
+job.disk               0.458  0.122  0.137
+job.imageSize          0.439  0.145  0.136
+job.executionTime      0.555  0.142  0.076
+job.transferTime       0.645  0.293  0.032
+job.numberOfHops       0.813  0.462  0.016
+sat.elevationAngle     0.000  0.899  0.528
+sat.latency            0.993  0.898  0.638
+sat.bandwidth          0.035  0.878  0.636
+sat.cpuCapacity        0.337  0.657  0.630
+sat.networkCapacity    0.054  0.869  0.652
+sat.remainingEnergy    0.855  0.739  0.652
+job.ram at its type's midpoint: 4033/4033 rejected, 2592/10326 completed
+sat.elevationAngle = 45.0: 290 satellites, of which with a completed row: 0

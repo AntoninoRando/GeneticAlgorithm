@@ -134,7 +134,7 @@ with satellite load and bandwidth.
 re-implementation of the original simulator on real Starlink orbits, one data seed, half the
 constellation) \emph{and are not comparable with the rest of this chapter.} Training on worlds
 0--19 and testing on the other 130, 20 seeds each (0--19), configuration \texttt{nohops} (hop count
-excluded) against \texttt{noleak} (hop count and transfer time excluded, the current default).
+excluded) against \texttt{noleak} (hop count and transfer time excluded, the default until Section~\ref{sec:exp-noprofile}).
 Two-sided Mann--Whitney U test \citep{mann1947test} and Vargha--Delaney $A_{12}$
 \citep{vargha2000a12}; R and E are secondary metrics, not corrected for multiple comparisons.
 \begin{table}[h]\centering
@@ -262,6 +262,43 @@ stated before the run (every run is trained on, and no rule is tested on a run t
 training world); it is a heuristic choice and is not supported by a gain in performance.
 Reproduce with \texttt{thesis/experiments/results\_runfolds\_realistic/posthoc.py}.
 
+\section{Generated Data: Excluding the Inputs Built from Logged Outcomes}
+\label{sec:exp-noprofile}
+\emph{Generated data, as in Section~\ref{sec:exp-generated}.} Configuration \texttt{noprofile}
+excludes, besides the hop count and the transfer time, the seven terminals of
+Section~\ref{sec:legitimate-inputs} that the default loader builds from logged outcomes (9 terminals
+left). It is compared with \texttt{noleak} (16 terminals), both under the folds over runs of
+Section~\ref{sec:exp-runfolds}, seeds 0--19. The plan was fixed before the run
+(\texttt{results\_noprofile\_realistic/README.md}). Seed $s$ of the two configurations has the same
+training worlds, test run and random seed, but not the same initial population, since the
+terminal sets differ. The primary test is the exact two-sided Wilcoxon signed-rank test
+\citep{wilcoxon1945individual} on the 20 per-seed differences in $\mathcal{C}$. It is conditional on
+the five simulation runs: the four seeds of a test run share their training set, so only the five
+runs are independent units. R and E are secondary, with Holm's correction \citep{holm1979simple}
+over the three metrics.
+\begin{table}[h]\centering\small
+\begin{tabular}{lccc}\toprule
+Metric & \texttt{noleak}, median [IQR] & \texttt{noprofile}, median [IQR] & paired diff., mean [95\% CI], $p$\\\midrule
+$\mathcal{C}$ & 0.2287 [0.2142, 0.2450] & 0.2264 [0.2190, 0.2619] & $+0.0055$ [$-0.0018$, $+0.0128$], 0.18\\
+$\bar{R}$     & 14.07 [13.92, 14.48]    & 14.11 [13.95, 14.31]    & $-0.009$ [$-0.164$, $+0.128$], 0.76\\
+$\mathcal{E}$ & 157.6 [149.1, 174.0]    & 157.2 [149.6, 175.1]    & $+0.23$ [$-0.31$, $+0.75$], 0.21\\\bottomrule
+\end{tabular}
+\caption{Excluding the seven terminals built from logged outcomes, generated data, 20 paired runs
+per configuration (difference: \texttt{noprofile} minus \texttt{noleak}, bootstrap interval of the
+mean; $p$ uncorrected, Holm-adjusted 0.54, 0.76, 0.54).}\label{tab:noprofile}
+\end{table}
+No difference in $\mathcal{C}$ is detected: $\mathcal{C}$ is higher with \texttt{noprofile} in 12 of the
+20 pairs and lower in 7. The interval excludes a mean loss above 0.002. The mean differences per
+test run are $+0.012$, $-0.006$, $+0.018$, $-0.012$ and $+0.016$. \texttt{noleak} reproduces
+Section~\ref{sec:exp-runfolds} exactly (same $\mathcal{C}$ and rule for all 20 seeds). 17 of its
+20 rules read at least one of the seven terminals, most often latency (6) and network capacity
+(5). Reading them therefore brought no measurable gain on these test worlds, although the
+test worlds are built by the same loader and carry the same marks. This is one data set; the
+result does not show that the terminals are harmless on data where more tasks are rejected.
+The exclusion was decided on validity grounds before the run (\texttt{literature\_notes.md},
+Section~20), and the run finds no cost. Reproduce with
+\texttt{thesis/experiments/results\_noprofile\_realistic/posthoc.py}.
+
 \section{Generated Data: Physical Units and the Online Decoder}
 \label{sec:exp-online}
 This section uses the generated data of Section~\ref{sec:generated-data} loaded in physical
@@ -350,7 +387,7 @@ Batteries now exclude requests on their own ($2.4\%$ of the requests cannot be p
 satellite that could otherwise serve them), which is a possible reason why the rules now differ
 (not tested); the load is still light ($287$ of $12\,485$ accepted requests wait at all). Of the ten paired
 comparisons between rules (Wilcoxon signed-rank test \citep{wilcoxon1945individual} over the 150
-worlds, normal approximation, Holm's adjustment over the ten), seven have an adjusted $p$ below
+worlds, normal approximation, Holm's adjustment \citep{holm1979simple} over the ten), seven have an adjusted $p$ below
 $0.05$: most energy left is ahead of each of the other four, and fastest link behind each of the
 other four (for example most energy left against fastest link: better in 75 worlds, worse in 2,
 equal in 73; mean difference $0.020$; matched-pairs rank-biserial correlation $r=0.97$, the
@@ -359,8 +396,8 @@ consecutive windows of five runs, not independent pairs, and the analysis was no
 advance, so this is a description of these worlds, not a ranking of rules. The independent units
 are the five runs: most energy left has the higher mean in all five against each other rule, and
 fastest link the lower mean in all five, but a two-sided sign test on five runs cannot give a
-$p$ below $0.0625$. (Holm's step-down adjustment and the rank-biserial correlation are used as
-defined here; references for them have not been verified for this thesis yet.) The mean of $C$ per
+$p$ below $0.0625$. (The rank-biserial correlation is used as defined here; a reference for it
+has not been verified for this thesis yet.) The mean of $C$ per
 run ranges from $0.83$ to $0.93$, more than the rules differ.
 
 \emph{$R$ and $\mathcal{E}$ still do not measure placement.} Accepted requests respond within
@@ -371,35 +408,46 @@ on the evidence of the next paragraph.
 
 \emph{What the fitness would select.} To see in which direction each candidate fitness pulls,
 five populations of 120 random trees (depth at most 4, from the search space a run would use)
-were scored by the evaluator itself on the training set of each of the five folds of
-Section~\ref{sec:split} (20 worlds, about 1900 requests) and on all worlds. Nothing is evolved;
-in a run the population changes every generation. Four observations. (i) Among the distinct
-behaviours (34 to 41 of the 120 trees; the others repeat one of them) a higher $C$ goes with a
-lower $R$ in every case (Spearman's $\rho$ from $-0.64$ to $-0.99$) and, on the training sets,
-with a higher $\mathcal{E}$ ($\rho$ from $+0.23$ to $+0.66$), as Section~\ref{sec:online}
-predicts for a sum. (ii) The default fitness of Chapter~\ref{ch:method} (weights
-$0.60/0.25/0.15$, normalised over the population) ranks first a tree that accepts fewer
-requests than the best tree of its population in 25 of the 25 cases (fold $\times$ population),
-by up to 17 requests; its ranking agrees with that of $C$ with $\rho$ between $0.28$ and
-$0.83$. The whole range of $C$ is worth $0.012$ to $0.021$ of fitness, against $0.25$ and
-$0.15$ for the ranges of $R$ and $\mathcal{E}$ once they are stretched to $[0,1]$, although
-$\mathcal{E}$ differs by $0.4$ to $1.2\%$ between trees. Without the energy term the same happens in
-20 of 25 cases (by up to 9 requests), without the response term in 25 of 25 (by up to 66,
-$\rho$ from $-0.59$ to $+0.01$): the normalisation and the energy term both contribute.
-(iii) With the fixed bounds of Section~\ref{sec:fixed} it happens in 3 of 25 cases (by up to 3
-requests), and in none once the energy term is dropped; there the response term,
-$\tilde R = 1 - C\,(1-\bar R/R^{\max})$, mostly restates $C$, so the agreement with $C$
-($\rho\ge 0.97$) is not an independent finding. Of the $14\,359$ requests, 693 have an energy
-above $4\,\mathcal{E}^{\max}/N$ of their world and 238 above $5.67\,\mathcal{E}^{\max}/N$, the thresholds of
-Section~\ref{sec:online} beyond which the fixed-bound fitness can, respectively must, fall when
-such a request is accepted. (iv) $C$ alone takes 17 to 27 distinct values among the 34 to 39
-behaviours of a training set, and the highest is shared by one or two of them (one to seven in
-one fold), so ties at the top are rare in these populations. These are properties of random
-trees on worlds that were also used to design the setting; they motivate the choice of
-objectives and are not results about evolved rules. On this evidence the fixed-bound fitness
-without the energy term, Eq.~\eqref{eq:fon}, was adopted for the online decoder (none of the 25
-cases, like $C$ alone and unlike the default); whether it leads the search to better rules
-than $C$ alone or than the default has not been tested.
+were scored by the evaluator itself. Nothing is evolved; in a run the population changes every
+generation.
+
+\emph{One world at a time}, which is what a run scores in every generation (750 cases: 150
+worlds, five populations; a world has 75 to 100 requests). (i)~$C$ separates the trees poorly:
+the trees of a population show a median of 29 distinct behaviours but only 3 distinct values of
+$C$; in 218 cases every tree accepts the same number of requests, and in 687 the highest $C$
+is shared by two or more behaviours (median 22). (ii)~Among the behaviours of a case a higher
+$C$ goes with a lower $R$ (Spearman's $\rho<0$ in 511 of the 532 cases where it is defined) and
+with a higher $\mathcal{E}$ ($\rho>0$ in 444), as Section~\ref{sec:online} predicts for a sum.
+(iii)~The default fitness of Chapter~\ref{ch:method} (weights $0.60/0.25/0.15$, normalised over
+the population) ranks first a tree that accepts fewer requests than the best tree of its
+population in 170 cases, by up to 9 requests; without the energy term in 108, without the
+response term in 501. With the fixed bounds of Section~\ref{sec:fixed} this happens in 21 cases
+(by one request), and in none once the energy term is dropped, as for $C$ alone.
+(iv)~Among the behaviours that share the highest $C$, the fixed-bound fitness without the
+energy term prefers one whose summed response is on average $140$~ms below that of the others,
+of which $29$~ms is CPU time of the accepted requests (which requests are accepted) and
+$111$~ms transfer and waiting (where they run).
+
+\emph{A training set pooled} (the 20 training worlds of each fold of Section~\ref{sec:split},
+about 1900 requests; 25 cases, not independent, since two folds share 15 of their 20 worlds).
+The default fitness prefers a tree with fewer accepted requests in all 25 cases (by up to 17),
+the fixed-bound one in 3 (by up to 3), and without the energy term in none. The whole range of
+$C$ is worth $0.012$ to $0.021$ of fitness, against $0.25$ and $0.15$ for the ranges of $R$ and
+$\mathcal{E}$ once they are stretched to $[0,1]$, although $\mathcal{E}$ differs by $0.4$ to
+$1.2\%$ between trees. Pooled over all 150 worlds the default does so in 2 of the 5
+populations (by up to 18 requests), and $\mathcal{E}$ is no longer related to $C$ ($\rho$ from
+$-0.21$ to $+0.13$). Of the $14\,359$ requests, 693 have an energy above
+$4\,\mathcal{E}^{\max}/N$ of their world and 238 above $5.67\,\mathcal{E}^{\max}/N$, the
+thresholds of Section~\ref{sec:online} beyond which the fixed-bound fitness with the energy
+term can, respectively must, be lower for a schedule that also accepts such a request.
+
+These are properties of random trees on worlds that were also used to design the setting; they
+motivate the choice of objectives and are not results about evolved rules. On this evidence the
+fixed-bound fitness without the energy term, Eq.~\eqref{eq:fon}, was adopted for the online
+decoder: unlike the default it never preferred fewer accepted requests, and unlike $C$ alone it
+separates the many trees that share the highest $C$ of a world, for about four fifths by where
+the requests run and one fifth by which are accepted. Whether it leads the search to better
+rules than $C$ alone or than the default has not been tested.
 
 \emph{Two estimates move the figures in the third decimal.} The battery estimate is an upper one
 (Section~\ref{sec:real-units}): subtracting the energy of the requests in progress at the start
@@ -418,7 +466,12 @@ tables, and most energy left stays ahead of fastest link in each draw.
         conversion factor $k_w$ comes from the logged execution times of the whole world. Under both
         models $e_j$ includes the original simulator's queueing, and the satellites' energy budgets
         $E_s$ and the terminals CPU capacity, bandwidth, latency and network capacity are built
-        from logged outcomes of the original run.
+        from logged outcomes of the original run. Those four terminals, with RAM, elevation angle
+        and load ratio, are excluded by default only since Section~\ref{sec:exp-noprofile}. Every
+        other GP result of this chapter was obtained with them in the terminal set, and 17 of the
+        20 \texttt{noleak} rules of Section~\ref{sec:exp-noprofile} read at least one of them.
+        The execution time and the remaining energy still fail the requirement and stay, because
+        the decoder reads them.
   \item The setting of Section~\ref{sec:exp-online} has its own threats. Its level of $C$
         depends on which satellites may run a request (the neighbours of its access point, as in
         the simulated system, or the access point as well), a modelling decision. The access

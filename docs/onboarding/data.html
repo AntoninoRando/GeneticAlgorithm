@@ -83,7 +83,7 @@
 <tr><td><code>remainingEnergy</code></td><td>mean remaining energy, rescaled to 70–130, × 0.2</td><td class="num">14–26</td></tr>
 <tr><td><code>cpuCapacity</code></td><td>mean execution time, inverted (faster server → higher capacity)</td><td>small positive number</td></tr>
 <tr><td><code>latency</code>, <code>bandwidth</code>, <code>networkCapacity</code></td><td>mean transfer time</td><td>small positive numbers</td></tr>
-<tr><td><code>elevationAngle</code></td><td>mean queue length, inverted</td><td class="num">6–13</td></tr>
+<tr><td><code>elevationAngle</code></td><td>mean queue length, inverted; 45 when the server has no completed row (19.5% of satellites on generated data), so the value tells which servers the original run never used (<a href="gp-basics.html#profile">switched off for formulas</a>)</td><td class="num">6–13, or 45</td></tr>
 <tr><td><code>operationalUntil</code></td><td>random, \(\tau + U(300, 600)\)</td><td>300–600 min after the snapshot</td></tr>
 <tr><td><code>neighbors</code></td><td>every other satellite (fully connected)</td><td></td></tr>
 </table></div>

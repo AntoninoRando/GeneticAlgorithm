@@ -69,7 +69,36 @@ class FoldsOverRuns(unittest.TestCase):
             self.assertEqual(spaced["train_runs"], [other])
             self.assertEqual(one["train_runs"], [other])
 
+    def test_rotated_arm_of_the_confirmatory_plan(self):
+        # results_runfolds_confirm/README.md: dataset b uses seeds 100 + 5b + f,
+        # and the one-run arm trains on run (f + o) mod 5 with
+        # o = 1 + ((f + b) mod 4), 20 evenly spaced worlds, same test run.
+        pairs = {}
+        for b in range(20):
+            offsets = []
+            for f in range(5):
+                s = 100 + 5 * b + f
+                rot = ws.split_indices(FIVE_RUNS, "onerun_rotated", s)
+                folds = ws.split_indices(FIVE_RUNS, "runfolds", s)
+                o = 1 + ((f + b) % 4)
+                self.assertEqual(rot["fold"], f)
+                self.assertEqual(rot["test"], folds["test"])
+                self.assertEqual(rot["train_runs"], [(f + o) % 5])
+                self.assertNotIn(f, rot["train_runs"])
+                self.assertIn(rot["train_runs"][0], folds["train_runs"])
+                self.assertEqual(len(set(rot["train"])), 20)
+                # The same 20 worlds as onerun_spaced would take from that run.
+                self.assertEqual(rot["train"],
+                                 ws.evenly_spaced(list(range(30 * ((f + o) % 5),
+                                                             30 * ((f + o) % 5) + 30)), 20))
+                offsets.append(o)
+                pairs[(f, o)] = pairs.get((f, o), 0) + 1
+            self.assertEqual(offsets, [1 + ((f + b) % 4) for f in range(5)])
+        self.assertEqual(pairs, {(f, o): 5 for f in range(5) for o in range(1, 5)})
+
     def test_errors(self):
+        with self.assertRaises(ValueError):
+            ws.split_indices(FIVE_RUNS, "onerun_rotated", None)  # needs a seed
         with self.assertRaises(ValueError):
             ws.split_indices(FIVE_RUNS, "runfolds", None)       # needs a seed
         with self.assertRaises(ValueError):

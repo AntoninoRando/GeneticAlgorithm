@@ -40,6 +40,7 @@ class GAConfig(TypedDict):
     prune_constant_terminals: bool
     hop_count_input: bool
     transfer_time_input: bool
+    profile_inputs: bool
     estimated_transfer: bool
     real_units: bool
     online_decoder: bool
@@ -103,6 +104,7 @@ def default_config() -> GAConfig:
         prune_constant_terminals=False,
         hop_count_input=False,
         transfer_time_input=False,
+        profile_inputs=False,
         estimated_transfer=False,
         real_units=False,
         online_decoder=False,
@@ -211,6 +213,13 @@ parser.add_argument("--transfer-time-input", action=argparse.BooleanOptionalActi
                          "for the satellite another scheduler chose, and as 0 for a task that "
                          "scheduler rejected, so it gives away the outcome of that run (Kaufman et "
                          "al. 2011). The decoder still uses it as part of the job's duration.")
+parser.add_argument("--profile-inputs", action=argparse.BooleanOptionalAction,
+                    help="Let formulas read the seven inputs the default loader builds from logged "
+                         "outcomes: job.ram, sat.elevationAngle, sat.latency, sat.bandwidth, "
+                         "sat.networkCapacity, sat.cpuCapacity, sat.loadRatio. Off by default: "
+                         "they tell apart tasks the original run rejected and satellites it never "
+                         "used (Kaufman et al. 2011). The decoder uses none of them. With "
+                         "--real-units they come from the simulator's parameters and stay in.")
 parser.add_argument("--estimated-transfer", action=argparse.BooleanOptionalAction,
                     help="Replace the logged transfer time by an estimate per (job, satellite) "
                          "pair, payload / link rate + propagation delay, from inputs known at "
@@ -351,9 +360,18 @@ def resolve_config(argv=None, config_dir: str = "runConfigurations"):
 
 
 #region Main loop
+# Inputs the default loader builds from the log's outcomes (queue length,
+# transfer and execution times of the original run), see
+# excluded_terminal_indices.
+PROFILE_INPUTS = ("job.ram", "sat.elevationAngle", "sat.latency", "sat.bandwidth",
+                  "sat.networkCapacity", "sat.cpuCapacity", "sat.loadRatio")
+
+
 def excluded_terminal_indices(hop_count_input: bool = False, constant=(),
                               transfer_time_input: bool = False,
-                              estimated_transfer: bool = False) -> list:
+                              estimated_transfer: bool = False,
+                              profile_inputs: bool = False,
+                              real_units: bool = False) -> list:
     """Registry indices the GP must never draw.
 
     Two inputs are left out unless asked for, because they are outcomes of the
@@ -376,9 +394,18 @@ def excluded_terminal_indices(hop_count_input: bool = False, constant=(),
     registry entry, so leaving it out draws terminals exactly as before it
     existed.
 
+    The seven PROFILE_INPUTS are left out unless --profile-inputs is given:
+    the default loader (data_factory.py) builds them from logged outcomes, so
+    they tell apart the tasks the original run rejected and the satellites it
+    never used (audit: thesis/experiments/results_noprofile_realistic/).  The
+    decoder uses none of them.  With --real-units they come from the
+    simulator's parameters and the geometry (real_units.py) and stay in.
+    Heuristic choice, see thesis/literature_notes.md section 20
+    [kaufman2011leakage].
+
     The flags default to False, i.e. "left out", as in default_config().
-    All three stay in the registry, so the indices of the other terminals do
-    not move.  ``constant`` are further indices to leave out
+    Every input stays in the registry, so the indices of the other terminals
+    do not move.  ``constant`` are further indices to leave out
     (--prune-constant-terminals).
     """
     excluded = set(constant)
@@ -387,6 +414,8 @@ def excluded_terminal_indices(hop_count_input: bool = False, constant=(),
         excluded.add(names.index("job.numberOfHops"))
     if not transfer_time_input:
         excluded.add(names.index("job.transferTime"))
+    if not profile_inputs and not real_units:
+        excluded.update(names.index(n) for n in PROFILE_INPUTS)
     if not estimated_transfer:
         excluded.add(names.index("pair.transferEstimate"))
     return sorted(excluded)
@@ -462,7 +491,11 @@ DEFAULT_FITNESS_WEIGHTS = (0.60, 0.25, 0.15)      # FitnessEvaluator's own defau
 def check_fitness_weights(weights) -> tuple:
     """The three fitness weights (jobs, time, energy) as floats; SystemExit if
     one is negative or not finite, or if all are 0."""
-    weights = tuple(float(w) for w in weights)
+    try:
+        weights = tuple(float(w) for w in weights)
+    except (TypeError, ValueError):
+        raise SystemExit("--weight-jobs, --weight-time, --weight-energy: each weight must be a "
+                         f"number (got {tuple(weights)}).") from None
     if len(weights) != 3 or not all(0.0 <= w < float("inf") for w in weights) or sum(weights) == 0.0:
         raise SystemExit("--weight-jobs, --weight-time, --weight-energy: each weight must be a "
                          f"number >= 0 and not all three may be 0 (got {weights}).")
@@ -471,9 +504,10 @@ def check_fitness_weights(weights) -> tuple:
 
 def online_fitness_is_the_chosen_one(fixed_bounds: bool, weights) -> bool:
     """Whether a run's fitness is the one chosen for the online decoder: fixed
-    bounds, completion ratio and response time, no energy term (heuristic
-    choice, thesis/literature_notes.md section 19)."""
-    return bool(fixed_bounds) and weights[0] > 0 and weights[2] == 0
+    bounds, completion ratio AND response time, no energy term (heuristic
+    choice, thesis/literature_notes.md section 19).  The completion ratio alone
+    (weights 1/0/0) is the comparison arm, not the chosen fitness."""
+    return bool(fixed_bounds) and weights[0] > 0 and weights[1] > 0 and weights[2] == 0
 
 
 def make_fitness_evaluator(track_busy_until: bool = False, fixed_bounds: bool = False,
@@ -727,8 +761,8 @@ def run_genetic_algorithm(config: GAConfig):
         else:
             print("  Note: this is NOT the fitness chosen for the online decoder. An energy term "
                   "falls whenever one more job is accepted, and on generated data the "
-                  "population-relative default ranked first a formula that accepts fewer jobs "
-                  "than the best one available in 25 of 25 trials. Chosen: --fixed-bounds "
+                  "population-relative default often ranked first a random formula that accepts "
+                  "fewer jobs than the best one available. Chosen: --fixed-bounds "
                   "--weight-energy 0, as in the configuration realistic-online "
                   "(thesis/literature_notes.md section 19).")
         print("  Note: the online decoder is NOT a validated training setup yet. No GP experiment "
@@ -747,7 +781,9 @@ def run_genetic_algorithm(config: GAConfig):
               + (", ".join(names[i] for i in constant_terminals) or "none"))
     excluded_terminals = excluded_terminal_indices(config["hop_count_input"], constant_terminals,
                                                    transfer_time_input=config["transfer_time_input"],
-                                                   estimated_transfer=estimated_transfer)
+                                                   estimated_transfer=estimated_transfer,
+                                                   profile_inputs=config["profile_inputs"],
+                                                   real_units=real_units)
 
     # Only options that differ from the C++ defaults are passed on.  With the
     # hop count and transfer time left out (the default here) excludedTerminals is always one of

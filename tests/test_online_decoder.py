@@ -325,20 +325,25 @@ class ChosenFitness(unittest.TestCase):
 
     W_C, W_R = 0.60, 0.25
 
-    def world(self, energy_scale=1.0):
+    def world(self, reverse_energy=False):
         rng = random.Random(19)
-        jobs = [job(i, arrival=i, execution=rng.randint(3, 12),
-                    energy=energy_scale * rng.uniform(1.0, 50.0)) for i in range(14)]
+        jobs = [job(i, arrival=i, execution=rng.randint(3, 12), energy=rng.uniform(1.0, 50.0))
+                for i in range(14)]
+        if reverse_energy:
+            # The same energies on other jobs: Emax is unchanged, the energy of a
+            # schedule that accepts only some of the jobs is not.
+            for j, value in zip(jobs, [j.energy for j in reversed(jobs)]):
+                j.energy = value
         for j in jobs:
             j.deadline = 1.5 * j.executionTime
         return snapshot([sat(i) for i in range(3)], jobs), jobs       # batteries never bind
 
-    def scored(self, snap):
+    def scored(self, snap, weight_energy=0.0):
         trees = [constant_tree(), terminal("sat.completedTasks"),
                  unary(NodeType.NEG, terminal("sat.completedTasks")), terminal("sat.cpuBusyUntil")]
         gp, pop = individuals(trees)
         ev = online(fixedBounds=True)
-        ev.weightJobs, ev.weightTime, ev.weightEnergy = self.W_C, self.W_R, 0.0
+        ev.weightJobs, ev.weightTime, ev.weightEnergy = self.W_C, self.W_R, weight_energy
         ev.evaluate(pop, snap)
         return gp, pop, ev
 
@@ -358,11 +363,18 @@ class ChosenFitness(unittest.TestCase):
             self.assertLessEqual(individual.fitness, (self.W_C + self.W_R) * c - self.W_R + 1e-12)
 
     def test_the_jobs_energy_does_not_enter(self):
-        snap, _ = self.world()
-        hungry, _ = self.world(energy_scale=1000.0)
-        _g1, pop, _ = self.scored(snap)
-        _g2, other, _ = self.scored(hungry)
+        snap, jobs = self.world()
+        moved, _ = self.world(reverse_energy=True)
+        _g1, pop, ev = self.scored(snap)
+        _g2, other, _ = self.scored(moved)
+        # The premise: some jobs are rejected, so moving the energies between jobs
+        # changes the energy of the schedule.
+        self.assertTrue(all(0 < len(ev.schedule(i, snap)) < len(jobs) for i in pop))
         self.assertEqual([i.fitness for i in pop], [i.fitness for i in other])
+        # Control: with an energy term the same change moves the fitness.
+        _g3, with_e, _ = self.scored(snap, weight_energy=0.15)
+        _g4, with_e_moved, _ = self.scored(moved, weight_energy=0.15)
+        self.assertTrue(any(abs(a.fitness - b.fitness) > 1e-6 for a, b in zip(with_e, with_e_moved)))
 
 
 def est_sat(i, rate=1.0, **options):

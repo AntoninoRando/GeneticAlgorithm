@@ -622,6 +622,7 @@ All six planned tests hold after Holm's step-down correction (`holm1979simple`, 
 |---|---|---|
 | `yang2025thesis`, Ch. 3 (already in the bib) | **Read in full** (section 1) | General practice of GP hyper-heuristics for scheduling: training instances vary during evolution and the rule is scored on instances it never saw. It has no run structure like ours. |
 | `wilcoxon1945individual` (added) | **Metadata only, not read** (Crossref; the record gives the first page only) | Source of the signed-rank test, used as the paired primary test |
+| `hodges1963estimates` (added for the confirmatory rerun) | **Metadata only, not read** (Crossref; the Project Euclid page returned no text to an automated fetch) | Listed for its subject only: a paper on location estimates derived from rank tests, whose authors give the estimate its usual name. Nothing in it is attributed to it: the form used (the median of the Walsh averages \((D_i + D_j)/2\), \(i \le j\)) and its exact interval from their order statistics are our implementation, with no source read (reference for the interval not yet verified) |
 | Roberts et al. 2017, *Ecography* 40:913–929, doi:10.1111/ecog.02881 | **Not read** (the publisher refused the automated fetch); metadata checked on Crossref | Not added to the bib. Its stated subject, cross-validation for data with temporal, spatial or hierarchical structure, is the natural source for "leave whole groups out"; read it before citing it |
 | Bergmeir & Benítez 2012, *Information Sciences* 191:192–213, doi:10.1016/j.ins.2011.12.028 | **Not read**; metadata checked on Crossref | Not added. Cross-validation for time series |
 | Hildebrandt, Heger & Scholz-Reiter 2010, GECCO, doi:10.1145/1830483.1830530 | **Not read**; metadata checked on Crossref | Not added. GP dispatching rules trained in a simulator; often cited for changing the simulation instances during training, which has not been checked in the paper itself |
@@ -647,6 +648,8 @@ R (secondary, descriptive only): lower for `noleak` by 0.31 and 0.49; it is a me
 **Status.** **Heuristic choice.** Leaving whole runs out of training is our own reasoning; no paper that was read supports it yet (read Roberts et al. 2017 or another source on grouped validation first). The evenly spaced picking and the interleaving are design choices of this project.
 
 **Not covered.** Generated data only, one generator seed, half the constellation; one training set per test run and arm; the one-run arm's training run not varied; one training-set size; options B and D not run; no confirmation on fresh seeds; whether more training worlds per run (rather than more runs) would help is open. Earlier generated-data results (sections 11 to 15) were measured with `first20`; they were not re-run under folds and are not comparable with the table above (other test sets). Their stored commands need `--split first20` to reproduce.
+
+**Confirmatory rerun (planned 2026-12-11, not run).** Pre-registered in `thesis/experiments/results_runfolds_confirm/README.md` (plan commit 701ab6b, pushed before any code or data; reviewed by the referee). The 5 runs above cannot confirm anything at the run level (an exact two-sided signed-rank test over 5 blocks cannot go below 0.0625), and they produced the hypothesis. So the rerun uses 20 freshly generated 5-run datasets (new data seeds, other time slots, the same orbit file and pinned energy model). Its arms are `noleak` under folds over runs against `noleak_onerun_rotated`, whose one training run rotates over all 4 candidates (split `onerun_rotated`, `world_split.py`), with fresh GP seeds 100–199. The block is the dataset. The primary test is the exact two-sided Wilcoxon signed-rank test over the 20 block differences of C (`wilcoxon1945individual`), with the Hodges–Lehmann estimate (the median of the Walsh averages and its exact interval: our implementation, no source read; `hodges1963estimates` is listed for its subject only, metadata only, not read). The secondary check is equivalence at an arbitrary ±0.01, and the decision table is fixed in advance. Its answer is conditional on those 20 slots, that orbit file and that loader (the loader's random draws are shared across datasets). It asks the general question (averaged over training runs), not for a replication of the -0.012 above. Code: `run_confirm.py`, `analysis.py`, `tests/test_confirm_analysis.py`. About 80 minutes of GP runs, not yet approved.
 
 ## 17. Real units and the online decoder (2026-12-11)
 
@@ -811,54 +814,123 @@ Geometry (section G): 142397 (job, satellite) pairs, of which 84.1% within 659 k
 
 **Question.** Which fitness should a GP run use with real units and the online decoder? The shipped default is the weighted sum of C, R and E (weights 0.60/0.25/0.15, cost terms min-max normalised over the population). Sections 17 and 18 left it open.
 
-**Where the numbers come from.** `posthoc.txt`, section 11 (`online_posthoc.py`). Five populations of 120 random depth-4 trees (SchedulerGP seeds 0–4) from the search space a run would use (without `job.numberOfHops` and `job.transferTime`, as the configuration `online` of `run_ablation.py`), scored by `FitnessEvaluator.evaluate_many` itself on the training set of each of the five folds over runs (section 16: 20 worlds, about 1900 jobs) and on all 150 worlds. GENERATED data, per-pair delay, neighbours rule. No evolution: in a run the population changes every generation, so this shows the direction a fitness pulls in. Exploratory, on worlds that were also used to design the setting. Two self-checks in the script: the evaluator's fitness with weights (1, 0, 0) equals the pooled C computed from the schedules (difference 0), and its default fitness equals the formula recomputed from the schedules (3e-14). A first version of this section (one population, worlds 0–19) was replaced after the referee review.
+**Where the numbers come from.** `posthoc.txt`, section 11 (`online_posthoc.py`). Five populations of 120 random depth-4 trees (SchedulerGP seeds 0–4) from the search space a run would use (without `job.numberOfHops` and `job.transferTime`, as the configuration `online` of `run_ablation.py`), scored by the evaluator itself. **Part A scores one world at a time**, which is what `main.py` and `run_ablation.py` do in every generation (`worlds_per_eval` = 1): 750 cases = 150 worlds × 5 populations. **Part B pools a training set** (20 worlds, about 1900 jobs; the five folds of section 16, whose training sets share 15 of 20 worlds pairwise, so its 25 cases are not independent) and all 150 worlds. GENERATED data, per-pair delay, neighbours rule. No evolution: in a run the population changes every generation, so this shows the direction a fitness pulls in. Exploratory, on worlds that were also used to design the setting. Two self-checks in the script: the evaluator's fitness with weights (1, 0, 0) equals the pooled C computed from the schedules (difference 0), and its default fitness equals the formula recomputed from the schedules (8e-15). History: a first version (one population, worlds 0–19) and a second (pooled sets only) were replaced after two referee reviews; the second review pointed out that a run scores one world at a time.
 
-**What was measured** (25 cases = 5 fold training sets × 5 populations; ranges over the cases).
+**What was measured.**
 
-| Among the distinct behaviours of a population | training sets | all 150 worlds |
-|---|---|---|
-| distinct behaviours (C, R, E) among 120 trees | 34–39 | 38–41 |
-| distinct values of C; behaviours sharing the highest | 17–27; 1–2 (1–7 in fold 1) | 31–35; 1–3 |
-| Spearman of R with C | −0.99 to −0.64 | −0.96 to −0.92 |
-| Spearman of E with C | +0.23 to +0.66 | −0.21 to +0.13 |
-| Spearman of mean wait; of mean overhead (response − CPU time) with C | −0.39 to +0.03; −0.27 to +0.30 | −0.21 to −0.08; −0.03 to +0.37 |
-| spread of E between trees | 0.4–1.2% | 0.5–0.6% |
-| whole range of C in fitness units (0.60 × range) | 0.012–0.021 | 0.015–0.016 |
+*Part A, one world at a time (750 cases; a world has 75–100 jobs).*
 
-| Fitness | cases where its first-ranked tree accepts fewer jobs than the best (of 25) | largest shortfall (jobs) | Spearman with C | all worlds (of 5) |
-|---|---|---|---|---|
-| weighted sum, population-relative (**current default**) | **25** | 17 | 0.28–0.83 | 2, by 18 jobs |
-| control: the same without the energy term | 20 | 9 | 0.67–0.99 | 1, by 4 |
-| control: the same without the response term | 25 | 66 | −0.59 to +0.01 | 5, by 387 |
-| weighted sum, fixed bounds | 3 | 3 | 0.97–1.00 | 0 |
-| fixed bounds without the energy term (0.60/0.25/0) | 0 | 0 | 0.99–1.00 | 0 |
-| C alone | 0 | 0 | 1 | 0 |
-| lexicographic: C, then lower mean overhead / then smaller tree | 0 | 0 | 0.99–1.00 | 0 |
+| | |
+|---|---|
+| distinct behaviours (C, R, E) among the 120 trees | median 29 (1–37) |
+| distinct values of C among them | median 3 (1–19) |
+| cases where every tree accepts the same number of jobs | 218 |
+| behaviours sharing the highest C; cases with two or more | median 22; 687 |
+| Spearman of R with C (532 cases where defined) | median −0.73; negative in 511 |
+| Spearman of E with C | median +1.00; positive in 444 |
+| Spearman of mean wait; of mean overhead with C | median −0.14; −0.02 |
 
-Energy inequality (derived here, `method.tex`, paragraph "What the three objectives measure here"): with fixed bounds and one world, accepting job j with everything else unchanged changes the fitness by [w_C + w_R(1 − r_j/Rmax)]/J − w_E·e_j/Emax. With the default weights that is negative for certain when e_j > 5.67·Emax/J and positive for certain when e_j < 4·Emax/J. Of the 14359 jobs, 693 are above 4 and 238 above 5.67 (the ratio has median 0.40 and maximum 15.6); Emax is the summed energy of the world's jobs in 141 of 150 worlds.
+| Fitness | Part A: cases where its first-ranked tree accepts fewer jobs than the best (of 750); largest shortfall | Part B, training sets (of 25); largest shortfall | Part B, all worlds (of 5) |
+|---|---|---|---|
+| weighted sum, population-relative (default of `main.py`) | **170**; 9 jobs | **25**; 17 | 2, by 18 |
+| control: the same without the energy term | 108; 3 | 20; 9 | 1, by 4 |
+| control: the same without the response term | 501; 11 | 25; 66 | 5, by 387 |
+| weighted sum, fixed bounds | 21; 1 | 3; 3 | 0 |
+| fixed bounds without the energy term (0.60/0.25/0): **chosen** | 0 | 0 | 0 |
+| C alone | 0 | 0 | 0 |
+| lexicographic: C, then lower mean overhead / then smaller tree | 0 | 0 | 0 |
+
+*What the chosen fitness prefers among the behaviours with the highest C* (687 cases): a summed response 140 ms below the mean of the others, of which 29 ms is CPU time of the accepted jobs (which jobs) and 111 ms transfer and waiting (where they run).
+
+*Part B, further figures.* Training sets: 34–39 distinct behaviours, 17–27 values of C, the highest held by 1–2 behaviours (1–7 in fold 1); Spearman of R with C −0.99 to −0.64, of E with C +0.23 to +0.66; E differs by 0.4–1.2% between trees; the whole range of C is worth 0.012–0.021 of fitness (0.60 × range) against 0.25 and 0.15 for the stretched ranges of R and E. All 150 worlds: 38–41 behaviours, 31–35 values of C; Spearman of R with C −0.96 to −0.92, of E with C −0.21 to +0.13 (no relation).
+
+Energy inequality (derived here, `method.tex`, paragraph "What the three objectives measure here"): with fixed bounds and one world, a schedule with one more accepted job j, otherwise the same, differs in fitness by [w_C + w_R(1 − r_j/Rmax)]/J − w_E·e_j/Emax. With the default weights that is negative for certain when e_j > 5.67·Emax/J and positive for certain when e_j < 4·Emax/J. Of the 14359 jobs, 693 are above 4 and 238 above 5.67 (the ratio has median 0.40 and maximum 15.6); Emax is the summed energy of the world's jobs in 141 of 150 worlds.
 
 **Reading.**
 
-- *The energy term works against C by construction* (E is a sum over accepted jobs), as section 17 said. *The response term does not, on this data*: R is a mean and a higher C goes with a lower R in every case. Section 17's sentence was right for E and unmeasured for R; the texts now say this.
-- *The current default selects against C*: in all 25 cases its first-ranked tree accepts fewer jobs than another tree of the same population. The scale explains it: the whole range of C is worth about 0.02 of fitness, while min-max stretching gives the ranges of R and E the full 0.25 and 0.15, although E differs by about 1% between trees (the defect recorded for the batch decoder in section 8). The two controls show that both the stretched response term (20 of 25 without energy) and the energy term (25 of 25 without response, with a negative correlation with C) contribute.
-- *Fixed bounds mostly remove it* (3 of 25, by at most 3 jobs; 0 without the energy term). The agreement with C is partly by construction: for one world R~ = 1 − C(1 − Rbar/Rmax), which restates C; the two weighted sums also differ in how R is defined, not only in the normalisation.
-- *C alone is not as coarse as first thought at the top*: about a third of the 120 trees are distinct behaviours, with 17–27 values of C, and the highest is usually held by one or two. Whether plateaus slow a real search is not known from this.
-- Limits: random trees, not populations under selection; five populations; worlds used to design the setting; no test, counts only.
+- *The energy term works against C by construction* (E is a sum over accepted jobs), as section 17 said. *The response term does not, on this data*: R is a mean and a higher C goes with a lower R in almost every case. Section 17's sentence was right for E and unmeasured for R; the texts now say this.
+- *The default fitness can select against C*: in 170 of 750 single-world cases (23%) and in all 25 pooled training sets its first-ranked tree accepts fewer jobs than another tree of the same population. The scale explains it: the range of C is worth about 0.02 of fitness, while min-max stretching gives the ranges of R and E the full 0.25 and 0.15 (the defect recorded for the batch decoder in section 8). The two controls show that both the stretched response term and the energy term contribute.
+- *Fixed bounds mostly remove it* (21 of 750, by one job; 3 of 25), and entirely without the energy term. The agreement with C is partly by construction: for one world R~ = 1 − C(1 − Rbar/Rmax), which restates C.
+- *C alone hardly separates trees within one world.* A world has about 96 jobs and the trees differ by a median of 2 accepted jobs; the highest C is shared by most behaviours (median 22 of 29), and in 29% of the cases by all of them. A fitness of C alone would then leave selection among those trees to chance in most generations. (The pooled view, where ties are rare, hid this; it is not what a run scores.)
+- *The chosen fitness breaks those ties mostly by placement*: about four fifths of the response it saves is transfer and waiting, one fifth is the accepted jobs being shorter. So it is not only "faster schedules": it also prefers accepting shorter jobs (see property (iv) in `method.tex`: a short accepted job is worth up to 1.42 long ones).
+- Limits: random trees, not populations under selection; five populations; worlds used to design the setting; counts only, no test.
 
 **Options** (put to the user on 2026-12-11).
 
 - (a) *Keep the weighted sum with population-relative normalisation.* Current behaviour. Weighted objectives exist in the literature read (`icdcs_sc` compares its heuristics with a weighted ILP and a hierarchical ILP, section 2; it normalises by fixed bounds), but none of the GP papers read optimises a sum, and here it selects against C in 25 of 25 cases.
 - (b) *C alone, the task success rate.* The objective of `zhang2025mtgper` (read in full; its follow-up `zhang2026mtgpft` is known at abstract level only). The other GP scheduling papers read also optimise one objective (`gp_fog` makespan; `mtgp_multicloud`, `dtgpam` cost). To disclose: `magliarisi2025orbit`, whose problem this is, minimises the mean response time (its Eqs. 6–9), and `problem.tex` states three objectives, so the thesis would have to say that in this setting R and E are reported, not optimised; C here is the success rate *by construction* (the deadline is a filter, section 17), which is not how `zhang2025mtgper` earns it (soft deadline, a queuing rule); energy then counts only as the battery constraint. Needs a way to set the weights from `main.py` and a configuration in `run_ablation.py`.
-- (c) *Lexicographic: C first, then a second criterion.* Ordering objectives instead of weighting them is the hierarchical ILP of `icdcs_sc` / `magliarisi2026thesis` ch. 6 (minimise time, then energy; section 2 and the note in `fitness_evaluator.h`; the passage was not re-read for this note). Candidates for the second criterion: lower mean overhead (this project's own measure: transfer time plus wait, so it leans towards the "fastest link" behaviour, the weakest hand-written rule on C), or smaller tree (lexicographic parsimony pressure; I know of no verified reference in `references.bib` — `luke2006bloat` is recorded at metadata level only — so one would have to be found and checked). Ties at the top are rare among random trees, so the second criterion would seldom act. Needs new code in the evaluator.
+- (c) *Lexicographic: C first, then a second criterion.* Ordering objectives instead of weighting them is the hierarchical ILP of `icdcs_sc` / `magliarisi2026thesis` ch. 6 (minimise time, then energy; section 2 and the note in `fitness_evaluator.h`; the passage was not re-read for this note). Candidates for the second criterion: lower mean overhead (this project's own measure: transfer time plus wait, so it leans towards the "fastest link" behaviour, the weakest hand-written rule on C), or smaller tree (lexicographic parsimony pressure; I know of no verified reference in `references.bib` — `luke2006bloat` is recorded at metadata level only — so one would have to be found and checked). Within one world most trees tie on C (Part A), so the second criterion would act often. Needs new code in the evaluator.
 - (d) *Fixed-bound weighted sum without the energy term* (`--fixed-bounds`, weights 0.60/0.25/0). Implemented apart from setting the weights. `marler2004survey` (metadata only, section 8) and the fixed-bound normalisation of `icdcs_sc`. In effect C plus a small reward for a lower mean response among equal C; still a weighted sum whose second term mostly restates the first. With the energy term kept it penalises accepting the 693 most energy-hungry jobs.
 - (e) *Pareto selection* (NSGA-II, `deb2002nsga2`, metadata level) over C and R or E. Changes the selection scheme. **No search for multi-objective GP hyper-heuristics in scheduling was made for this note**; that would be the first step if this option is wanted. Not weighed further here.
 
-**Recommendation of the assistant.** (b), with (d) as the second arm.
+**Recommendation of the assistant.** (b), with (d) as the second arm. It was made on the pooled figures only, where ties in C look rare. The per-world analysis done afterwards (Part A) shows the weakness of (b) to be larger than the assistant had said: most trees tie on C within a world.
 
 **Decision (2026-12-11).** The user chose **(d)**: the fixed-bound fitness of success rate and response time, without the energy term (weights 0.60/0.25/0), for runs with the online decoder. What changed: `main.py` has `--weight-jobs`, `--weight-time`, `--weight-energy` (also in `menu.SETTINGS`, so in the menu and the app); `runConfigurations/realistic-online.json` sets `fixed_bounds` and `weight_energy` 0; `main.py` prints that this is the chosen fitness, or a warning when a run with the online decoder uses another one; `run_ablation.py` has the configurations `online+cr` (the choice) and `online+c` (success rate alone, option b), next to `online` (the old default) and `online+fixed`. The defaults of `main.py` and of the evaluator are unchanged (0.60/0.25/0.15, population-relative), so every earlier result reproduces. Formal statement and properties (never penalises an accepted job; bounded between two multiples of C; not lexicographic: a schedule gives up a job only for more than 3.4 units of normalised response): `method.tex`, paragraph "Fitness used with this decoder" (Eq. `eq:fon`), derived there from the definition and checked by `tests/test_online_decoder.py`, class `ChosenFitness` (closed form to 1e-12, the bounds, independence from the jobs' energy); readable version in the guide, `theory.html#online-fitness`.
 
-**What supports the choice, and what does not.** For it: in the diagnostic above it never ranked first a tree accepting fewer jobs (0 of 25, like C alone and unlike the default, 25 of 25); the energy term is removed for a structural reason (E is a sum over accepted jobs); fixed-bound normalisation is the standard transformation (`marler2004survey`, metadata only) and what `icdcs_sc` does. Against it, to be said at a defence: none of the GP papers read optimises such a sum; its response term mostly restates C (R~ = 1 − C(1 − Rbar/Rmax)), so its advantage over C alone, a preference for faster schedules among those with equal C, is untested; the evidence is from random trees on worlds also used to design the setting; and the problem chapter still names energy as an objective, which under this decoder is now a constraint and a reported quantity only.
+**What supports the choice, and what does not.** For it: in the diagnostic it never ranked first a tree accepting fewer jobs (0 of 750 single worlds and 0 of 25 pooled sets, like C alone; the default: 170 and 25); the energy term is removed for a structural reason (E is a sum over accepted jobs); and, unlike C alone, it separates the many trees that share the highest C of a world, mostly by where the jobs run. The fixed-bound normalisation is that of section 8 (`marler2004survey`, **metadata only**: cited there for one standard statement recalled from general knowledge, not from a reading) and what `icdcs_sc` does as read through `magliarisi2026thesis` ch. 6. Against it, to be said at a defence: none of the GP papers read optimises such a sum, and `magliarisi2026thesis` itself warns against weighting non-homogeneous metrics; the response term also rewards accepting shorter jobs (a short accepted job counts for up to 1.42 long ones); its advantage over C alone in a search is untested; the evidence is from random trees on worlds also used to design the setting; and the problem chapter names energy as an objective, which under this decoder is now a constraint and a reported quantity only (said in `problem.tex`).
 
-**Experiment.** Not run. A defensible version, following sections 13 and 16: arms = `online` (old default), `online+cr` (the choice), `online+c` (C alone); `run_ablation.py --real-units --configs online,online+cr,online+c` with the folds over runs; seeds a multiple of 5 (20: four per test run), the same seed giving the same fold and initial population in every arm; primary metric fixed beforehand = test C; primary test = exact Wilcoxon signed-rank on the seed-paired differences (`wilcoxon1945individual`), with an effect size; a correction for the two comparisons against the default (Holm's is used elsewhere in the thesis but has no verified reference yet); a random-search baseline with the same number of evaluations (the best random tree already equals the best hand-written rule in section 10) and the hand-written rules on the same test worlds; R, E and overhead reported for every arm; then confirmation on freshly generated worlds (another data seed), because all 150 worlds were used to design the setting. Expected room: the best rule is 0.049 below the bound (0.881 against 0.930, section 18).
+**Experiment.** Not run, and the analysis is not ready. The runs: `python3 thesis/experiments/run_ablation.py --worlds-dir data/realistic/worlds --real-units --configs online,online+fixed,online+cr,online+c --reference online --seeds 20 --out thesis/experiments/results_online_fitness_realistic` (folds over runs; 20 seeds = four per test run; the same seed gives the same fold and initial population in every arm). `online+fixed` is needed to separate the normalisation from the energy term. **To be written before the run**, because `run_ablation.py` prints only the unpaired Mann–Whitney test, A12 and wins: the paired analysis with the test run as block (exact Wilcoxon signed-rank on the seed-paired differences of test C, `wilcoxon1945individual`, as `results_runfolds_realistic/posthoc.py` does for section 16), an effect size for it and a correction over the three comparisons against `online` (neither Holm's adjustment nor the matched-pairs rank-biserial correlation has a verified reference yet: verify one first), a random-search baseline with the same number of evaluations (the best random tree already equals the best hand-written rule in section 10), and the hand-written rules on each fold's test worlds. Known weakness to handle: the final rule is taken from the 20 best by fitness with ties broken by index, which matters most for `online+c`, where most trees tie. Primary metric fixed beforehand: test C; R, E and overhead reported for every arm. Then a confirmation on freshly generated worlds (another data seed), because all 150 worlds were used to design the setting. Expected room: the best rule is 0.049 below the bound (0.881 against 0.930, section 18).
 
 **Status.** *Novel / heuristic choice* (labelled so in `fitness_evaluator.h`, `method.tex`, `theory.html`, `run_ablation.py` and the message of `main.py`). **Not covered:** the terminal set (no input for the deadline, the slack or the job's energy); whether plateaus in C slow the search; any evolved rule; multi-objective GP literature.
+
+## 20. Which inputs a rule may read: every input of the default loader (2026-12-11)
+
+**Question.** Sections 12 and 14 left out two inputs (the hop count and the transfer time) because their value reveals the outcome of the run that produced the log. Does the same hold for the other inputs a rule may read under the default loader (`data_processing/data_factory.py`)? And if so, which should be left out?
+
+**Why it came up.** A referee sub-agent reviewed sections 12 and 14 on 2026-12-11. It found that the legitimacy criterion (`method.tex`, transferred from `kaufman2011leakage`, section 12) had been applied to two inputs only. It also found two inputs that leak more strongly than the transfer time:
+- every rejected task has `job.ram` at exactly its type's midpoint;
+- every satellite with no completed row has `sat.elevationAngle` = 45.0.
+
+**The audit, every input** (`thesis/experiments/results_noprofile_realistic/leak_audit.py`, output in `leak_audit_output.txt`).
+- Data: the 150 generated worlds, first 100 rows each, the same loader as the experiments: 14359 tasks (10326 completed, 4033 rejected) and 1484 satellites (1194 with a completed row in the window, 290 without).
+- Measure: for each input, the AUC, P(value of a completed task, or of a satellite with a completed row, is larger) + ½ P(equal). 0.5 means that the value says nothing about the outcome.
+- Results, jobs: `arrivalTime` 0.492, `imageSize` 0.439, `disk` 0.458, `executionTime` 0.555, `ram` 0.364, `transferTime` 0.645, `numberOfHops` 0.813.
+- Results, satellites: `elevationAngle` 0.000, `latency` 0.993, `bandwidth` 0.035, `networkCapacity` 0.054, `cpuCapacity` 0.337, `remainingEnergy` 0.855.
+- Exact markers: `job.ram` is at its type's midpoint for 4033 of 4033 rejected tasks and 2592 of 10326 completed ones; `elevationAngle` is 45.0 for 290 satellites, none of which has a completed row.
+- The AUC alone does not decide legitimacy: an input known at arrival may still correlate with the outcome (the image size does, 0.439). What decides it is how the value is built. The cause of each leak, in the code:
+  - `job.ram` comes from the task's logged queue length. The log (`simulator.py`, `_collect`) writes no queue length on rejected rows, and the loader imputes the midpoint.
+  - The satellite values are means over the satellite's logged rows in the window, future rows included.
+    - `elevationAngle` is built from the mean queue length (45.0 when there is none, without the `* 0.2` of the other branch).
+    - `latency`, `bandwidth` and `networkCapacity` are built from the mean transfer time, which rejected rows log as 0, so a satellite with only rejected rows lands at the end of the range.
+    - `cpuCapacity` is built from the mean execution time (wait + CPU + network on completed rows, CPU demand only on rejected ones).
+  - `sat.loadRatio` divides the tasks assigned so far by `cpuCapacity`.
+  - The dynamic inputs (`completedTasks`, `cpuBusyUntil`, `networkBusyUntil`, `energyReserved`) start equal for every satellite and change only during decoding.
+
+**Options considered** (put to the user with the audit's numbers).
+- (a) Leave out only `job.ram` and `sat.elevationAngle`, as first asked. Then `latency`, `bandwidth` and `networkCapacity`, which leak almost as strongly, would stay, and the default set would still fail the criterion.
+- (b) Leave out every input that the criterion rejects and that the decoder does not use. These are the seven inputs `job.ram`, `sat.elevationAngle`, `sat.latency`, `sat.bandwidth`, `sat.networkCapacity`, `sat.cpuCapacity` and `sat.loadRatio`, with a flag to restore them, as for sections 12 and 14.
+- (c) Rebuild the values from information that does not depend on a row's status. This is only partly possible: the log holds no outcome-free satellite data, so satellite values would still summarise the original run.
+
+**What supports the choice.** The criterion and the remedy (leave out what is not legitimate) are those of `kaufman2011leakage`, sections read as recorded in section 12; their transfer to a scheduling rule is ours, as in section 12. The audit and the causes in the code are our own analysis. The decoder uses `job.executionTime` and `job.transferTime` (duration) and `sat.remainingEnergy` (energy constraint), but none of the seven. So leaving them out changes only what a rule may read, not the problem it solves.
+
+**Experiment.** The plan was written before the run, in `thesis/experiments/results_noprofile_realistic/README.md`. Command: `python3 thesis/experiments/run_ablation.py --seeds 20 --seed-start 0 --configs noleak,noprofile --reference noleak --worlds-dir data/realistic/worlds --split runfolds --out thesis/experiments/results_noprofile_realistic`, generated data, optimised build. Analysis: `posthoc.py` in that folder.
+
+| | C median [IQR] |
+|---|---|
+| `noleak` (16 inputs, the old default) | 0.2287 [0.2142, 0.2450] |
+| `noprofile` (9 inputs) | 0.2264 [0.2190, 0.2619] |
+
+- **Primary test.** C(noprofile) − C(noleak), paired by seed (same training worlds, test run and random start; not the same initial population, because the input sets differ):
+  - median +0.0020, mean +0.0055 (bootstrap 95% [−0.0018, +0.0128]);
+  - 7 seeds lower, 12 higher;
+  - exact signed-rank (`wilcoxon1945individual`) p = 0.18.
+- **Secondary metrics.** R p = 0.76, E p = 0.21; Holm (`holm1979simple`) 0.54, 0.76, 0.54.
+- **Per test run.** +0.012, −0.006, +0.018, −0.012, +0.016.
+- **Reproducibility.** `noleak` reproduces `results_runfolds_realistic` (C and tree) for 20 of 20 seeds.
+- **Use of the inputs.** 17 of the 20 `noleak` winners read at least one of the seven inputs; no `noprofile` winner does.
+
+**Reading.** On these data the leaking inputs were used often but gave no measurable advantage. Leaving them out cost no completion: the mean loss is at most about 0.002 at 95%. This is one data set of 5 runs, analysed conditionally on them; over the 5 independent test runs the sign is mixed. It does not show that the inputs are harmless where the leak is stronger. Unlike the transfer time (section 14), no cost was found here.
+
+**Decision (2026-12-11).** The user chose option (b) on validity grounds, before the experiment. `main.py` now leaves the seven inputs out unless `--profile-inputs` is given (also in `menu.py` and the app). With the other defaults a rule reads 9 of the 19 registry inputs:
+- `job.arrivalTime`, `job.disk`, `job.imageSize` and `job.executionTime`;
+- `sat.completedTasks`, `sat.cpuBusyUntil`, `sat.networkBusyUntil`, `sat.energyReserved` and `sat.remainingEnergy`.
+
+With `--real-units` the seven stay in, because `real_units.py` builds them from the simulator's parameters and the geometry, or sets them to constants. `run_ablation.py` has the configuration `noprofile`. `run_experiments.py` and the other configurations are unchanged, so every earlier result stays reproducible. The registry is unchanged, so no index moved.
+
+**Status.** *Heuristic choice* (the leakage principle transferred from supervised learning, as in sections 12 and 14), labelled so in `main.py` and `method.tex`.
+
+**Not covered.**
+- **Two inputs the decoder uses.** `job.executionTime` (AUC 0.555; completed rows log wait + CPU + network, rejected rows CPU demand only) and `sat.remainingEnergy` (AUC 0.855; rejected rows log the battery at the end of the run) are still readable and still leak. Both are also part of the problem (duration and energy constraint), like the transfer time in section 14. Leaving them out of the rule alone would not remove the leak from the problem instance.
+- **The original data.** The audit ran on generated data only. `data/example.csv` was not available to check that the original log has the same row-status pattern.
+- **The `--real-units` loader** was not audited input by input.
+- **Earlier results.** Every GP result before this section (sections 12 to 18, the thesis chapters) used the old default set or the full set, both of which include the seven inputs.

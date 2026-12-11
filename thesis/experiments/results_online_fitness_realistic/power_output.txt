@@ -1,0 +1,7 @@
+n = 20 paired differences, effect 0.005, 2000 replicates, exact Wilcoxon signed-rank
+ sd of differences  power at 0.05  power at 0.05/3
+            0.0025           1.00             1.00
+            0.0050           0.98             0.95
+            0.0100           0.53             0.34
+            0.0200           0.18             0.09
+check, no effect (sd 0.01): rejections at 0.05 = 0.055

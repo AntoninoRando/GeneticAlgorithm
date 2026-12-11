@@ -141,8 +141,8 @@ class HopCountInput(unittest.TestCase):
     get it unless --hop-count-input is given."""
 
     HOPS = [t.name for t in main.buildTerminalRegistry()].index("job.numberOfHops")
-    # Both other optional inputs on, so the lists below show the hop count only.
-    OTHERS_ON = dict(transfer_time_input=True, estimated_transfer=True)
+    # Every other optional input on, so the lists below show the hop count only.
+    OTHERS_ON = dict(transfer_time_input=True, estimated_transfer=True, profile_inputs=True)
 
     def test_left_out_by_default(self):
         self.assertFalse(main.default_config()["hop_count_input"])
@@ -171,21 +171,25 @@ class TransferTimeInput(unittest.TestCase):
     HOPS = NAMES.index("job.numberOfHops")
     PAIR = NAMES.index("pair.transferEstimate")
 
+    PROFILE = sorted(map([t.name for t in main.buildTerminalRegistry()].index, main.PROFILE_INPUTS))
+
     def test_left_out_by_default(self):
         self.assertFalse(main.default_config()["transfer_time_input"])
         self.assertEqual(main.excluded_terminal_indices(False),
-                         sorted([self.TRANSFER, self.HOPS, self.PAIR]))
+                         sorted([self.TRANSFER, self.HOPS, self.PAIR] + self.PROFILE))
 
     def test_flag_brings_it_back(self):
         config, _ = main.resolve_config(["--transfer-time-input"])
         self.assertTrue(config["transfer_time_input"])
         self.assertFalse(config["hop_count_input"])
         self.assertEqual(main.excluded_terminal_indices(False, transfer_time_input=True,
-                                                        estimated_transfer=True),
+                                                        estimated_transfer=True,
+                                                        profile_inputs=True),
                          [self.HOPS])
 
     def test_independent_of_hop_count(self):
-        self.assertEqual(main.excluded_terminal_indices(True, estimated_transfer=True),
+        self.assertEqual(main.excluded_terminal_indices(True, estimated_transfer=True,
+                                                        profile_inputs=True),
                          [self.TRANSFER])
 
     def test_registry_indices_unchanged(self):
@@ -195,6 +199,45 @@ class TransferTimeInput(unittest.TestCase):
         self.assertEqual(self.TRANSFER, 5)
         self.assertEqual(self.HOPS, 6)
         self.assertEqual(self.PAIR, 18)
+
+
+class ProfileInputs(unittest.TestCase):
+    """The seven inputs the default loader builds from logged outcomes are left
+    out unless --profile-inputs is given, and kept with --real-units, whose
+    loader builds them from the simulator's parameters."""
+
+    NAMES = [t.name for t in main.buildTerminalRegistry()]
+    PROFILE = sorted(map([t.name for t in main.buildTerminalRegistry()].index, main.PROFILE_INPUTS))
+    OTHERS_ON = dict(transfer_time_input=True, estimated_transfer=True)
+
+    def test_seven_registry_inputs(self):
+        self.assertEqual(len(self.PROFILE), 7)
+        # None of them is the decoder's own: duration and energy constraint.
+        for kept in ("job.executionTime", "job.transferTime", "sat.remainingEnergy"):
+            self.assertNotIn(kept, main.PROFILE_INPUTS)
+
+    def test_left_out_by_default(self):
+        self.assertFalse(main.default_config()["profile_inputs"])
+        self.assertEqual(main.excluded_terminal_indices(True, **self.OTHERS_ON), self.PROFILE)
+
+    def test_flag_brings_them_back(self):
+        config, _ = main.resolve_config(["--profile-inputs"])
+        self.assertTrue(config["profile_inputs"])
+        self.assertEqual(main.excluded_terminal_indices(True, profile_inputs=True,
+                                                        **self.OTHERS_ON), [])
+
+    def test_kept_with_real_units(self):
+        self.assertEqual(main.excluded_terminal_indices(True, real_units=True,
+                                                        **self.OTHERS_ON), [])
+
+    def test_ablation_configuration_matches(self):
+        # run_ablation's noprofile arm is main.py's default terminal set.
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "thesis", "experiments"))
+        import run_ablation
+        drop = set(run_ablation.CONFIGS["noprofile"]["dropTerminals"])
+        self.assertEqual(drop, set(main.PROFILE_INPUTS)
+                         | {"job.numberOfHops", "job.transferTime"})
 
 
 class EstimatedTransfer(unittest.TestCase):
@@ -276,6 +319,11 @@ class FitnessWeights(unittest.TestCase):
         self.assertTrue(chosen(True, (0.60, 0.25, 0.0)))
         self.assertFalse(chosen(False, (0.60, 0.25, 0.0)))        # population-relative
         self.assertFalse(chosen(True, (0.60, 0.25, 0.15)))        # energy term kept
+        self.assertFalse(chosen(True, (1.0, 0.0, 0.0)))           # C alone: the comparison arm
+
+    def test_a_weight_that_is_not_a_number_is_refused(self):
+        with self.assertRaises(SystemExit):
+            main.check_fitness_weights((0.6, None, 0.0))
 
 
 if __name__ == "__main__":

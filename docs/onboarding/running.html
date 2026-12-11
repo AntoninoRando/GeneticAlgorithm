@@ -190,7 +190,7 @@ cmake --build build --target scheduler</pre>
 </table></div>
 <p>Other literature options (<code>--initial-max-depth</code>, <code>--internal-crossover-bias</code>, <code>--terminal-weighting</code>, <code>--track-busy-until</code>, <code>--prune-constant-terminals</code>, <code>--hop-count-input</code>, <code>--transfer-time-input</code>, <code>--estimated-transfer</code>) are explained on the <a href="evolution.html">generation page</a>. Run <code>python3 main.py --help</code> for the full list.</p>
 <div class="callout warn"><span class="callout-title">Two things you cannot set from the command line</span>
-<p>The crossover rate (0.80) and the per-node mutation rate (0.08) are the defaults of <code>SchedulerGP.initialize()</code> in <code>bindings.cpp</code>. <code>main.py</code> does not pass them. The fitness weights (0.60 / 0.25 / 0.15) are attributes of <code>FitnessEvaluator</code> and are also not exposed. To change them, edit <code>main.py</code>.</p></div>
+<p>The crossover rate (0.80) and the per-node mutation rate (0.08) are the defaults of <code>SchedulerGP.initialize()</code> in <code>bindings.cpp</code>. <code>main.py</code> does not pass them. To change them, edit <code>main.py</code>. The fitness weights (0.60 / 0.25 / 0.15) are options: <code>--weight-jobs</code>, <code>--weight-time</code>, <code>--weight-energy</code>.</p></div>
 <div class="callout"><span class="callout-title">What is <code>config.json5</code>?</span>
 <p>It is the configuration of the upstream satellite simulator that produced the data (orbit altitude, sunset elevation, energy budget, …). <strong>No code in this repository reads it.</strong> It is kept as a record of how the data was generated.</p></div>
 

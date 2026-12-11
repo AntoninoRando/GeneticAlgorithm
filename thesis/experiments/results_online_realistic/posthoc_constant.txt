@@ -1,7 +1,7 @@
 Command: python3 thesis/experiments/online_posthoc.py --worlds-dir data/realistic/worlds --delay-model constant
 
 Worlds: data/realistic/worlds, 150 worlds from 5 simulation run(s), all scored (nothing is trained), first 100 rows of each. GENERATED data: never mix with the original log.
-Code: commit 701ab6b + uncommitted changes. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff.
+Code: commit 23120a3 + uncommitted changes. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff.
 THIS FILE: the CONSTANT-delay model of literature_notes.md section 17 (659 km for every pair, every satellite of the world a candidate). 'default delay' in the titles of sections 4-10 means that model here. It is NOT the loader's default: see posthoc.txt.
 The only random element of a world is the link rate drawn per satellite (seed 1000 + world index, as in run_experiments.py); section 9 repeats the rules with other draws.
 CPU power rho = 4999.949 J/s; visibility file: True; runs: 5 (starts [0.0, 300.0, 600.0, 900.0, 1200.0])
@@ -194,87 +194,118 @@ best hand-written rule 0.8232; upper bound 0.8322; first feasible satellite 0.82
 numeric fields with one value in every real-unit world as loaded (a terminal that only reads one of them carries no information; sat.completedTasks and sat.cpuBusyUntil change while decoding): job.disk=0, job.linkDelay=2.19819, job.ram=0, sat.completedTasks=0, sat.cpuCapacity=5, sat.cpuSlots=5, sat.energyReserved=0, sat.latency=0, sat.networkBusyUntil=0, sat.networkCapacity=0
 
 == 11. Candidate objectives: what each fitness would select among random trees (default delay) ==
-Exploratory, no evolution. 5 populations of 120 random trees (SchedulerGP seeds 0 to 4, ramped half-and-half, depth <= 4) from the search space a run would use (without job.numberOfHops and job.transferTime, as the configuration 'online' of run_ablation.py), scored by the project's own evaluator (FitnessEvaluator.evaluate_many: objectives pooled over the worlds, cost terms normalised over the 120 trees or by the fixed bounds). World sets: the training set of each fold of the folds over runs (world_split.py: 20 worlds, 5 from each of the other runs) and all worlds. In a GP run the population changes every generation, so this shows the direction a fitness pulls in, not a result.
-self-check (training set of fold 0, tree seed 0): the evaluator's fitness with weights (1, 0, 0) equals the pooled C computed here to within 0.0e+00; its default fitness equals 0.60 C - 0.25 (R - min R)/(max R - min R) - 0.15 (E - min E)/(max E - min E), recomputed here from the schedules, to within 1.6e-13
+Exploratory, no evolution. 5 populations of 120 random trees (SchedulerGP seeds 0 to 4, ramped half-and-half, depth <= 4) from the search space a run would use (without job.numberOfHops and job.transferTime, as the configuration 'online' of run_ablation.py), scored by the project's own evaluator. Part A scores ONE world at a time (FitnessEvaluator.evaluate), which is what main.py and run_ablation.py do in every generation by default (worlds_per_eval = 1). Part B pools a whole training set (evaluate_many), which is what a run with 20 worlds per evaluation would score. In a GP run the population changes every generation, so this shows the direction a fitness pulls in, not a result.
+-- Part A: one world per evaluation, as in a run --
+750 cases = 150 worlds x 5 populations; jobs per world: median 99, mean 95.73, min 75, max 100
+distinct behaviours (C, R, E) among the 120 trees of a case: median 26, mean 25.22, min 2, max 34; distinct values of C among them: median 1, mean 1.48, min 1, max 13
+cases in which every tree accepts the same number of jobs (C cannot tell them apart): 640; range of accepted jobs between trees: median 0, mean 0.7293, min 0, max 23
+behaviours sharing the highest C: median 26, mean 23.78, min 1, max 34; cases with two or more: 735
+Spearman of R with C over the distinct behaviours of a case: median -0.70, positive in 26 and negative in 84 of 110 cases where it is defined
+Spearman of E with C over the distinct behaviours of a case: median +0.99, positive in 70 and negative in 38 of 110 cases where it is defined
+Spearman of mean wait with C over the distinct behaviours of a case: median -0.43, positive in 22 and negative in 74 of 96 cases where it is defined
+Spearman of mean overhead with C over the distinct behaviours of a case: median -0.43, positive in 35 and negative in 74 of 110 cases where it is defined
+fitness                                                                 cases with a lower-C choice  largest shortfall (jobs)      Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (default of main.py)                     61 / 750                          5         median +0.39
+  control: the same without the energy term (0.60/0.25/0)                                 40 / 750                          4         median +0.70
+  control: the same without the response term (0.60/0/0.15)                               82 / 750                          6         median -0.45
+weighted sum 0.60/0.25/0.15, fixed bounds                                                  0 / 750                          0         median +0.80
+  fixed bounds without the energy term (0.60/0.25/0): CHOSEN                               0 / 750                          0         median +0.82
+C alone (weights 1/0/0)                                                                    0 / 750                          0         median +1.00
+lexicographic: C, then lower mean overhead                                                 0 / 750                          0         median +0.82
+lexicographic: C, then smaller tree                                                        0 / 750                          0         median +0.82
+What the chosen fitness prefers among the behaviours with the highest C (735 cases with two or more): its choice has a summed response -110.93 ms away from the mean of the others, of which -4.25 ms is the CPU time of the accepted jobs (WHICH jobs) and -106.67 ms is transfer and waiting (WHERE they run).
+-- Part B: a training set pooled (20 worlds per evaluation) --
+The training sets of two folds share 15 of their 20 worlds, so the 25 cases below are not independent.
+self-check (training set of fold 0, tree seed 0): the evaluator's fitness with weights (1, 0, 0) equals the pooled C computed here to within 0.0e+00; its default fitness equals 0.60 C - 0.25 (R - min R)/(max R - min R) - 0.15 (E - min E)/(max E - min E), recomputed here from the schedules, to within 5.8e-14
 -- training set of fold 0 (test run 0; 20 worlds from runs [1, 2, 3, 4]), 1902 jobs --
-C over the trees 0.8307 to 0.8333; distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 4 to 5; behaviours sharing the highest C 3 to 7
+distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 4 to 5; behaviours sharing the highest C 3 to 7
 Spearman with C over the distinct behaviours (range over the tree seeds): R +0.01 to +0.21; E +0.21 to +0.42; mean wait -0.34 to +0.12; mean overhead +0.29 to +0.39
 scale: E differs by 0.26 to 0.33 % between trees; the whole range of C is worth 0.001 to 0.002 of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative normalisation
-fitness                                                               seeds with a lower-C choice  largest shortfall (jobs)    Spearman with C
-weighted sum 0.60/0.25/0.15, population-relative (current default)                          5 / 5                         3     -0.42 to -0.17
-  control: the same without the energy term (0.60/0.25/0)                                   4 / 5                         2     -0.20 to -0.00
-  control: the same without the response term (0.60/0/0.15)                                 5 / 5                         3     -0.42 to -0.21
-weighted sum 0.60/0.25/0.15, fixed bounds                                                   0 / 5                         0     +0.86 to +0.96
-  the same without the energy term (0.60/0.25/0)                                            0 / 5                         0     +0.91 to +0.97
-C alone (weights 1/0/0)                                                                     0 / 5                         0              +1.00
-lexicographic: C, then lower mean overhead                                                  0 / 5                         0     +0.91 to +0.97
-lexicographic: C, then smaller tree                                                         0 / 5                         0     +0.91 to +0.97
+fitness                                                                 cases with a lower-C choice  largest shortfall (jobs)      Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (default of main.py)                      5 / 5                            3       -0.42 to -0.17
+  control: the same without the energy term (0.60/0.25/0)                                  4 / 5                            2       -0.20 to -0.00
+  control: the same without the response term (0.60/0/0.15)                                5 / 5                            3       -0.42 to -0.21
+weighted sum 0.60/0.25/0.15, fixed bounds                                                  0 / 5                            0       +0.86 to +0.96
+  fixed bounds without the energy term (0.60/0.25/0): CHOSEN                               0 / 5                            0       +0.91 to +0.97
+C alone (weights 1/0/0)                                                                    0 / 5                            0                +1.00
+lexicographic: C, then lower mean overhead                                                 0 / 5                            0       +0.91 to +0.97
+lexicographic: C, then smaller tree                                                        0 / 5                            0       +0.91 to +0.97
 -- training set of fold 1 (test run 1; 20 worlds from runs [0, 2, 3, 4]), 1925 jobs --
-C over the trees 0.8338 to 0.8353; distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 4; behaviours sharing the highest C 16 to 21
+distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 4; behaviours sharing the highest C 16 to 21
 Spearman with C over the distinct behaviours (range over the tree seeds): R -0.13 to +0.08; E +0.93 to +0.98; mean wait -0.59 to -0.29; mean overhead -0.15 to +0.06
 scale: E differs by 0.26 to 0.27 % between trees; the whole range of C is worth 0.001 of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative normalisation
-fitness                                                               seeds with a lower-C choice  largest shortfall (jobs)    Spearman with C
-weighted sum 0.60/0.25/0.15, population-relative (current default)                          5 / 5                         2     -0.40 to -0.25
-  control: the same without the energy term (0.60/0.25/0)                                   3 / 5                         2     -0.07 to +0.13
-  control: the same without the response term (0.60/0/0.15)                                 5 / 5                         3     -0.92 to -0.88
-weighted sum 0.60/0.25/0.15, fixed bounds                                                   1 / 5                         1     +0.87 to +0.92
-  the same without the energy term (0.60/0.25/0)                                            0 / 5                         0     +0.87 to +0.93
-C alone (weights 1/0/0)                                                                     0 / 5                         0              +1.00
-lexicographic: C, then lower mean overhead                                                  0 / 5                         0     +0.87 to +0.93
-lexicographic: C, then smaller tree                                                         0 / 5                         0     +0.87 to +0.93
+fitness                                                                 cases with a lower-C choice  largest shortfall (jobs)      Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (default of main.py)                      5 / 5                            2       -0.40 to -0.25
+  control: the same without the energy term (0.60/0.25/0)                                  3 / 5                            2       -0.07 to +0.13
+  control: the same without the response term (0.60/0/0.15)                                5 / 5                            3       -0.92 to -0.88
+weighted sum 0.60/0.25/0.15, fixed bounds                                                  1 / 5                            1       +0.87 to +0.92
+  fixed bounds without the energy term (0.60/0.25/0): CHOSEN                               0 / 5                            0       +0.87 to +0.93
+C alone (weights 1/0/0)                                                                    0 / 5                            0                +1.00
+lexicographic: C, then lower mean overhead                                                 0 / 5                            0       +0.87 to +0.93
+lexicographic: C, then smaller tree                                                        0 / 5                            0       +0.87 to +0.93
 -- training set of fold 2 (test run 2; 20 worlds from runs [0, 1, 3, 4]), 1932 jobs --
-C over the trees 0.8199 to 0.8225; distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 4 to 5; behaviours sharing the highest C 3 to 7
+distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 4 to 5; behaviours sharing the highest C 3 to 7
 Spearman with C over the distinct behaviours (range over the tree seeds): R +0.01 to +0.34; E +0.21 to +0.42; mean wait -0.35 to +0.02; mean overhead +0.32 to +0.52
 scale: E differs by 0.26 to 0.33 % between trees; the whole range of C is worth 0.001 to 0.002 of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative normalisation
-fitness                                                               seeds with a lower-C choice  largest shortfall (jobs)    Spearman with C
-weighted sum 0.60/0.25/0.15, population-relative (current default)                          5 / 5                         3     -0.56 to -0.16
-  control: the same without the energy term (0.60/0.25/0)                                   4 / 5                         2     -0.34 to -0.01
-  control: the same without the response term (0.60/0/0.15)                                 5 / 5                         3     -0.42 to -0.21
-weighted sum 0.60/0.25/0.15, fixed bounds                                                   0 / 5                         0     +0.86 to +0.96
-  the same without the energy term (0.60/0.25/0)                                            0 / 5                         0     +0.91 to +0.97
-C alone (weights 1/0/0)                                                                     0 / 5                         0              +1.00
-lexicographic: C, then lower mean overhead                                                  0 / 5                         0     +0.91 to +0.97
-lexicographic: C, then smaller tree                                                         0 / 5                         0     +0.91 to +0.97
+fitness                                                                 cases with a lower-C choice  largest shortfall (jobs)      Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (default of main.py)                      5 / 5                            3       -0.56 to -0.16
+  control: the same without the energy term (0.60/0.25/0)                                  4 / 5                            2       -0.34 to -0.01
+  control: the same without the response term (0.60/0/0.15)                                5 / 5                            3       -0.42 to -0.21
+weighted sum 0.60/0.25/0.15, fixed bounds                                                  0 / 5                            0       +0.86 to +0.96
+  fixed bounds without the energy term (0.60/0.25/0): CHOSEN                               0 / 5                            0       +0.91 to +0.97
+C alone (weights 1/0/0)                                                                    0 / 5                            0                +1.00
+lexicographic: C, then lower mean overhead                                                 0 / 5                            0       +0.91 to +0.97
+lexicographic: C, then smaller tree                                                        0 / 5                            0       +0.91 to +0.97
 -- training set of fold 3 (test run 3; 20 worlds from runs [0, 1, 2, 4]), 1904 jobs --
-C over the trees 0.8241 to 0.8256; distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 3 to 4; behaviours sharing the highest C 4 to 9
+distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 3 to 4; behaviours sharing the highest C 4 to 9
 Spearman with C over the distinct behaviours (range over the tree seeds): R +0.00 to +0.40; E -0.24 to +0.01; mean wait +0.02 to +0.43; mean overhead +0.34 to +0.57
 scale: E differs by 0.25 to 0.30 % between trees; the whole range of C is worth 0.001 to 0.001 of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative normalisation
-fitness                                                               seeds with a lower-C choice  largest shortfall (jobs)    Spearman with C
-weighted sum 0.60/0.25/0.15, population-relative (current default)                          5 / 5                         2     -0.11 to +0.06
-  control: the same without the energy term (0.60/0.25/0)                                   2 / 5                         2     -0.40 to -0.00
-  control: the same without the response term (0.60/0/0.15)                                 5 / 5                         2     -0.01 to +0.23
-weighted sum 0.60/0.25/0.15, fixed bounds                                                   0 / 5                         0     +0.85 to +0.94
-  the same without the energy term (0.60/0.25/0)                                            0 / 5                         0     +0.90 to +0.95
-C alone (weights 1/0/0)                                                                     0 / 5                         0              +1.00
-lexicographic: C, then lower mean overhead                                                  0 / 5                         0     +0.90 to +0.95
-lexicographic: C, then smaller tree                                                         0 / 5                         0     +0.91 to +0.96
+fitness                                                                 cases with a lower-C choice  largest shortfall (jobs)      Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (default of main.py)                      5 / 5                            2       -0.11 to +0.06
+  control: the same without the energy term (0.60/0.25/0)                                  2 / 5                            2       -0.40 to -0.00
+  control: the same without the response term (0.60/0/0.15)                                5 / 5                            2       -0.01 to +0.23
+weighted sum 0.60/0.25/0.15, fixed bounds                                                  0 / 5                            0       +0.85 to +0.94
+  fixed bounds without the energy term (0.60/0.25/0): CHOSEN                               0 / 5                            0       +0.90 to +0.95
+C alone (weights 1/0/0)                                                                    0 / 5                            0                +1.00
+lexicographic: C, then lower mean overhead                                                 0 / 5                            0       +0.90 to +0.95
+lexicographic: C, then smaller tree                                                        0 / 5                            0       +0.91 to +0.96
 -- training set of fold 4 (test run 4; 20 worlds from runs [0, 1, 2, 3]), 1909 jobs --
-C over the trees 0.8177 to 0.8203; distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 4 to 6; behaviours sharing the highest C 4 to 8
+distinct behaviours (C, R, E) among 120 trees 32 to 37; distinct values of C among them 4 to 6; behaviours sharing the highest C 4 to 8
 Spearman with C over the distinct behaviours (range over the tree seeds): R +0.00 to +0.34; E +0.07 to +0.30; mean wait -0.08 to +0.30; mean overhead +0.37 to +0.61
 scale: E differs by 0.08 to 0.09 % between trees; the whole range of C is worth 0.001 to 0.002 of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative normalisation
-fitness                                                               seeds with a lower-C choice  largest shortfall (jobs)    Spearman with C
-weighted sum 0.60/0.25/0.15, population-relative (current default)                          4 / 5                         2     -0.38 to -0.00
-  control: the same without the energy term (0.60/0.25/0)                                   4 / 5                         2     -0.34 to +0.01
-  control: the same without the response term (0.60/0/0.15)                                 5 / 5                         4     -0.29 to -0.06
-weighted sum 0.60/0.25/0.15, fixed bounds                                                   0 / 5                         0     +0.94 to +0.97
-  the same without the energy term (0.60/0.25/0)                                            0 / 5                         0     +0.94 to +0.97
-C alone (weights 1/0/0)                                                                     0 / 5                         0              +1.00
-lexicographic: C, then lower mean overhead                                                  0 / 5                         0     +0.94 to +0.97
-lexicographic: C, then smaller tree                                                         0 / 5                         0     +0.94 to +0.97
+fitness                                                                 cases with a lower-C choice  largest shortfall (jobs)      Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (default of main.py)                      4 / 5                            2       -0.38 to -0.00
+  control: the same without the energy term (0.60/0.25/0)                                  4 / 5                            2       -0.34 to +0.01
+  control: the same without the response term (0.60/0/0.15)                                5 / 5                            4       -0.29 to -0.06
+weighted sum 0.60/0.25/0.15, fixed bounds                                                  0 / 5                            0       +0.94 to +0.97
+  fixed bounds without the energy term (0.60/0.25/0): CHOSEN                               0 / 5                            0       +0.94 to +0.97
+C alone (weights 1/0/0)                                                                    0 / 5                            0                +1.00
+lexicographic: C, then lower mean overhead                                                 0 / 5                            0       +0.94 to +0.97
+lexicographic: C, then smaller tree                                                        0 / 5                            0       +0.94 to +0.97
 -- all 150 worlds, 14359 jobs --
-C over the trees 0.8168 to 0.8229; distinct behaviours (C, R, E) among 120 trees 34 to 40; distinct values of C among them 21 to 28; behaviours sharing the highest C 1
+distinct behaviours (C, R, E) among 120 trees 34 to 40; distinct values of C among them 21 to 28; behaviours sharing the highest C 1
 Spearman with C over the distinct behaviours (range over the tree seeds): R -0.75 to -0.35; E -0.06 to +0.11; mean wait -0.15 to +0.07; mean overhead -0.06 to +0.24
 scale: E differs by 0.17 to 0.20 % between trees; the whole range of C is worth 0.003 to 0.004 of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative normalisation
-fitness                                                               seeds with a lower-C choice  largest shortfall (jobs)    Spearman with C
-weighted sum 0.60/0.25/0.15, population-relative (current default)                          5 / 5                         3     +0.13 to +0.48
-  control: the same without the energy term (0.60/0.25/0)                                   5 / 5                         3     +0.35 to +0.76
-  control: the same without the response term (0.60/0/0.15)                                 5 / 5                        65     -0.10 to +0.06
-weighted sum 0.60/0.25/0.15, fixed bounds                                                   0 / 5                         0     +0.99 to +1.00
-  the same without the energy term (0.60/0.25/0)                                            0 / 5                         0     +1.00 to +1.00
-C alone (weights 1/0/0)                                                                     0 / 5                         0              +1.00
-lexicographic: C, then lower mean overhead                                                  0 / 5                         0     +1.00 to +1.00
-lexicographic: C, then smaller tree                                                         0 / 5                         0     +1.00 to +1.00
-(seeds with a lower-C choice: tree seeds in which a tree ranked first by the fitness accepts fewer jobs than the best tree of that population. largest shortfall: by how many jobs, at most. Spearman: over the distinct behaviours, range over the tree seeds. With fixed bounds the response term is R~ = 1 - C (1 - Rbar/Rmax) for one world, so it mostly restates C. The lexicographic rows are ranked by C by construction.)
+fitness                                                                 cases with a lower-C choice  largest shortfall (jobs)      Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (default of main.py)                      5 / 5                            3       +0.13 to +0.48
+  control: the same without the energy term (0.60/0.25/0)                                  5 / 5                            3       +0.35 to +0.76
+  control: the same without the response term (0.60/0/0.15)                                5 / 5                           65       -0.10 to +0.06
+weighted sum 0.60/0.25/0.15, fixed bounds                                                  0 / 5                            0       +0.99 to +1.00
+  fixed bounds without the energy term (0.60/0.25/0): CHOSEN                               0 / 5                            0       +1.00 to +1.00
+C alone (weights 1/0/0)                                                                    0 / 5                            0                +1.00
+lexicographic: C, then lower mean overhead                                                 0 / 5                            0       +1.00 to +1.00
+lexicographic: C, then smaller tree                                                        0 / 5                            0       +1.00 to +1.00
+-- the 25 pooled training-set cases together --
+fitness                                                                 cases with a lower-C choice  largest shortfall (jobs)      Spearman with C
+weighted sum 0.60/0.25/0.15, population-relative (default of main.py)                     24 / 25                           3       -0.56 to +0.06
+  control: the same without the energy term (0.60/0.25/0)                                 17 / 25                           2       -0.40 to +0.13
+  control: the same without the response term (0.60/0/0.15)                               25 / 25                           4       -0.92 to +0.23
+weighted sum 0.60/0.25/0.15, fixed bounds                                                  1 / 25                           1       +0.85 to +0.97
+  fixed bounds without the energy term (0.60/0.25/0): CHOSEN                               0 / 25                           0       +0.87 to +0.97
+C alone (weights 1/0/0)                                                                    0 / 25                           0                +1.00
+lexicographic: C, then lower mean overhead                                                 0 / 25                           0       +0.87 to +0.97
+lexicographic: C, then smaller tree                                                        0 / 25                           0       +0.87 to +0.97
+(cases with a lower-C choice: cases in which a tree ranked first by the fitness accepts fewer jobs than the best tree of that population. largest shortfall: by how many jobs, at most. Spearman: over the distinct behaviours of a case. With fixed bounds the response term is R~ = 1 - C (1 - Rbar/Rmax) for one world, so it mostly restates C. The lexicographic rows are ranked by C by construction.)
 -- the energy term works against C by construction --
-E is the sum of the accepted jobs' energies, so accepting one more job always raises it. With fixed bounds and one world, accepting job j, everything else unchanged, changes the fitness by [w_C + w_R (1 - r_j/Rmax)]/J - w_E e_j/Emax: negative for certain when e_j > 5.67 Emax/J and never when e_j < 4 Emax/J (default weights; derived here from the definition).
+E is the sum of the accepted jobs' energies, so accepting one more job always raises it. With fixed bounds and one world, a schedule with one more accepted job j and otherwise the same jobs and responses differs in fitness by [w_C + w_R (1 - r_j/Rmax)]/J - w_E e_j/Emax: negative for certain when e_j > 5.67 Emax/J and never when e_j < 4 Emax/J (default weights; derived here from the definition).
 e_j / (Emax/J) over the 14359 jobs of all worlds: median 0.3994, mean 1.02, min 5.574e-06, max 15.62; above 4: 693 jobs; above 5.67: 238 jobs. Emax equals the summed energy of the world's jobs in 141 of 150 worlds.

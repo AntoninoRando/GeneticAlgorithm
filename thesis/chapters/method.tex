@@ -12,9 +12,11 @@ $\{+,-,\times,\div,\max,\min\}$ (binary) and $\{\text{neg},|\cdot|,\text{inv}\}$
 (unary); leaves are terminals read from a \emph{registry}.
 Ephemeral constants are disabled. The terminals are:
 \begin{itemize}
-  \item task: arrival time, RAM, disk, image size, execution time, transfer time and number of hops (the last two excluded by default, Section~\ref{sec:legitimate-inputs});
+  \item task: arrival time, RAM, disk, image size, execution time, transfer time and number of hops (RAM and the last two excluded by default, Section~\ref{sec:legitimate-inputs});
   \item satellite: elevation angle, latency, bandwidth, completed tasks, CPU/network busy-until,
-        CPU/network capacity, reserved and remaining energy, load ratio;
+        CPU/network capacity, reserved and remaining energy, load ratio (elevation angle, latency,
+        bandwidth, CPU and network capacity and load ratio excluded by default with the default loader,
+        Section~\ref{sec:legitimate-inputs});
   \item pair: the estimated transfer time $\hat\tau(j,s)$, offered only under the estimated model
         of Section~\ref{sec:estimated-transfer}.
 \end{itemize}
@@ -62,6 +64,41 @@ Section~\ref{sec:estimated-transfer} replaces $t_j$ by an estimate of $\tau_{j,s
 terminal set and the duration. The exclusion is a heuristic choice, the transfer of the principle above; on
 generated data it lowered mean completion (Section~\ref{sec:exp-generated}). The execution time
 $e_j$ also includes queueing on the server the simulator chose, a concern left open.
+
+\paragraph{Every input of the default loader.} The requirement applies to every terminal, not
+only to the two above. With the default loader, seven further terminals are built from columns
+whose value depends on whether the simulator completed the row:
+\begin{itemize}
+  \item the RAM of a task is built from its logged queue length, which the log omits on rejected
+        rows, so the loader puts every rejected task at its type's midpoint;
+  \item the satellite values are means over the satellite's logged rows in the window, rows of
+        tasks that have not yet arrived included:
+  \begin{itemize}
+    \item the elevation angle is built from the mean queue length, with a fallback of 45 for a
+          satellite with no completed row (the other satellites lie between 6 and 13);
+    \item latency, bandwidth and network capacity are built from the mean logged transfer time,
+          which is 0 on rejected rows;
+    \item CPU capacity is built from the mean logged execution time;
+  \end{itemize}
+  \item the load ratio divides by the CPU capacity.
+\end{itemize}
+Let $A$ be the probability that the value of a completed task, or of a satellite with a completed
+row, exceeds that of a rejected task, or of a satellite without one (ties counted half). On the
+data of the experiments (14\,359 tasks, 1\,484 satellites), $A$ is $0.000$ for the elevation
+angle, $0.993$ for latency, $0.035$, $0.054$ and $0.337$ for bandwidth, network capacity and CPU
+capacity, and $0.364$ for RAM. The value $0.5$ would mean no relation; $A$ is $0.49$ for the
+arrival time. A correlation alone does not make a terminal illegitimate: the image size,
+known at arrival, has $A=0.44$. What decides is that these values are built from the outcome.
+The decoder reads none of the seven, so they are excluded from the terminal set by default and the
+problem does not change. With the default settings a rule therefore reads nine
+terminals: arrival time, disk, image size and execution time of the task; completed tasks,
+CPU/network busy-until, reserved and remaining energy of the satellite. A flag restores the
+seven. Under the real-units loader of Section~\ref{sec:real-units} they come from the simulator's
+parameters and the geometry and stay in. This is the same heuristic transfer of
+\citet{kaufman2011leakage} as above (\texttt{literature\_notes.md}, Section~20). Two terminals
+fail the requirement and stay, because the decoder reads them as well: the execution time (see
+above) and the remaining energy, whose logged value on a rejected row is the battery at the end
+of the run ($A=0.86$). Section~\ref{sec:exp-noprofile} measures the effect of the exclusion.
 
 \subsection{Estimated transfer time}
 \label{sec:estimated-transfer}
@@ -112,7 +149,8 @@ draws use the old random stream; this was checked by rerunning the 20 \texttt{no
 Section~\ref{sec:exp-generated} on generated data, which reproduce exactly, while the other
 earlier results were not rerun. Section~\ref{sec:exp-pairtransfer} measures the model's effect. It removes only the $t_j$ part of the leakage (and inherits the one of $k_w$): the satellites' energy budgets
 $E_s$ and the terminals derived from logged execution and transfer times (CPU capacity,
-bandwidth, latency, network capacity) are still built from the outcome of the original run.
+bandwidth, latency, network capacity, excluded by default since
+Section~\ref{sec:legitimate-inputs} was extended) are still built from the outcome of the original run.
 
 \section{Greedy Decoder}
 \begin{algorithm}[h]
@@ -297,8 +335,8 @@ $R$ and $\mathcal{E}$ are then, up to a few percent, the mean length and the sum
 were placed. The two terms relate to $C$ differently. $\mathcal{E}$ is a sum of positive
 terms over the accepted tasks, so accepting one more task always raises it: in a weighted sum
 the energy term works against $C$ by construction. With the fixed bounds of
-Section~\ref{sec:fixed} and one world, accepting task $j$ with everything else unchanged
-changes the fitness by
+Section~\ref{sec:fixed} and one world, a schedule with one more accepted task $j$ and otherwise
+the same tasks and responses differs in fitness by
 $\bigl[w_C + w_R\,(1 - (c_j-a_j)/R^{\max})\bigr]/N - w_E\,\varepsilon_j/\mathcal{E}^{\max}$ (derived here from
 Eq.~\eqref{eq:ffix}), which is negative whenever
 $\varepsilon_j > \frac{w_C+w_R}{w_E}\,\mathcal{E}^{\max}/N$ and positive whenever
@@ -309,26 +347,35 @@ with a \emph{lower} $R$).
 
 \paragraph{Fitness used with this decoder.} Runs with the online decoder use the fixed-bound
 fitness of Section~\ref{sec:fixed} without the energy term, $w_E=0$ (and $w_C=0.60$,
-$w_R=0.25$). By Eq.~\eqref{eq:Rtilde}, for one world,
+$w_R=0.25$). By Eq.~\eqref{eq:Rtilde}, for one world of $N$ tasks,
 \begin{equation}
   f^{\mathrm{on}}_i = w_C\,C_i-w_R\,\tilde R_i
-   = \frac{(w_C+w_R)\,|\mathcal{A}_i| - w_R\,S_i}{N} - w_R,
-  \qquad S_i=\sum_{(j,s)\in\mathcal{A}_i}\frac{c_j-a_j}{R^{\max}},
+   = \frac{(w_C+w_R)\,|\mathcal{A}_i| - w_R\,\Lambda_i}{N} - w_R,
+  \qquad \Lambda_i=\sum_{(j,s)\in\mathcal{A}_i}\frac{c_j-a_j}{R^{\max}},
   \label{eq:fon}
 \end{equation}
-with $R^{\max}$ the bound of Proposition 4, and with several worlds pooled as in
-Section~\ref{sec:fixed}. Three properties follow from Eq.~\eqref{eq:fon} (derived here).
-(i)~Accepting one more task, everything else unchanged, raises the fitness by
-$\bigl[w_C+w_R\,(1-(c_j-a_j)/R^{\max})\bigr]/N \ge w_C/N > 0$: unlike with an energy term, an
-accepted task never costs fitness. (ii)~$w_C\,C_i-w_R \le f^{\mathrm{on}}_i \le
+with $R^{\max}$ the bound of Proposition 4. With several worlds the sums and $N$ run over the
+worlds, each response divided by the bound of its own world (Section~\ref{sec:fixed}), and the
+properties below hold unchanged. They compare schedules and follow from Eq.~\eqref{eq:fon}
+(derived here); a tree cannot add a task to a schedule without changing what follows.
+(i)~A schedule with one more accepted task and otherwise the same tasks and responses has a
+fitness higher by $\bigl[w_C+w_R\,(1-(c_j-a_j)/R^{\max})\bigr]/N \ge w_C/N > 0$: unlike with an
+energy term, an accepted task never costs fitness. (ii)~$w_C\,C_i-w_R \le f^{\mathrm{on}}_i \le
 (w_C+w_R)\,C_i-w_R$. (iii)~The order is not lexicographic: a schedule $\mathcal{A}$ with fewer
 tasks than $\mathcal{B}$ has the higher fitness exactly when
-$S_{\mathcal{B}}-S_{\mathcal{A}} > (1+w_C/w_R)\,(|\mathcal{B}|-|\mathcal{A}|)$, that is, when it
-saves more than $3.4$ units of normalised response per task it gives up; each accepted task
-contributes at most one unit. Energy remains a constraint (the batteries) and is reported, not
-optimised. This fitness is a \emph{heuristic choice of this work}: the normalisation by fixed
-bounds follows \citet{marler2004survey} and \citet{icdcs_sc}, but none of the GP papers read
-optimises such a sum; they optimise one objective, the task success rate in the closest
+$\Lambda_{\mathcal{B}}-\Lambda_{\mathcal{A}} > (1+w_C/w_R)\,(|\mathcal{B}|-|\mathcal{A}|)$, that
+is, when it saves more than $3.4$ units of normalised response per task it gives up; each
+accepted task contributes at most one unit. (iv)~What the response term rewards: an accepted
+task is worth between $w_C/N$ and $(w_C+w_R)/N$, so one with a short response counts for up to
+$(w_C+w_R)/w_C\approx1.42$ tasks with the longest one. Because the response of an accepted
+task is close to its own length (previous paragraph), the term rewards accepting
+\emph{shorter} tasks as well as placing tasks where they finish sooner;
+Section~\ref{sec:exp-online} measures the mix. Energy remains a constraint (the batteries) and
+is reported, not optimised. This fitness is a \emph{heuristic choice of this work}. Its
+normalisation is that of Section~\ref{sec:fixed}, where the sources are given;
+\citet{magliarisi2026thesis} warns that weighting non-homogeneous metrics can bias the
+solution, and (iii) and (iv) state the exchange rates this sum implies. None of the GP papers
+read optimises such a sum: they optimise one objective, the task success rate in the closest
 setting \citep{zhang2025mtgper}, which is kept as the alternative to compare
 ($w_R=w_E=0$). It was chosen from the behaviour of random trees
 (Section~\ref{sec:exp-online}); no evolution has been run with it.

@@ -20,6 +20,11 @@ Splits
                    does on run 0.
 ``onerun_spaced``  comparison arm: the same test run f, 20 evenly spaced worlds
                    of that one other run.
+``onerun_rotated`` comparison arm of the confirmatory rerun
+                   (results_runfolds_confirm/README.md): 20 evenly spaced worlds
+                   of ONE other run, which rotates with the seed over all R - 1
+                   candidates: run (f + o) mod R with
+                   o = 1 + ((f + floor(s / R)) mod (R - 1)).
 ``auto``           ``runfolds`` when the worlds come from two or more runs,
                    otherwise ``first20``.  The default.
 
@@ -53,7 +58,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
 N_TRAIN = 20
-SPLITS = ("auto", "first20", "runfolds", "onerun", "onerun_spaced")
+SPLITS = ("auto", "first20", "runfolds", "onerun", "onerun_spaced", "onerun_rotated")
 
 
 def world_runs(paths: Sequence[str]) -> List[int]:
@@ -141,6 +146,11 @@ def split_indices(runs: Sequence[int], split: str = "auto", seed: Optional[int] 
         picks = [evenly_spaced(members[r], base + (1 if j < extra else 0))
                  for j, r in enumerate(others)]
         train = [p[i] for i in range(max(map(len, picks))) for p in picks if i < len(p)]
+    elif split == "onerun_rotated":
+        # Which other run trains (not a distance in time): o in 1..R-1, so it
+        # is never the test run.  Pre-registered in results_runfolds_confirm.
+        offset = 1 + ((position + seed // len(order)) % (len(order) - 1))
+        train = evenly_spaced(members[order[(position + offset) % len(order)]], n_train)
     else:
         other = order[(position + 1) % len(order)]
         train = (members[other][:n_train] if split == "onerun"

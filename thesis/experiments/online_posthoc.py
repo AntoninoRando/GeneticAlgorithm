@@ -567,10 +567,10 @@ def main():
     say(f"Exploratory, no evolution. {len(TREE_SEEDS)} populations of 120 random trees (SchedulerGP seeds "
         f"{TREE_SEEDS[0]} to {TREE_SEEDS[-1]}, ramped half-and-half, depth <= 4) from the search space a run "
         f"would use (without {' and '.join(DROPPED)}, as the configuration 'online' of run_ablation.py), scored "
-        "by the project's own evaluator (FitnessEvaluator.evaluate_many: objectives pooled over the worlds, "
-        "cost terms normalised over the 120 trees or by the fixed bounds). World sets: the training set of "
-        "each fold of the folds over runs (world_split.py: 20 worlds, 5 from each of the other runs) and all "
-        "worlds. In a GP run the population changes every generation, so this shows the direction a fitness "
+        "by the project's own evaluator. Part A scores ONE world at a time (FitnessEvaluator.evaluate), which "
+        "is what main.py and run_ablation.py do in every generation by default (worlds_per_eval = 1). Part B "
+        "pools a whole training set (evaluate_many), which is what a run with 20 worlds per evaluation would "
+        "score. In a GP run the population changes every generation, so this shows the direction a fitness "
         "pulls in, not a result.")
     import world_split
     excluded = sorted(rx.TERM[n] for n in DROPPED)
@@ -600,29 +600,30 @@ def main():
             return float("nan")
         return sum((a_ - mu) * (b_ - mv) for a_, b_ in zip(u, v)) / math.sqrt(suu * svv)
 
-    def pooled(pop, ws, ss):
-        """Per tree, over the given worlds: accepted jobs, mean response, energy, mean wait
-        and mean overhead (response minus the job's CPU time) of the accepted jobs."""
-        decoder, out = evaluator(), []
-        for ind in pop:
-            acc, resp, wait, over, energy = 0, 0.0, 0.0, 0.0, 0.0
-            for w, snap in zip(ws, ss):
+    def per_world(pop):
+        """table[w][i] = (accepted jobs, summed response, energy, summed wait, summed CPU time)
+        of tree i in world w, from the schedule the online decoder builds."""
+        decoder, table = evaluator(), []
+        for w, snap in zip(default_worlds, default_snaps):
+            row = []
+            for ind in pop:
+                acc, resp, wait, cpu, energy = 0, 0.0, 0.0, 0.0, 0.0
                 for j, sat, start, end in decoder.schedule(ind, snap):
                     job = w.jobs[j]
                     acc += 1
                     resp += end - job.arrivalTime
                     wait += start - job.arrivalTime
-                    over += end - job.arrivalTime - job.executionTime
+                    cpu += job.executionTime
                     energy += job.energy
-            out.append((acc, resp / max(acc, 1), energy, wait / max(acc, 1), over / max(acc, 1)))
-        return out
+                row.append((acc, resp, energy, wait, cpu))
+            table.append(row)
+        return table
 
-    def fitness(pop, weights, fixed, ss):
-        scorer = evaluator()
-        scorer.weightJobs, scorer.weightTime, scorer.weightEnergy = weights
-        scorer.fixedBounds = fixed
-        scorer.evaluate_many(pop, ss)
-        return [ind.fitness for ind in pop]
+    def scorer(weights, fixed):
+        fe11 = evaluator()
+        fe11.weightJobs, fe11.weightTime, fe11.weightEnergy = weights
+        fe11.fixedBounds = fixed
+        return fe11
 
     def span(values, fmt="{:+.2f}"):
         values = [v for v in values if not math.isnan(v)]
@@ -630,14 +631,104 @@ def main():
             return "n/a"
         return fmt.format(min(values)) if min(values) == max(values) else f"{fmt.format(min(values))} to {fmt.format(max(values))}"
 
-    NAMES = ("weighted sum 0.60/0.25/0.15, population-relative (current default)",
+    NAMES = ("weighted sum 0.60/0.25/0.15, population-relative (default of main.py)",
              "  control: the same without the energy term (0.60/0.25/0)",
              "  control: the same without the response term (0.60/0/0.15)",
              "weighted sum 0.60/0.25/0.15, fixed bounds",
-             "  the same without the energy term (0.60/0.25/0)",
+             "  fixed bounds without the energy term (0.60/0.25/0): CHOSEN",
              "C alone (weights 1/0/0)",
              "lexicographic: C, then lower mean overhead",
              "lexicographic: C, then smaller tree")
+    SETTINGS11 = (((0.60, 0.25, 0.15), False), ((0.60, 0.25, 0.0), False), ((0.60, 0.0, 0.15), False),
+                  ((0.60, 0.25, 0.15), True), ((0.60, 0.25, 0.0), True), ((1.0, 0.0, 0.0), False))
+    CHOSEN = 4
+
+    def judge(pop, sums, sizes, evaluate):
+        """One case = one population on one world or world set.  sums[i] as in per_world,
+        evaluate(scorer) writes the fitness into pop.  Returns the per-fitness (shortfall,
+        Spearman with C) list, facts about the case, and the fitness lists."""
+        acc = [x[0] for x in sums]
+        r = [x[1] / max(x[0], 1) for x in sums]
+        e = [x[2] for x in sums]
+        wt = [x[3] / max(x[0], 1) for x in sums]
+        ov = [(x[1] - x[4]) / max(x[0], 1) for x in sums]
+        first = {}                                       # one tree per distinct behaviour (C, R, E)
+        for i in range(len(pop)):
+            first.setdefault((acc[i], r[i], e[i]), i)
+        rep = sorted(first.values())
+        pick = lambda values: [values[i] for i in rep]
+        fits = []
+        for weights, fixed in SETTINGS11:
+            evaluate(scorer(weights, fixed))
+            fits.append([ind.fitness for ind in pop])
+        order = {t: k for k, t in enumerate(sorted(set(zip(acc, (-x for x in ov)))))}
+        order_size = {t: k for k, t in enumerate(sorted(set(zip(acc, (-x for x in sizes)))))}
+        fits.append([order[(acc[i], -ov[i])] for i in range(len(pop))])
+        fits.append([order_size[(acc[i], -sizes[i])] for i in range(len(pop))])
+        rows = []
+        for v in fits:
+            top = max(v)
+            worst = min(acc[i] for i in range(len(pop)) if v[i] == top)
+            rows.append((max(acc) - worst, spearman(pick(v), pick(acc))))
+        tops = [i for i in rep if acc[i] == max(acc)]
+        facts = dict(behaviours=len(rep), cvalues=len(set(pick(acc))), top=len(tops),
+                     rho_r=spearman(pick(acc), pick(r)), rho_e=spearman(pick(acc), pick(e)),
+                     rho_wait=spearman(pick(acc), pick(wt)), rho_over=spearman(pick(acc), pick(ov)),
+                     e_spread=100 * (max(e) - min(e)) / max(e) if max(e) > 0 else 0.0,
+                     c_range=max(acc) - min(acc), tops=tops)
+        return rows, facts, fits
+
+    def table11(cases, total):
+        say(f"{'fitness':70s} {'cases with a lower-C choice':>28s} {'largest shortfall (jobs)':>25s} {'Spearman with C':>20s}")
+        for k, name in enumerate(NAMES):
+            short = [rows[k][0] for rows in cases]
+            rhos = [rows[k][1] for rows in cases if not math.isnan(rows[k][1])]
+            shown = (f"median {st.median(rhos):+.2f}" if len(cases) > 30 else span(rhos)) if rhos else "n/a"
+            say(f"{name:70s} {sum(x > 0 for x in short):>21d} / {total:<4d} {max(short):>25d} {shown:>20s}")
+
+    tables = [per_world(pop) for _, pop in populations]
+    sizes11 = [[ind.tree.size() for ind in pop] for _, pop in populations]
+
+    # Part A: one world at a time.
+    say("-- Part A: one world per evaluation, as in a run --")
+    cases, facts_a, tie_cases, d_resp, d_cpu = [], [], 0, 0.0, 0.0
+    for (_, pop), table, sizes in zip(populations, tables, sizes11):
+        for w_index, snap in enumerate(default_snaps):
+            rows, facts, fits = judge(pop, table[w_index], sizes, lambda fe11: fe11.evaluate(pop, snap))
+            cases.append(rows)
+            facts_a.append(facts)
+            tops = facts["tops"]
+            if len(tops) > 1:
+                # What the chosen fitness prefers among the behaviours with the highest C.
+                best = max(tops, key=lambda i: fits[CHOSEN][i])
+                others = [i for i in tops if i != best]
+                tie_cases += 1
+                d_resp += table[w_index][best][1] - st.fmean(table[w_index][i][1] for i in others)
+                d_cpu += table[w_index][best][4] - st.fmean(table[w_index][i][4] for i in others)
+    n_cases = len(cases)
+    jobs_per_world = [len(w.jobs) for w in default_worlds]
+    say(f"{n_cases} cases = {len(default_snaps)} worlds x {len(populations)} populations; jobs per world: "
+        f"{quantiles(jobs_per_world)}")
+    say(f"distinct behaviours (C, R, E) among the 120 trees of a case: {quantiles([f['behaviours'] for f in facts_a])}; "
+        f"distinct values of C among them: {quantiles([f['cvalues'] for f in facts_a])}")
+    say(f"cases in which every tree accepts the same number of jobs (C cannot tell them apart): "
+        f"{sum(f['cvalues'] == 1 for f in facts_a)}; range of accepted jobs between trees: "
+        f"{quantiles([f['c_range'] for f in facts_a])}")
+    say(f"behaviours sharing the highest C: {quantiles([f['top'] for f in facts_a])}; cases with two or more: "
+        f"{sum(f['top'] > 1 for f in facts_a)}")
+    for key, label in (("rho_r", "R"), ("rho_e", "E"), ("rho_wait", "mean wait"), ("rho_over", "mean overhead")):
+        vals = [f[key] for f in facts_a if not math.isnan(f[key])]
+        say(f"Spearman of {label} with C over the distinct behaviours of a case: median {st.median(vals):+.2f}, "
+            f"positive in {sum(v > 0 for v in vals)} and negative in {sum(v < 0 for v in vals)} of {len(vals)} cases "
+            "where it is defined")
+    table11(cases, n_cases)
+    say(f"What the chosen fitness prefers among the behaviours with the highest C ({tie_cases} cases with two or "
+        f"more): its choice has a summed response {d_resp / max(tie_cases, 1):+.2f} ms away from the mean of the "
+        f"others, of which {d_cpu / max(tie_cases, 1):+.2f} ms is the CPU time of the accepted jobs (WHICH jobs) "
+        f"and {(d_resp - d_cpu) / max(tie_cases, 1):+.2f} ms is transfer and waiting (WHERE they run).")
+
+    # Part B: a whole training set pooled.
+    say("-- Part B: a training set pooled (20 worlds per evaluation) --")
     n_runs = len(set(runs))
     sets = []
     if n_runs >= 2:
@@ -645,85 +736,62 @@ def main():
             split = world_split.split_indices(runs, "runfolds", seed=fold)
             sets.append((f"training set of fold {fold} (test run {split['fold']}; {len(split['train'])} worlds "
                          f"from runs {split['train_runs']})", split["train"]))
+        say("The training sets of two folds share 15 of their 20 worlds, so the 25 cases below are not "
+            "independent.")
     else:
         sets.append(("worlds 0-19 (one simulation run: no folds)", list(range(min(20, len(default_worlds))))))
     sets.append((f"all {len(default_worlds)} worlds", list(range(len(default_worlds)))))
     checked = False
+    pooled_cases = []
     for title, members in sets:
-        ws, ss = [default_worlds[i] for i in members], [default_snaps[i] for i in members]
-        n_jobs = sum(len(w.jobs) for w in ws)
-        rows = {name: [] for name in NAMES}
-        facts = {k: [] for k in ("cmin", "cmax", "behaviours", "cvalues", "top", "rho_r", "rho_e", "rho_wait",
-                                 "rho_over", "e_spread", "c_scale")}
-        for _, pop in populations:
-            stats = pooled(pop, ws, ss)
-            acc, r, e, wt, ov = (list(col) for col in zip(*stats))
-            c = [x / n_jobs for x in acc]
-            sizes = [ind.tree.size() for ind in pop]
-            first = {}                                   # one tree per distinct behaviour (C, R, E)
-            for i in range(len(pop)):
-                first.setdefault((acc[i], r[i], e[i]), i)
-            rep = sorted(first.values())
-            pick = lambda values: [values[i] for i in rep]
-            current = fitness(pop, (0.60, 0.25, 0.15), False, ss)
-            c_only = fitness(pop, (1.0, 0.0, 0.0), False, ss)
+        ss = [default_snaps[i] for i in members]
+        n_jobs = sum(len(default_worlds[i].jobs) for i in members)
+        cases_b, facts_b = [], []
+        for (_, pop), table, sizes in zip(populations, tables, sizes11):
+            sums = [tuple(sum(table[w][i][k] for w in members) for k in range(5)) for i in range(len(pop))]
+            rows, facts, fits = judge(pop, sums, sizes, lambda fe11: fe11.evaluate_many(pop, ss))
+            cases_b.append(rows)
+            facts_b.append(facts)
             if not checked:
                 checked = True
-                lo_r, hi_r, lo_e, hi_e = min(r), max(r), min(e), max(e)
-                again = [0.60 * c[i] - 0.25 * (r[i] - lo_r) / (hi_r - lo_r) - 0.15 * (e[i] - lo_e) / (hi_e - lo_e)
-                         for i in range(len(pop))]
+                c = [x[0] / n_jobs for x in sums]
+                r = [x[1] / max(x[0], 1) for x in sums]
+                e = [x[2] for x in sums]
+                again = [0.60 * c[i] - 0.25 * (r[i] - min(r)) / (max(r) - min(r))
+                         - 0.15 * (e[i] - min(e)) / (max(e) - min(e)) for i in range(len(pop))]
                 say(f"self-check ({title.split(' (')[0]}, tree seed {TREE_SEEDS[0]}): the evaluator's fitness with "
                     f"weights (1, 0, 0) equals the pooled C computed here to within "
-                    f"{max(abs(x - y) for x, y in zip(c_only, c)):.1e}; its default fitness equals "
+                    f"{max(abs(x - y) for x, y in zip(fits[5], c)):.1e}; its default fitness equals "
                     f"0.60 C - 0.25 (R - min R)/(max R - min R) - 0.15 (E - min E)/(max E - min E), "
                     f"recomputed here from the schedules, to within "
-                    f"{max(abs(x - y) for x, y in zip(current, again)):.1e}")
-            order = {t: k for k, t in enumerate(sorted(set(zip(acc, (-x for x in ov)))))}
-            order_size = {t: k for k, t in enumerate(sorted(set(zip(acc, (-x for x in sizes)))))}
-            values = (current,
-                      fitness(pop, (0.60, 0.25, 0.0), False, ss),
-                      fitness(pop, (0.60, 0.0, 0.15), False, ss),
-                      fitness(pop, (0.60, 0.25, 0.15), True, ss),
-                      fitness(pop, (0.60, 0.25, 0.0), True, ss),
-                      c_only,
-                      [order[(acc[i], -ov[i])] for i in range(len(pop))],
-                      [order_size[(acc[i], -sizes[i])] for i in range(len(pop))])
-            for name, v in zip(NAMES, values):
-                top = max(v)
-                worst = min(acc[i] for i in range(len(pop)) if v[i] == top)
-                rows[name].append((max(acc) - worst, spearman(pick(v), pick(c))))
-            facts["cmin"].append(min(c)); facts["cmax"].append(max(c))
-            facts["behaviours"].append(len(rep)); facts["cvalues"].append(len(set(pick(acc))))
-            facts["top"].append(sum(acc[i] == max(acc) for i in rep))
-            facts["rho_r"].append(spearman(pick(c), pick(r))); facts["rho_e"].append(spearman(pick(c), pick(e)))
-            facts["rho_wait"].append(spearman(pick(c), pick(wt))); facts["rho_over"].append(spearman(pick(c), pick(ov)))
-            facts["e_spread"].append(100 * (max(e) - min(e)) / max(e))
-            facts["c_scale"].append(0.60 * (max(c) - min(c)))
+                    f"{max(abs(x - y) for x, y in zip(fits[0], again)):.1e}")
+        if len(members) < len(default_worlds):
+            pooled_cases += cases_b
         say(f"-- {title}, {n_jobs} jobs --")
-        say(f"C over the trees {min(facts['cmin']):.4f} to {max(facts['cmax']):.4f}; distinct behaviours (C, R, E) "
-            f"among 120 trees {span(facts['behaviours'], '{:d}')}; distinct values of C among them "
-            f"{span(facts['cvalues'], '{:d}')}; behaviours sharing the highest C {span(facts['top'], '{:d}')}")
-        say(f"Spearman with C over the distinct behaviours (range over the tree seeds): R {span(facts['rho_r'])}; "
-            f"E {span(facts['rho_e'])}; mean wait {span(facts['rho_wait'])}; mean overhead {span(facts['rho_over'])}")
-        say(f"scale: E differs by {span(facts['e_spread'], '{:.2f}')} % between trees; the whole range of C is worth "
-            f"{span(facts['c_scale'], '{:.3f}')} of fitness (0.60 x range), against 0.25 and 0.15 for the ranges of "
-            f"R and E after the population-relative normalisation")
-        say(f"{'fitness':68s} {'seeds with a lower-C choice':>28s} {'largest shortfall (jobs)':>25s} {'Spearman with C':>18s}")
-        for name in NAMES:
-            short = [x for x, _ in rows[name]]
-            say(f"{name:68s} {sum(x > 0 for x in short):>24d} / {len(short)} {max(short):>25d} "
-                f"{span([rho_ for _, rho_ in rows[name]]):>18s}")
-    say("(seeds with a lower-C choice: tree seeds in which a tree ranked first by the fitness accepts fewer jobs "
-        "than the best tree of that population. largest shortfall: by how many jobs, at most. Spearman: over the "
-        "distinct behaviours, range over the tree seeds. With fixed bounds the response term is "
-        "R~ = 1 - C (1 - Rbar/Rmax) for one world, so it mostly restates C. The lexicographic rows are ranked "
-        "by C by construction.)")
+        say(f"distinct behaviours (C, R, E) among 120 trees {span([f['behaviours'] for f in facts_b], '{:d}')}; "
+            f"distinct values of C among them {span([f['cvalues'] for f in facts_b], '{:d}')}; behaviours sharing "
+            f"the highest C {span([f['top'] for f in facts_b], '{:d}')}")
+        say(f"Spearman with C over the distinct behaviours (range over the tree seeds): R "
+            f"{span([f['rho_r'] for f in facts_b])}; E {span([f['rho_e'] for f in facts_b])}; mean wait "
+            f"{span([f['rho_wait'] for f in facts_b])}; mean overhead {span([f['rho_over'] for f in facts_b])}")
+        say(f"scale: E differs by {span([f['e_spread'] for f in facts_b], '{:.2f}')} % between trees; the whole "
+            f"range of C is worth {span([0.60 * f['c_range'] / n_jobs for f in facts_b], '{:.3f}')} of fitness "
+            f"(0.60 x range), against 0.25 and 0.15 for the ranges of R and E after the population-relative "
+            f"normalisation")
+        table11(cases_b, len(cases_b))
+    if n_runs >= 2:
+        say(f"-- the {len(pooled_cases)} pooled training-set cases together --")
+        table11(pooled_cases, len(pooled_cases))
+    say("(cases with a lower-C choice: cases in which a tree ranked first by the fitness accepts fewer jobs than "
+        "the best tree of that population. largest shortfall: by how many jobs, at most. Spearman: over the "
+        "distinct behaviours of a case. With fixed bounds the response term is R~ = 1 - C (1 - Rbar/Rmax) for one "
+        "world, so it mostly restates C. The lexicographic rows are ranked by C by construction.)")
 
     say("-- the energy term works against C by construction --")
     say("E is the sum of the accepted jobs' energies, so accepting one more job always raises it. With fixed "
-        "bounds and one world, accepting job j, everything else unchanged, changes the fitness by "
-        "[w_C + w_R (1 - r_j/Rmax)]/J - w_E e_j/Emax: negative for certain when e_j > 5.67 Emax/J and never when "
-        "e_j < 4 Emax/J (default weights; derived here from the definition).")
+        "bounds and one world, a schedule with one more accepted job j and otherwise the same jobs and responses "
+        "differs in fitness by [w_C + w_R (1 - r_j/Rmax)]/J - w_E e_j/Emax: negative for certain when "
+        "e_j > 5.67 Emax/J and never when e_j < 4 Emax/J (default weights; derived here from the definition).")
     over_low = over_high = total = sums_bound = 0
     ratios = []
     for w, snap in zip(default_worlds, default_snaps):
