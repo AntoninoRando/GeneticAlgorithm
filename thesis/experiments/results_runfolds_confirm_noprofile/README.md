@@ -3,10 +3,12 @@
 Follow-up to `../results_runfolds_confirm/` (its Deviation 8). Generated worlds
 only: never pool these results with `data/worlds` or with `data/realistic`.
 
-**Status: plan only.** Written on 2026-12-11, after the first rerun's results
-were known and before any run of this one. Draft 1 was reviewed by the
-`referee` subagent; this draft 2 answers that review. Everything after the plan
-commit goes under "Deviations", with its date and reason.
+**Status: run on 2026-12-11; see "Results".** The plan below was committed in
+34bd557 before the run. After the run, only this status line, "Results", "Run
+log" and "Deviations" were written. The plan was written after the first
+rerun's results were known. Draft 1 was reviewed by the `referee` subagent;
+draft 2 answers that review. Everything after the plan commit goes under
+"Deviations", with its date and reason.
 
 ## Plan
 
@@ -194,9 +196,112 @@ All those of the first rerun's plan, except its `noleak` input caveat, plus:
 - `power.py` (output in `power_output.txt`).
 - `tests/test_confirm_noprofile.py`.
 
+## Results (run 2026-12-11, generated data)
+
+Printed by `analysis_noprofile.py`, stored in `analysis_output.txt` and
+`analysis.json`. Generated data only (`data/realistic_confirm`): never pool it
+with results on `data/worlds`, and not with the first rerun either (see
+"How this combines with the first rerun").
+
+- **Checks before the results:** the analysis code matched the hashes taken at
+  `train`; every row held the planned GP settings; no winning rule read an
+  excluded input.
+- **Complete:** 20 of 20 blocks, 200 of 200 GP runs. No run was rerun and none
+  failed.
+- **Primary, C (block = dataset):** exact two-sided Wilcoxon signed-rank test,
+  p = 0.841 (W+ = 99, W- = 111, n = 20, no zero). D_b > 0 in 9 of 20 blocks.
+- **Hodges–Lehmann estimate:** -0.0008, exact 95% interval [-0.0121, +0.0086]
+  (achieved coverage 0.952).
+- **Mean D_b:** -0.0019, 95% bootstrap interval [-0.0114, +0.0070].
+- **Equivalence at ±0.01:** the exact 90% interval is [-0.0106, +0.0069]
+  (achieved coverage 0.903). It is **not inside**.
+- **Reading, from the table fixed before the run:** row 5, **inconclusive: no
+  evidence either way**.
+- **Spread** (computed from `analysis.json` after the run, not printed by the
+  analysis): sd of the D_b 0.0214, close to the first rerun's 0.0207.
+- **Secondary, descriptive only (no test):**
+  - R: +0.034 (four runs minus one run), 95% bootstrap interval [-0.189, +0.261];
+  - E: +0.380, 95% bootstrap interval [-0.524, +1.182].
+- **Descriptive, not tested:**
+  - D by offset o: +0.0039, -0.0106, -0.0052 and +0.0042 for o = 1 to 4,
+    25 seeds each.
+  - Both arms are below shortest job first in all 20 datasets: by 0.005 to
+    0.064 of C for `noprofile` and by 0.006 to 0.064 for the rotated arm. That
+    rule reads `job.transferTime`, which the arms may not; but no baseline
+    that reads only allowed inputs (such as shortest execution time first) was
+    run on these datasets, so the gap is not attributed to that information.
+- **Reproduction check:** the first rerun's two `noleak` arms on b00 and b01
+  gave the same C and the same selected tree in 20 of 20 runs at this commit
+  and module (`reproduce/result.json`). So, as planned, the comparison below is
+  read as a comparison of terminal sets.
+- **Terminal sets, descriptive (same datasets, test runs and training runs;
+  not the same initial populations):**
+  - folds over runs: C(`noprofile`) - C(`noleak`), block mean +0.0000, 95%
+    bootstrap interval [-0.0085, +0.0083], > 0 in 11 of 20;
+  - one other run: +0.0013, [-0.0052, +0.0077], > 0 in 12 of 20.
+- **Inputs still open:** 73 and 74 of 100 winning rules read
+  `job.executionTime` or `sat.remainingEnergy`.
+
+**What this means.** With the default terminal set, this design cannot tell
+training on four runs from training on one: the test detects no difference,
+and the equivalence check does not pass. The result carries almost no evidence
+either way. By the plan's power table (sd 0.0207), "inconclusive" has
+probability about 0.62 if there is no difference and about 0.43 if the true
+difference is 0.01. As fixed in advance, it is not evidence that the first
+rerun's answer (no difference larger than 0.01, for `noleak`) fails to carry
+over, and the two reruns are not pooled.
+
+One thing it does show about the first rerun: on the same datasets, test runs
+and training runs, a near-identical rerun moved the lower end of the 90%
+interval from -0.0098 (inside the margin) to -0.0106 (outside). The first
+rerun's pass was narrow and is not robust to such a change. How much of this
+is the terminal set and how much the GP's own randomness cannot be told here;
+measuring it would need the `noleak` arms rerun with new GP seeds, a new plan.
+
+The split `runfolds` stays, on its validity grounds.
+
+Terminal sets, descriptive and not tested: C(`noprofile`) - C(`noleak`) on the
+same datasets is +0.0000 [-0.0085, +0.0083] and +0.0013 [-0.0052, +0.0077];
+no difference detected. This is not evidence that the seven inputs carry
+nothing: the two arms start from different populations, and 73 and 74 of 100
+`noprofile` winners read `job.executionTime` or `sat.remainingEnergy`, which
+may have taken their place (section 20 says the same of its own comparison).
+
+Scope as in the plan: generated data, data and seeds used before with the
+first result known, one scenario, one GP setting, a margin chosen by us, low
+power.
+
 ## Run log
 
-Not run. In WSL, each step after the previous one:
+Run on 2026-12-11 from commit 34bd557, in a separate checkout
+(`~/.cache/ga-scheduler-env/noprofile-wt`, with `data/orbits` and
+`data/realistic_confirm` linked in), with a module built from a clean copy of
+34bd557 as `RelWithDebInfo` into `~/.cache/ga-scheduler-env/run-noprofile/`
+and `PYTHONPATH` set to it. Its sha256 (ebac258c…) differs from the first
+rerun's module (a1b9b988…), though the C++ sources are the same; it was built
+in another directory, which a build with debug information records. The
+reproduction check shows the same behaviour.
+- `reproduce`: about 4 min, ending when `reproduce/result.json` was written
+  (21:18:01 UTC, file time); log `reproduce_output.txt`. Rows in
+  `reproduce/` carry no commit of their own; `reproduce/result.json` records
+  it.
+- `train`: about 40 min. `provenance.json` records the start (21:18:02 UTC);
+  the first dataset call is stamped 21:18:03 and the last 21:56:14 (it took
+  119 s), in `bNN/_call/run_output.txt`; log `train_output.txt`.
+- `analysis_noprofile.py`: output in `analysis_output.txt`.
+- `provenance.json`'s note says the module was built "by the Run log's step
+  1"; here that is step 2 (the note is inherited from `run_confirm.py`).
+- The plan's "Code" section says `smoke_test.py` ran "from the committed
+  code". It ran on an export of the staged files, before the commit, with the
+  first rerun's module (a1b9b988…), as the commit message says. The plan's
+  "Code: the same as the first rerun's" also leaves out that 34bd557 added
+  Deviation 9 to `../results_runfolds_confirm/README.md` and edited
+  `analysis.py`'s docstring (documentation only).
+
+The logs were written to a scratch folder and copied here with
+`provenance.json`, `reproduce/`, `bNN/` and the analysis output.
+
+The steps as planned, for comparison. In WSL, each step after the previous one:
 
     # 1. Commit and push the plan and code (only these files), then check out
     #    that commit in a separate worktree, outside the repository:
@@ -215,4 +320,5 @@ Not run. In WSL, each step after the previous one:
 
 ## Deviations
 
-None yet.
+None (2026-12-11, after the run): the run followed the plan. The corrections
+to the plan's wording are under "Run log".

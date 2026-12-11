@@ -1,0 +1,50 @@
+noprofile arms (main.py's default terminal set); everything else as the first rerun
+pre-checks passed: analysis code as hashed at train; planned GP settings in every row; no winning rule reads an excluded input
+Confirmatory rerun, generated data (data/realistic_confirm): planned analysis
+blocks complete: 20 of 20
+runs rerun once under the failure rule: none
+runs still failed after the rerun: none
+
+PRIMARY (C, block = dataset)
+  exact two-sided Wilcoxon signed-rank: p = 0.8408 (W+ = 99, W- = 111, n = 20, zeros dropped = 0)
+  Hodges-Lehmann estimate -0.0008, exact interval [-0.0121, +0.0086] (achieved coverage 0.952)
+  mean D_b -0.0019, 95% bootstrap [-0.0114, +0.0070]; D_b > 0 in 9 of 20
+  equivalence at +-0.01: exact interval [-0.0106, +0.0069] (achieved coverage 0.903): not inside
+  READING (pre-registered table): inconclusive: no evidence either way
+
+SECONDARY, descriptive (no test): block means of the paired differences
+  R: +0.034, 95% bootstrap [-0.189, +0.261]
+  E: +0.380, 95% bootstrap [-0.524, +1.182]
+
+DESCRIPTIVE, not tested
+  D_{b,f} by offset o (which other run trains): o=1: +0.0039 (n=25), o=2: -0.0106 (n=25), o=3: -0.0052 (n=25), o=4: +0.0042 (n=25)
+  b   start (UTC)  D_b      arm - shortest job first (mean over the 5 test runs;
+                            that rule reads job.transferTime, the arms may not)
+   0  11:00:44  +0.0275  noprofile -0.0240  noprofile_onerun_rotated -0.0515
+   1  09:20:44  -0.0089  noprofile -0.0494  noprofile_onerun_rotated -0.0404
+   2  11:50:44  +0.0173  noprofile -0.0119  noprofile_onerun_rotated -0.0292
+   3  08:30:44  -0.0077  noprofile -0.0453  noprofile_onerun_rotated -0.0376
+   4  12:40:44  -0.0090  noprofile -0.0442  noprofile_onerun_rotated -0.0352
+   5  07:40:44  +0.0143  noprofile -0.0063  noprofile_onerun_rotated -0.0206
+   6  13:30:44  -0.0151  noprofile -0.0310  noprofile_onerun_rotated -0.0159
+   7  06:50:44  -0.0190  noprofile -0.0320  noprofile_onerun_rotated -0.0130
+   8  14:20:44  +0.0029  noprofile -0.0579  noprofile_onerun_rotated -0.0608
+   9  06:00:44  -0.0168  noprofile -0.0479  noprofile_onerun_rotated -0.0311
+  10  15:10:44  +0.0127  noprofile -0.0220  noprofile_onerun_rotated -0.0347
+  11  05:10:44  -0.0005  noprofile -0.0065  noprofile_onerun_rotated -0.0060
+  12  16:00:44  +0.0297  noprofile -0.0345  noprofile_onerun_rotated -0.0642
+  13  04:20:44  -0.0221  noprofile -0.0580  noprofile_onerun_rotated -0.0358
+  14  16:50:44  -0.0488  noprofile -0.0639  noprofile_onerun_rotated -0.0151
+  15  03:30:44  +0.0214  noprofile -0.0055  noprofile_onerun_rotated -0.0269
+  16  17:40:44  +0.0074  noprofile -0.0400  noprofile_onerun_rotated -0.0474
+  17  02:40:44  -0.0385  noprofile -0.0502  noprofile_onerun_rotated -0.0116
+  18  18:30:44  -0.0070  noprofile -0.0384  noprofile_onerun_rotated -0.0314
+  19  01:50:44  +0.0217  noprofile -0.0310  noprofile_onerun_rotated -0.0526
+  (start time is confounded with the distance to the orbit file's epoch)
+  The per-call Mann-Whitney p-values printed by run_ablation are not used.
+
+DESCRIPTIVE, not tested: terminal sets on the same datasets, test and training runs
+  reproduction of the first rerun's noleak rows at this commit: REPRODUCED
+  C(noprofile) - C(noleak counterpart), block mean +0.0000, 95% bootstrap [-0.0085, +0.0083], > 0 in 11 of 20
+  C(noprofile_onerun_rotated) - C(noleak counterpart), block mean +0.0013, 95% bootstrap [-0.0052, +0.0077], > 0 in 12 of 20
+  winning rules reading job.executionTime or sat.remainingEnergy (still allowed, open in section 20): {'noprofile': 73, 'noprofile_onerun_rotated': 74} of 100 per arm

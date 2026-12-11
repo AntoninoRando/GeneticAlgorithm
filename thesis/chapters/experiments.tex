@@ -277,7 +277,9 @@ exact interval (our implementation). A pre-registered equivalence check asks whe
 test gives $p = 0.674$ ($D_b>0$ in 9 of 20), the estimate is $-0.0013$ with 95\% interval
 $[-0.0111, 0.0086]$, and the 90\% interval $[-0.0098, 0.0076]$ lies inside the margin, by
 $0.0002$ at its lower end. By the decision table fixed in advance the reading is ``no difference
-larger than $0.01$ of $\mathcal{C}$'' (two one-sided tests at 5\%), between training on four runs
+larger than $0.01$ of $\mathcal{C}$'' (the 90\% interval read as two one-sided tests at 5\%, and
+as an interval for the centre of a symmetric distribution of $D_b$: our assumptions, no source
+verified), between training on four runs
 and training on one of them, tested on an unseen run. The spread of the 20 block values (standard
 deviation $0.0207$) was larger than the plan's power simulation assumed, so the check passed
 narrowly. The reading is conditional on this generated data: one scenario, half the
@@ -291,6 +293,26 @@ replication. Mean response time and energy were descriptive only; their interval
 Both arms stay below shortest job first in every dataset, a rule that reads the logged transfer
 time the arms may not use. Eight deviations from the plan are recorded with the results; none
 changes the analysis. The split of Section~\ref{sec:split} stays, on the same validity grounds.
+The same design was then run again with the terminal set of the current default, which also
+leaves out six of the inputs built from logged outcomes and the constant load ratio
+(Section~\ref{sec:exp-noprofile}); two such inputs, the execution time and the remaining energy,
+remain. Its plan was committed before the run and predicted low power: about one chance in three
+that the equivalence check passes even with no difference. The datasets and seed numbers were
+those of the first rerun, whose result was known; one GP setting. A check fixed in advance reran
+20 of the earlier \texttt{noleak} runs at the new commit and module and obtained the same
+$\mathcal{C}$ and rules. The test gives $p = 0.841$, the estimate is $-0.0008$ with 95\% interval
+$[-0.0121, 0.0086]$, and the 90\% interval $[-0.0106, 0.0069]$ does not lie inside $\pm0.01$. The
+pre-registered reading is ``inconclusive'': by the plan's power estimate this outcome is about as
+likely with a true difference of $0.01$ as with none, so it carries almost no evidence either way.
+It does not show that the earlier answer fails to carry over, and the two reruns are not pooled,
+since they share datasets and seeds. It does show that the earlier pass was not robust: on the
+same datasets, test runs and training runs, the lower end of the 90\% interval moved from
+$-0.0098$ to $-0.0106$; whether the terminal set or the randomness of the GP moved it was not
+measured. Described only, not tested: the mean $\mathcal{C}$ of the two input sets differed by
+$0.000$ (interval $[-0.0085, 0.0083]$) and $0.001$ ($[-0.0052, 0.0077]$) for the two arms. The
+arms start from different populations, and about three quarters of the selected rules read the
+execution time or the remaining energy, which may have taken the place of the inputs left out, so
+this is not evidence that those inputs carry nothing.
 
 \section{Generated Data: Excluding the Inputs Built from Logged Outcomes}
 \label{sec:exp-noprofile}

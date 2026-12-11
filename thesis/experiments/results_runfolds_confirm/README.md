@@ -583,6 +583,13 @@ day, loader draws shared across datasets, one GP setting, a margin chosen by
 us. It also holds only for the `noleak` terminal set, which still contains
 the seven outcome-built inputs that today's default leaves out (Deviation 8).
 
+**Later (same day):** the same design with the `noprofile` terminal set, on
+the same datasets, test runs and training runs
+(`../results_runfolds_confirm_noprofile/`), gave a 90% interval whose lower end
+is -0.0106, outside the margin: "inconclusive". So this rerun's narrow pass is
+not robust to a near-identical rerun. Whether the terminal set or the GP's
+randomness moved it was not measured.
+
 ## Run log
 
 Run on 2026-12-11 from commit 2dcd789, in a separate checkout (Deviation 7).
