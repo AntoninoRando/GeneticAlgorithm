@@ -4,10 +4,12 @@ Follow-up to `../results_runfolds_confirm/` and
 `../results_runfolds_confirm_noprofile/`. Generated worlds only: never pool
 these results with `data/worlds` or with `data/realistic`.
 
-**Status: plan only.** Written on 2026-12-11, after the results of both earlier
-reruns were known and before any run of this one. Draft 1 was reviewed by the
-`referee` subagent; drafts 2 and 3 answer its two reviews. Everything after the
-plan commit goes under "Deviations", with its date and reason.
+**Status: run on 2026-12-11 (UTC); see "Results".** The plan below was written
+on 2026-12-11, after the results of both earlier reruns were known, and
+committed in 9e7eaf9 before the run. Draft 1 was reviewed by the `referee`
+subagent; drafts 2 and 3 answer its two reviews. After the run, only this
+status line, "Results", "Run log" and "Deviations" were written. Everything
+after the plan commit goes under "Deviations", with its date and reason.
 
 ## Plan
 
@@ -288,9 +290,118 @@ All those of the first rerun's plan, plus:
   module (ebac258c…; C++ sources equal to this commit's apart from comments).
 - `tests/test_confirm_reseed.py`.
 
+## Results (run 2026-12-11, generated data)
+
+Printed by `analysis_reseed.py`, stored in `analysis_output.txt` and
+`analysis.json`. Generated data only (`data/realistic_confirm`): never pool it
+with results on `data/worlds`.
+
+- **Checks before the results:** all passed (analysis code as hashed at
+  `train`; planned GP settings in every row; the first rerun's test and
+  training runs in every row; no winning rule reads an excluded input; plan
+  files as listed under "Code").
+- **Complete:** 20 of 20 blocks, 200 of 200 GP runs; none rerun, none failed.
+- **Reproduction check:** the first rerun's 20 runs on b00 and b01 gave the same
+  C and selected tree at this commit and module (`reproduce/result.json`). So
+  items 1 to 7 compare GP seeds (and, in items 4 and 5, terminal sets) only.
+
+**Primary, C (block = dataset), noleak with seeds 1100..**
+- exact two-sided Wilcoxon signed-rank test: p = 0.898 (W+ = 109, W- = 101,
+  n = 20, no zero); D_b > 0 in 12 of 20;
+- Hodges–Lehmann estimate +0.0012, exact 95% interval [-0.0099, +0.0135];
+- mean D_b +0.0000, 95% bootstrap interval [-0.0099, +0.0093];
+- exact 90% interval [-0.0091, +0.0116]: **not inside** ±0.01;
+- **reading, from the table fixed before the run: inconclusive, no evidence
+  either way.**
+- Secondary, descriptive: R -0.218 [-0.430, +0.014]; E +0.729 [-0.230, +1.663].
+- Both arms are below shortest job first in all 20 datasets (that rule reads
+  `job.transferTime`, which the arms may not; no baseline reading only allowed
+  inputs was run on these datasets).
+
+**Descriptive items (not tested).** NL1 = noleak, seeds 100.. (first rerun);
+NL2 = noleak, seeds 1100.. (this run); NP1 = noprofile, seeds 100.. (second
+rerun).
+
+1. **Seed noise of the block values:** S_b = D_b(NL2) - D_b(NL1) has mean
+   +0.0007 [-0.0096, +0.0108] and sd 0.0237. The D_b of NL1 and NL2 correlate
+   at +0.40. Under the plan's model (independent seed errors of equal
+   variance), 1 - 0.40 = 0.60 estimates the share of the block variance due to
+   the GP seed: a point estimate from 20 blocks and one replicate, with no
+   planned interval; with 20 blocks its uncertainty is large (a review computed
+   post hoc a range of roughly 0.3 to 1 and a lower estimate by another route;
+   neither is planned or stored here, so neither is a result).
+2. **Per-run seed noise:** sd 0.022 (folds over runs) and 0.023 (one run) of C
+   per GP run.
+3. **Coupling check:** on the centred D_{b,f}, corr(NL1, NP1) = +0.25,
+   corr(NL1, NL2) = +0.39, corr(NL2, NP1) = +0.10; the difference
+   corr(NL1, NP1) - corr(NL1, NL2) is -0.14, 95% interval [-0.48, +0.23]. It
+   does not lie above 0: **no coupling was detected in the results**, although
+   the initial populations are coupled.
+4. **The three exact 90% intervals:** NL1 [-0.0098, +0.0076] (inside),
+   NL2 [-0.0091, +0.0116] (not inside), NP1 [-0.0106, +0.0069] (not inside).
+   Absolute moves of the lower and upper ends: seeds only (NL1 to NL2) 0.0007
+   and 0.0040; terminal set with new seeds (NL2 to NP1) 0.0016 and 0.0047;
+   coupled variant (NL1 to NP1) 0.0009 and 0.0007. **The plan's condition is
+   not met:** the terminal-set move (with independent seeds) is larger than the
+   seeds-only move at both ends. One replicate each: an illustration, not an
+   estimate of either effect.
+5. **Terminal set against seed noise:** T'_b = D_b(NP1) - D_b(NL2) has mean
+   -0.0020 [-0.0116, +0.0077] and sd 0.0228; sd(T') / sd(S) = 0.97, 95%
+   interval [0.72, 1.30], which covers 1: no dataset-specific terminal-set
+   effect beyond seed noise is detectable (the plan's power: a ratio of 1.5 is
+   detected about half the time). Read like item 4, the means fail the same
+   way: |mean T'| = 0.0020 is larger than |mean S| = 0.0007. The ratio does not
+   address a uniform shift, and the interval of mean T' does not exclude one of
+   up to about 0.01. Coupled variant T: mean -0.0013, ratio 1.06 [0.73, 1.46].
+6. **Recombinations of the two observed seed sets:** the 90% interval lies
+   inside ±0.01 in 49% of 10000 recombinations; the test rejects in none. Not a
+   probability over seeds.
+7. **Ten seeds per block (secondary, not a reading):** p = 0.870,
+   Hodges–Lehmann +0.0010, exact 95% interval [-0.0097, +0.0091], exact 90%
+   interval [-0.0074, +0.0074].
+
+**What this means.** The first rerun's reading, "no difference larger than
+0.01", does not hold under new GP seeds on the same datasets and splits: this
+run's reading is "inconclusive", and the first rerun's pass is not stable
+under reseeding. As fixed in the plan, this does **not** show that the
+terminal set had no effect. What the run does show:
+- Whether the ±0.01 check passes depends on the GP seeds at this design: the
+  first rerun passed, the same design with new seeds did not. One GP run's C
+  has a seed-to-seed sd of about 0.022, twice the margin. The share of the
+  block variance due to the seeds is uncertain (item 1: a point estimate of
+  0.60 under our model).
+- On the terminal set, only item 5's ratio speaks, and it detects no
+  dataset-specific terminal-set effect beyond seed noise (low power). The
+  location comparisons of items 4 and 5 did **not** meet the plan's condition:
+  the terminal-set change moved the interval ends and the mean more than
+  reseeding did, in one replicate each. So this run neither attributes the
+  `noprofile` rerun's change of reading to the seeds nor excludes a
+  terminal-set effect.
+- The coupling of the initial populations was not detected in the results
+  (item 3, interval [-0.48, +0.23]), which cannot exclude it.
+
+None of the three readings found a difference, and none passed robustly. The
+split `runfolds` stays, on its validity grounds. Scope: generated data, data
+and splits used twice before with the results known, one GP setting, a margin
+chosen by us, two seed sets.
+
 ## Run log
 
-Not run. In WSL, each step after the previous one:
+Run on 2026-12-11 (UTC) from commit 9e7eaf9, in a separate checkout
+(`~/.cache/ga-scheduler-env/reseed-wt`, `data/orbits` and
+`data/realistic_confirm` linked in), with a module built from a clean copy of
+9e7eaf9 as `RelWithDebInfo` into `~/.cache/ga-scheduler-env/run-reseed/`
+(sha256 db7e53dc…) and `PYTHONPATH` set to it.
+- `reproduce`: about 3 minutes, before `train`; log `reproduce_output.txt`.
+- `train`: `provenance.json` records the start (23:06:44 UTC); the first
+  dataset call is stamped 23:06:45 and the last 23:38:14 (it took 107 s), in
+  `bNN/_call/run_output.txt`; about 33 minutes; log `train_output.txt`.
+- `analysis_reseed.py`: output in `analysis_output.txt`.
+
+The logs were written to a scratch folder and copied here with
+`provenance.json`, `reproduce/`, `bNN/` and the analysis output.
+
+The steps as planned, for comparison. In WSL, each step after the previous one:
 
     # 1. Commit and push the plan and code (only these files), then check out
     #    that commit in a separate worktree, outside the repository:
@@ -309,4 +420,10 @@ Not run. In WSL, each step after the previous one:
 
 ## Deviations
 
-None yet.
+1. (2026-12-12, after the run) The plan's "Code" section says the plan commit
+   holds only this folder, the test file and the pointer in
+   `literature_notes.md`. Commit 9e7eaf9 also changed
+   `thesis/chapters/experiments.tex` and
+   `../results_runfolds_confirm_noprofile/README.md` (the caveat on coupled
+   initial populations that the plan adds). Neither file is on the run path.
+   Otherwise the run followed the plan.

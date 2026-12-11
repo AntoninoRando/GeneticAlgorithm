@@ -1,0 +1,39 @@
+{
+ "commit": "9e7eaf98b26fe94a13ad638778b02f59dadbe2a5",
+ "scheduler_sha256": "db7e53dc712e7b5a6a6ccad9122757850675fcd989141c61784fec1aeca66dd5",
+ "blocks": {
+  "0": {
+   "exit": 0,
+   "runs": 10,
+   "identical": {
+    "noleak,100": true,
+    "noleak,101": true,
+    "noleak,102": true,
+    "noleak,103": true,
+    "noleak,104": true,
+    "noleak_onerun_rotated,100": true,
+    "noleak_onerun_rotated,101": true,
+    "noleak_onerun_rotated,102": true,
+    "noleak_onerun_rotated,103": true,
+    "noleak_onerun_rotated,104": true
+   }
+  },
+  "1": {
+   "exit": 0,
+   "runs": 10,
+   "identical": {
+    "noleak,105": true,
+    "noleak,106": true,
+    "noleak,107": true,
+    "noleak,108": true,
+    "noleak,109": true,
+    "noleak_onerun_rotated,105": true,
+    "noleak_onerun_rotated,106": true,
+    "noleak_onerun_rotated,107": true,
+    "noleak_onerun_rotated,108": true,
+    "noleak_onerun_rotated,109": true
+   }
+  }
+ },
+ "reproduced": true
+}

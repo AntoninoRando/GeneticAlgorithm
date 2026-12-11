@@ -279,7 +279,8 @@ initial populations of `noleak` and `noprofile` have the same tree shapes and
 differ only in leaves (for every one of the seeds 100 to 199, all 100 trees have the same shape and 11 on average are identical, while seeds s and s + 1000 share a shape in 5.8 of 100 on average: `../results_runfolds_confirm_reseed/populations_output.txt`). The terminal-set comparison above is
 therefore between coupled runs, which can narrow its spread. How much of the
 coupling survives training is measured in `../results_runfolds_confirm_reseed/`
-(item 3 of its plan).
+(item 3 of its plan): no coupling was detected in the results there
+(correlation difference -0.14, 95% interval [-0.48, +0.23]).
 
 ## Run log
 

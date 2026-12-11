@@ -1,0 +1,64 @@
+noleak arms, GP seeds 1100 + 5b + f; everything else as the first rerun
+pre-checks passed: analysis code as hashed at train; planned GP settings in every row; the first rerun's test and training runs in every row; no winning rule reads an excluded input; plan files as listed in README.md
+Confirmatory rerun, generated data (data/realistic_confirm): planned analysis
+blocks complete: 20 of 20
+runs rerun once under the failure rule: none
+runs still failed after the rerun: none
+
+PRIMARY (C, block = dataset)
+  exact two-sided Wilcoxon signed-rank: p = 0.8983 (W+ = 109, W- = 101, n = 20, zeros dropped = 0)
+  Hodges-Lehmann estimate +0.0012, exact interval [-0.0099, +0.0135] (achieved coverage 0.952)
+  mean D_b +0.0000, 95% bootstrap [-0.0099, +0.0093]; D_b > 0 in 12 of 20
+  equivalence at +-0.01: exact interval [-0.0091, +0.0116] (achieved coverage 0.903): not inside
+  READING (pre-registered table): inconclusive: no evidence either way
+
+SECONDARY, descriptive (no test): block means of the paired differences
+  R: -0.218, 95% bootstrap [-0.430, +0.014]
+  E: +0.729, 95% bootstrap [-0.230, +1.663]
+
+DESCRIPTIVE, not tested
+  D_{b,f} by offset o (which other run trains): o=1: +0.0026 (n=25), o=2: +0.0001 (n=25), o=3: +0.0081 (n=25), o=4: -0.0105 (n=25)
+  b   start (UTC)  D_b      arm - shortest job first (mean over the 5 test runs;
+                            that rule reads job.transferTime, the arms may not)
+   0  11:00:44  +0.0205  noleak -0.0356  noleak_onerun_rotated -0.0561
+   1  09:20:44  -0.0357  noleak -0.0719  noleak_onerun_rotated -0.0362
+   2  11:50:44  +0.0161  noleak -0.0169  noleak_onerun_rotated -0.0330
+   3  08:30:44  -0.0216  noleak -0.0258  noleak_onerun_rotated -0.0042
+   4  12:40:44  +0.0150  noleak -0.0107  noleak_onerun_rotated -0.0257
+   5  07:40:44  +0.0254  noleak -0.0120  noleak_onerun_rotated -0.0374
+   6  13:30:44  -0.0349  noleak -0.0528  noleak_onerun_rotated -0.0179
+   7  06:50:44  -0.0449  noleak -0.0502  noleak_onerun_rotated -0.0053
+   8  14:20:44  +0.0240  noleak -0.0316  noleak_onerun_rotated -0.0557
+   9  06:00:44  +0.0065  noleak -0.0183  noleak_onerun_rotated -0.0248
+  10  15:10:44  +0.0161  noleak -0.0186  noleak_onerun_rotated -0.0348
+  11  05:10:44  +0.0197  noleak -0.0023  noleak_onerun_rotated -0.0220
+  12  16:00:44  +0.0076  noleak -0.0371  noleak_onerun_rotated -0.0447
+  13  04:20:44  +0.0101  noleak -0.0272  noleak_onerun_rotated -0.0373
+  14  16:50:44  -0.0224  noleak -0.0430  noleak_onerun_rotated -0.0207
+  15  03:30:44  +0.0035  noleak -0.0089  noleak_onerun_rotated -0.0124
+  16  17:40:44  +0.0264  noleak -0.0246  noleak_onerun_rotated -0.0510
+  17  02:40:44  -0.0043  noleak -0.0372  noleak_onerun_rotated -0.0328
+  18  18:30:44  -0.0056  noleak -0.0475  noleak_onerun_rotated -0.0419
+  19  01:50:44  -0.0207  noleak -0.0438  noleak_onerun_rotated -0.0231
+  (start time is confounded with the distance to the orbit file's epoch)
+  The per-call Mann-Whitney p-values printed by run_ablation are not used.
+
+DESCRIPTIVE, not tested (README.md items 1-7), same datasets, test and training runs
+  reproduction of the first rerun's rows at this commit and module: REPRODUCED
+  1. S_b = D_b(NL2) - D_b(NL1), seeds only: mean +0.0007, 95% bootstrap [-0.0096, +0.0108], sd 0.0237
+     correlation of D_b(NL1) and D_b(NL2): +0.404 (under README's model, the share of the block variance from the GP seed is 1 - this)
+  2. per-run seed noise, sd of C(s + 1000) - C(s) / sqrt 2, 100 runs per arm (not independent across arms): noleak 0.0220, noleak_onerun_rotated 0.0234
+  3. coupling check, correlations of D_{b,f} minus its dataset's mean (100 values): NL1-NP1 +0.248, NL1-NL2 +0.387, NL2-NP1 +0.103
+     corr(NL1, NP1) - corr(NL1, NL2) = -0.138, 95% bootstrap over datasets [-0.477, +0.234] (above 0: the same seed number couples the two terminal sets' results)
+  4. exact 90% intervals (margin +-0.01), and how far their ends moved (absolute):
+     NL1 noleak, seeds 100..                [-0.0098, +0.0076]
+     NL2 noleak, seeds 1100.. (this run)    [-0.0091, +0.0116]
+     NP1 noprofile, seeds 100..             [-0.0106, +0.0069]
+     NL1 to NL2, seeds only             lower end 0.0007, upper end 0.0040
+     NL2 to NP1, terminal set + seeds   lower end 0.0016, upper end 0.0047
+     NL1 to NP1, coupled (variant)      lower end 0.0009, upper end 0.0007
+  5. T'_b = D_b(NP1) - D_b(NL2), terminal set + seeds: mean -0.0020, 95% bootstrap [-0.0116, +0.0077], sd 0.0228
+     sd(T') / sd(S) = 0.97, 95% bootstrap [0.72, 1.30] (block-specific terminal-set effect beyond seed noise if above 1)
+     coupled variant T_b = D_b(NP1) - D_b(NL1): mean -0.0013, sd 0.0252, sd(T) / sd(S) = 1.06 [0.73, 1.46] (biased low by the shared stream)
+  6. recombinations of the two observed seed sets (10000 draws, not a probability over seeds): 90% interval inside +-0.01 in 0.493, test rejects in 0.000
+  7. SECONDARY, decided after the first result was known, NOT a reading: 10 seeds per block: p = 0.8695; Hodges-Lehmann +0.0010, exact 95% [-0.0097, +0.0091], exact 90% [-0.0074, +0.0074] (not compared with the margin)

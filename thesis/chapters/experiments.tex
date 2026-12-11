@@ -282,7 +282,7 @@ as an interval for the centre of a symmetric distribution of $D_b$: our assumpti
 verified), between training on four runs
 and training on one of them, tested on an unseen run. The spread of the 20 block values (standard
 deviation $0.0207$) was larger than the plan's power simulation assumed, so the check passed
-narrowly. The reading is conditional on this generated data: one scenario, half the
+narrowly; with new GP seeds on the same data it did not pass (below). The reading is conditional on this generated data: one scenario, half the
 constellation, one orbit file, 20 time slots of one day, loader draws shared across datasets and
 one GP setting. It also concerns the \texttt{noleak} terminal set, which still contains the
 inputs built from logged outcomes that the default leaves out
@@ -308,13 +308,38 @@ likely with a true difference of $0.01$ as with none, so it carries almost no ev
 It does not show that the earlier answer fails to carry over, and the two reruns are not pooled,
 since they share datasets and seeds. It does show that the earlier pass was not robust: on the
 same datasets, test runs and training runs, the lower end of the 90\% interval moved from
-$-0.0098$ to $-0.0106$; whether the terminal set or the randomness of the GP moved it was not
-measured. Described only, not tested: the mean $\mathcal{C}$ of the two input sets differed by
+$-0.0098$ to $-0.0106$; whether the terminal set or the randomness of the GP moved it is
+examined next. Described only, not tested: the mean $\mathcal{C}$ of the two input sets differed by
 $0.000$ (interval $[-0.0085, 0.0083]$) and $0.001$ ($[-0.0052, 0.0077]$) for the two arms. The
 arms start from populations with the same tree shapes and other leaves (the same seed numbers keep
 the random stream in step), and about three quarters of the selected rules read the
 execution time or the remaining energy, which may have taken the place of the inputs left out, so
 this is not evidence that those inputs carry nothing.
+Finally, the first design was run a third time, with the \texttt{noleak} terminal set again and new
+GP seeds chosen so that every test run and training run stays the same; only the random stream of
+the GP changes. Its plan, reviewed twice and committed before the run, fixed the descriptive
+comparisons in advance, and a reproduction check again obtained 20 of the earlier runs exactly.
+The test gives $p = 0.898$, the estimate is $+0.0012$ with 95\% interval $[-0.0099, 0.0135]$, and
+the 90\% interval $[-0.0091, 0.0116]$ does not lie inside $\pm0.01$: ``inconclusive''. So the first
+rerun's reading does not survive new seeds on the same data. One GP run's $\mathcal{C}$ has a
+seed-to-seed standard deviation of about $0.022$, twice the margin. The block values of the two
+seed sets correlate at $0.40$; under a model of our own (block value = dataset effect + independent
+seed error of equal variance), $1 - 0.40 = 0.60$ estimates the share of the variance of the $D_b$
+due to the GP seed, a point estimate from 20 blocks and one replicate. On the terminal set, let
+$S_b$ be the difference of the block values of the two \texttt{noleak} seed sets and $T'_b$ that of
+the \texttt{noprofile} rerun and the new \texttt{noleak} seeds (terminal set and independent
+seeds). The ratio of their standard deviations is $0.97$ (95\% bootstrap interval $[0.72, 1.30]$,
+our own approximate procedure, which detects a ratio of $1.5$ about half the time): no
+dataset-specific effect of the terminal set beyond seed noise is detectable. The location
+comparisons fixed in the plan did not meet its condition: the ends of the 90\% interval moved by
+$0.0016$ and $0.0047$ from the new \texttt{noleak} seeds to \texttt{noprofile}, against $0.0007$ and
+$0.0040$ between the two \texttt{noleak} seed sets, and the mean of $T'_b$ ($-0.0020$, interval
+$[-0.0116, 0.0077]$) is larger in size than that of $S_b$ ($0.0007$); one replicate each. So the run
+neither puts the earlier change of reading down to the seeds nor excludes an effect of the terminal
+set. The coupling of the initial populations noted above was not detected in the results (interval
+of the difference of correlations $[-0.48, 0.23]$). None of the three readings finds a difference between training
+on four runs and on one, and none passes the equivalence check robustly at this design; the split
+of Section~\ref{sec:split} stays, on its validity grounds.
 
 \section{Generated Data: Excluding the Inputs Built from Logged Outcomes}
 \label{sec:exp-noprofile}

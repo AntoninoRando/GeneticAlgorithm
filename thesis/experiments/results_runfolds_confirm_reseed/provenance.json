@@ -1,0 +1,36 @@
+{
+ "commit": "9e7eaf98b26fe94a13ad638778b02f59dadbe2a5",
+ "branch": "HEAD",
+ "python": "3.12.3",
+ "scheduler_file": "/home/anton/.cache/ga-scheduler-env/run-reseed/scheduler.cpython-312-x86_64-linux-gnu.so",
+ "scheduler_sha256": "db7e53dc712e7b5a6a6ccad9122757850675fcd989141c61784fec1aeca66dd5",
+ "scheduler_build_type": "RelWithDebInfo",
+ "scheduler_optimized": true,
+ "plan_files_sha256_lf": {
+  "thesis/experiments/run_ablation.py": "203de729c3c4cdcc3156eb623d47273aa574b24a291159476f580bef8e7c0578",
+  "thesis/experiments/run_experiments.py": "7f3ee5719dd41605956e34a6e9fb24bf01995c9e99ece2e07092293cafc8989b",
+  "thesis/experiments/world_split.py": "d43fbaf913619b97fb281fac77363221cd2d5519f3a8af1af9f6d85b44e7a149",
+  "thesis/experiments/transfer_controls.py": "5089aab4d3cac3260b1a46d77eaecc611b5b1278865969d7ebd8250aba1a4dff",
+  "data_processing/data_factory.py": "52689d440c7a09f4a9eb072c04d44bd47b650ceefd7b60dda2b0606aa4e6d34b",
+  "data_processing/realistic_trace/generate.py": "12307f501e6a1a1fe7e425acb1df516cf6a037a9fcfdc6998b28fa1d19fec38e",
+  "data_processing/realistic_trace/simulator.py": "fb3ba54382d73b12b049aac9761c3618a13c90755804d3d133390471bf580c81",
+  "include/scheduler/fitness_evaluator.h": "e29486177e6365e2e20880a698d81688306848a8a73bc988366bdc51fa2b5e8f",
+  "include/scheduler/types.h": "43e06e40ac52f88934148f182b7e3b7c7fa5ee6dc88e62ec73041d08e4fabe3e",
+  "include/scheduler/registry.h": "2a2c06f021fc1f97d7a0fc79bd2cd7593a75290c8043ed857716f71aa67737b0",
+  "bindings.cpp": "243b49e6c376fd369e4948807ff0076a4eff341c12b82bc84d7d6ffe39c8b534"
+ },
+ "git_status": "?? thesis/experiments/results_runfolds_confirm_reseed/reproduce/b00/ablation.json\n?? thesis/experiments/results_runfolds_confirm_reseed/reproduce/b00/run_output.txt\n?? thesis/experiments/results_runfolds_confirm_reseed/reproduce/b01/ablation.json\n?? thesis/experiments/results_runfolds_confirm_reseed/reproduce/b01/run_output.txt\n?? thesis/experiments/results_runfolds_confirm_reseed/reproduce/result.json\n",
+ "note": "Module built from this commit's C++ sources by the Run log's step 1; every worker also records the hash of the module it imported.",
+ "seed_start": 1100,
+ "analysis_sha256_lf": {
+  "thesis/experiments/results_runfolds_confirm/analysis.py": "5d5a9a89d50fac7b628e37d6e254abe8af1a775fd59c1edd1a3c6c9c58bc9281",
+  "thesis/experiments/results_runfolds_confirm_reseed/analysis_reseed.py": "8d2d7ad4e046a747029ad8bf5102800fe60374ffc1987516836bb25b55564b3d"
+ },
+ "calls": [
+  {
+   "started_utc": "2026-12-11T23:06:44+00:00",
+   "datasets": "all",
+   "git_status": "?? thesis/experiments/results_runfolds_confirm_reseed/reproduce/b00/ablation.json\n?? thesis/experiments/results_runfolds_confirm_reseed/reproduce/b00/run_output.txt\n?? thesis/experiments/results_runfolds_confirm_reseed/reproduce/b01/ablation.json\n?? thesis/experiments/results_runfolds_confirm_reseed/reproduce/b01/run_output.txt\n?? thesis/experiments/results_runfolds_confirm_reseed/reproduce/result.json\n"
+  }
+ ]
+}

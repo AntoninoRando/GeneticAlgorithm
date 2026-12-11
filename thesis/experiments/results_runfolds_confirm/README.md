@@ -588,7 +588,11 @@ the same datasets, test runs and training runs
 (`../results_runfolds_confirm_noprofile/`), gave a 90% interval whose lower end
 is -0.0106, outside the margin: "inconclusive". So this rerun's narrow pass is
 not robust to a near-identical rerun. Whether the terminal set or the GP's
-randomness moved it was not measured.
+randomness moved it was not measured here. **Later (2026-12-12):** the same
+rerun with new GP seeds (`../results_runfolds_confirm_reseed/`) gave the 90%
+interval [-0.0091, +0.0116], "inconclusive": this pass does not survive
+reseeding. One GP run's C varies from seed to seed with an sd of about 0.022
+there, twice the margin.
 
 ## Run log
 

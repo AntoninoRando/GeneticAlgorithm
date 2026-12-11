@@ -19,6 +19,13 @@
 <h1>Changelog</h1>
 <p class="lede">One dated entry per change to this guide, newest first. Say which pages changed and which code change made them necessary.</p>
 
+<h2>2026-12-12: the first confirmatory rerun repeated with new random seeds</h2>
+<ul>
+  <li><strong>Pages changed:</strong> <a href="realistic-data.html#split">realistic-data.html</a> (a new bullet with the result).</li>
+  <li><strong>What ran:</strong> the first rerun's design (<code>noleak</code>, same 20 datasets, same test and training runs) with GP seeds 1100 + 5b + f, from commit 9e7eaf9, after a pre-registered check that reproduced 20 earlier runs exactly. Result: inconclusive (\(p = 0.898\), 90% interval \([-0.0091, +0.0116]\)), so the first rerun's pass does not survive new seeds; one GP run varies by about 0.022 from seed to seed. Whether the change of input set mattered stays open. Also found while planning: at the same seed number, <code>noleak</code> and <code>noprofile</code> start from initial populations with the same tree shapes. The default split is unchanged. Code: <code>run_reseed.py</code>, <code>analysis_reseed.py</code>, <code>populations.py</code>, <code>ratio_power.py</code>, <code>tests/test_confirm_reseed.py</code>.</li>
+  <li><strong>References:</strong> none new (<code>wilcoxon1945individual</code>, <code>hodges1963estimates</code>, both metadata only).</li>
+</ul>
+
 <h2>2026-12-11: does the GP miss "shortest execution first"?</h2>
 <ul>
   <li><strong>Pages changed:</strong> <a href="realistic-data.html#sef-probe">realistic-data.html</a> (new subsection; one bullet above it now links to it).</li>
