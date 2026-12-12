@@ -100,6 +100,13 @@
   <li>Run <code>python3 -m unittest tests.test_realistic_trace -v</code> and update the validation table of that page with the figures the generator prints.</li>
 </ol>
 
+<h3>…I want more data, or data with another load, battery or seed</h3>
+<ol>
+  <li>Run the simulator in <code>SIMULATOR/</code>: <code>python3 -m data_processing.simulator_runs --runs 10 --seed 7 --arrival-mean 0.1 --output-dir data/simulated-10rps</code>, then <code>python3 main.py --worlds-dir data/simulated-10rps/worlds</code>. Any simulator setting can be changed with <code>--set KEY=VALUE</code>.</li>
+  <li>Read <a href="simulated-data.html#limits">what you can and cannot change</a>: every run replays the same saved orbits.</li>
+  <li>The code is <code>data_processing/simulator_runs/generate.py</code>; the simulator itself is <code>SIMULATOR/</code> (its own code, keep changes there to a minimum and say so).</li>
+</ol>
+
 <h3>…a run gives strange results</h3>
 <ol>
   <li>Re-run with <code>--seed</code> to make it reproducible.</li>

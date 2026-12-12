@@ -82,6 +82,9 @@ class Analysis(unittest.TestCase):
         self.assertEqual(analysis.data_source({"demo": False, "worlds_dir": "data/realistic/worlds/"}), "realistic")
         self.assertEqual(analysis.data_source({"demo": False, "worlds_dir": "x/w"}), "folder:x/w")
         self.assertEqual(analysis.data_source(None, "realistic_metrics"), "realistic")
+        self.assertEqual(analysis.data_source({"demo": False, "worlds_dir": "data/simulated/worlds"}),
+                         "simulated")
+        self.assertEqual(analysis.data_source(None, "simulated_metrics"), "simulated")
         self.assertEqual(analysis.data_source(None, "ga_20261120"), "unknown")
 
     def test_mann_whitney_and_a12(self):
@@ -272,6 +275,31 @@ class Server(unittest.TestCase):
         status, _ = self.request("/api/preview", {"kind": "generate", "source": "walker",
                                                   "options": {"policy": "Other"}})
         self.assertEqual(status, 400)
+
+    def test_simulate_job(self):
+        project = self.app.project
+        project.simulator_problem = lambda: ""
+        project.missing_simulator_packages = lambda: []
+        self.addCleanup(vars(project).pop, "simulator_problem")
+        self.addCleanup(vars(project).pop, "missing_simulator_packages")
+        status, out = self.request("/api/preview", {"kind": "simulate", "options": {
+            "runs": 2, "duration": 100, "arrival_mean": None, "mode": "ILP",
+            "sets": ["C_sen.max=5e9"], "output_dir": "data/sim-x"}})
+        self.assertEqual((status, out["command"]), (200,
+                         "python3 -m data_processing.simulator_runs --runs 2 --duration 100 "
+                         "--mode ILP --output-dir data/sim-x --set C_sen.max=5e9"))
+        for bad in ({"duration": 330}, {"duration": 25}, {"mode": "Greedy"}, {"runs": 0},
+                    {"sets": ["seed=3"]}, {"sets": ["nokey"]}, {"output_dir": "../out"}):
+            status, _ = self.request("/api/preview", {"kind": "simulate", "options": bad})
+            self.assertEqual(status, 400, bad)
+        project.missing_simulator_packages = lambda: ["simpy"]
+        status, out = self.request("/api/preview", {"kind": "simulate", "options": {}})
+        self.assertEqual(status, 400)
+        self.assertIn("simpy", out["error"])
+        status, state = self.request("/api/state")
+        self.assertEqual(status, 200)
+        self.assertIn("simulated", [d["id"] for d in state["data"]])
+        self.assertEqual(state["simulator_defaults"]["output_dir"], "data/simulated")
 
     def test_posts_need_the_app_header_and_origin(self):
         url = f"http://127.0.0.1:{self.port}/api/preview"

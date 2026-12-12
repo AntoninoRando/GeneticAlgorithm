@@ -181,6 +181,19 @@ Three things to know:
 
 The model, its sources and its limits are in the onboarding guide (`docs/onboarding/realistic-data.html`). The original simulator is public as well (`https://github.com/DMagliarisi/COSMOS`, no licence file): running it is the way to get a log in the original format from the original code.
 
+### Data from the simulator in `SIMULATOR/`
+
+`SIMULATOR/` holds a simulator in Python (GPL-3.0) whose README names it SECMotionModel (Vincenzo Salvatore; it refers to Magliarisi's LCB simulator). Its result file has the 27 columns of the original log and its `config.json5` nearly matches the one in the repository root (two keys differ). It is a different repository from the licence-less COSMOS repository mentioned above, and whether this exact code produced `data/example.csv` is not recorded: ask the supervisor before calling its runs "the original simulator". `data_processing/simulator_runs` runs it as often as you like, with any seed and settings, and writes worlds in the usual format:
+
+```shell
+pip install simpy json5 skyfield pulp requests              # what the simulator imports
+python3 -m data_processing.simulator_runs                   # 5 runs of 300 s, seeds 2026..2030
+python3 -m data_processing.simulator_runs --arrival-mean 0.1 --set initial_energy=80000 --output-dir data/sim-10rps
+./run simulated --no-start-prompt                           # = python3 main.py -c simulated
+```
+
+This writes `data/simulated/trace.csv`, `worlds/`, `report.json` and `runs/run_K/` (config, raw result, log). The simulator replays a saved topology (`SIMULATOR/data/configurations_AP_*.json`, 80 MB each, not in git: copy them from the simulator's distribution), so a run lasts at most 328 s and every run sees the same satellites; runs differ in what the seed draws. It writes no visibility or position files, so `--real-units` does not work on this data. Never pool its results with `data/worlds/` or `data/realistic/`. Details: `docs/onboarding/simulated-data.html`.
+
 ### Line endings
 
 `.gitattributes` keeps shell scripts (`*.sh`, `run`) in LF on every platform, so a Windows checkout still works inside the Linux dev container. If a script fails with `bash\r: No such file or directory`, your copy predates that file: run `git add --renormalize . && git checkout -- run scripts .devcontainer`.

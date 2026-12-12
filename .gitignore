@@ -45,4 +45,12 @@ venv/
 /metrics
 /snapshots
 
+# ── Simulator (SIMULATOR/) ──────────────────────────────────────────────────
+# Its code is tracked; its saved topologies (two JSON files of 80 MB) are not:
+# copy them into SIMULATOR/data/ from the simulator's distribution.  result/ is
+# what its runs write (data_processing/simulator_runs copies what it needs).
+/SIMULATOR/data/configurations_AP_*.json
+/SIMULATOR/result/
+/SIMULATOR/Generated_datasets/
+
 .DS_Store

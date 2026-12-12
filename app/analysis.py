@@ -222,17 +222,17 @@ def final_line(log_text: str) -> Optional[Dict[str, float]]:
 
 
 def data_source(values: Optional[dict], prefix: str = "") -> str:
-    """"original", "realistic", "demo", "folder:<path>" or "unknown".
+    """"original", "realistic", "simulated", "demo", "folder:<path>" or "unknown".
 
     Results of different data sources must never be mixed (AGENT.md)."""
     if values:
         if values.get("demo"):
             return "demo"
         folder = str(values.get("worlds_dir", "data/worlds")).rstrip("/")
-        return {"data/worlds": "original", "data/realistic/worlds": "realistic"}.get(
-            folder, "folder:" + folder)
+        return {"data/worlds": "original", "data/realistic/worlds": "realistic",
+                "data/simulated/worlds": "simulated"}.get(folder, "folder:" + folder)
     lowered = prefix.lower()
-    for name in ("demo", "realistic"):
+    for name in ("demo", "realistic", "simulated"):
         if lowered.startswith(name):
             return name
     return "unknown"
@@ -352,7 +352,8 @@ def experiment_files(root: Path) -> List[Dict[str, str]]:
     for folder in sorted(p for p in base.iterdir() if p.is_dir() and p.name.startswith("results")):
         for path in sorted(folder.glob("*.json")):
             kind = "study" if path.name == "results.json" else "ablation"
-            source = "realistic" if "realistic" in folder.name else "original"
+            source = ("realistic" if "realistic" in folder.name else
+                      "simulated" if "simulated" in folder.name else "original")
             found.append({"path": path.relative_to(root).as_posix(), "folder": folder.name,
                           "file": path.name, "kind": kind, "data": source})
     return found

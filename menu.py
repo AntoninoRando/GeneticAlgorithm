@@ -16,7 +16,8 @@ What it covers
 * Train a formula: pick the data, a starting configuration from
   ``runConfigurations/`` and any setting of ``main.py``; save the result as a
   new named configuration.
-* Data: generate realistic data (``data_processing/realistic_trace``), split
+* Data: generate realistic data (``data_processing/realistic_trace``), run
+  the simulator in ``SIMULATOR/`` (``data_processing/simulator_runs``), split
   the original log into worlds, write the demo data, show what is there.
 * Build the C++ module, run the tests, run the thesis experiments, open the
   documentation, plot a snapshot.
@@ -55,7 +56,12 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 ROOT = Path(__file__).resolve().parent
 ORIGINAL_WORLDS = "data/worlds"
 REALISTIC_WORLDS = "data/realistic/worlds"
+SIMULATED_WORLDS = "data/simulated/worlds"
 DEMO_WORLDS = "data/demo/worlds"
+# Worlds folder of every data source that has a fixed one.  The sources are
+# never pooled (AGENT.md): each keeps its own folder, label and results.
+SOURCE_WORLDS = {"original": ORIGINAL_WORLDS, "realistic": REALISTIC_WORLDS,
+                 "simulated": SIMULATED_WORLDS}
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -387,6 +393,37 @@ def generator_command(source: str, orbit_file: str, options: Dict[str, object]) 
     return command
 
 
+# Defaults of `python3 -m data_processing.simulator_runs` (checked by the tests).
+# None means "the value in SIMULATOR/config.json5": no flag is written.
+SIMULATOR_DEFAULTS = {
+    "runs": 5, "seed": 2026, "duration": None, "mode": None, "arrival_mean": None,
+    "energy_budget": None, "output_dir": "data/simulated", "log_batch": False, "sets": (),
+}
+SIMULATOR_MODES = ("OrbitAware", "DTS-base", "DTS-APopt", "ILP")
+# What the simulator imports (data_processing.simulator_runs.generate.REQUIRED_PACKAGES,
+# checked by the tests); repeated here because the menu must not import it.
+SIMULATOR_PACKAGES = ("simpy", "json5", "skyfield", "pulp", "requests", "numpy")
+
+
+def simulator_command(options: Dict[str, object]) -> List[str]:
+    """Command that runs the simulator in SIMULATOR/ and writes worlds.
+
+    ``options["sets"]`` holds ``KEY=VALUE`` texts, each passed as ``--set``."""
+    command = [PY, "-m", "data_processing.simulator_runs"]
+    flags = {"runs": "--runs", "seed": "--seed", "duration": "--duration", "mode": "--mode",
+             "arrival_mean": "--arrival-mean", "energy_budget": "--energy-budget",
+             "output_dir": "--output-dir"}
+    for key, flag in flags.items():
+        value = options.get(key, SIMULATOR_DEFAULTS[key])
+        if value is not None and value != SIMULATOR_DEFAULTS[key]:
+            command += [flag, f"{value:g}" if isinstance(value, float) else str(value)]
+    for assignment in options.get("sets") or ():
+        command += ["--set", str(assignment)]
+    if options.get("log_batch"):
+        command.append("--log-batch")
+    return command
+
+
 def tests_command(test_file: Optional[str]) -> List[str]:
     if test_file is None:
         return [PY, "-m", "unittest", "discover", "-s", "tests", "-v"]
@@ -400,7 +437,7 @@ def results_folder(script: str, worlds_dir: str) -> str:
             "ablation": "thesis/experiments/results_ablation"}[script]
     if worlds_dir == ORIGINAL_WORLDS:
         return base
-    tag = "realistic" if worlds_dir == REALISTIC_WORLDS else \
+    tag = {REALISTIC_WORLDS: "realistic", SIMULATED_WORLDS: "simulated"}.get(worlds_dir) or \
         re.sub(r"[^A-Za-z0-9]+", "_", worlds_dir).strip("_")
     return f"{base}_{tag}"
 
@@ -511,6 +548,27 @@ class Project:
         except (OSError, ValueError):
             return None
 
+    def simulator_report(self) -> Optional[dict]:
+        try:
+            return json.loads((self.root / "data/simulated/report.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def missing_simulator_packages(self) -> List[str]:
+        import importlib.util
+        return [name for name in SIMULATOR_PACKAGES if importlib.util.find_spec(name) is None]
+
+    def simulator_problem(self) -> str:
+        """Why the simulator in SIMULATOR/ cannot run here, or "" (packages aside:
+        the menu offers to install those)."""
+        folder = self.root / "SIMULATOR"
+        if not (folder / "main.py").is_file():
+            return "SIMULATOR/main.py is not on this machine."
+        if not any((folder / "data").glob("configurations_AP_*.json")):
+            return ("The simulator's saved topologies (SIMULATOR/data/configurations_AP_*.json, "
+                    "80 MB each, not in git) are missing.")
+        return ""
+
     def formula_logs(self) -> List[str]:
         """Formula logs of training runs (formula_io.FormulaLog) in metrics/."""
         folder = self.root / "metrics"
@@ -598,6 +656,7 @@ class Project:
     def data_choices(self) -> List[Tuple[str, str, str, str]]:
         """(id, label, hint, reason it cannot be used or "") for each data source."""
         n_orig, n_real = self.count_worlds(ORIGINAL_WORLDS), self.count_worlds(REALISTIC_WORLDS)
+        n_sim = self.count_worlds(SIMULATED_WORLDS)
         original_ok = n_orig > 0 or self.has_original_log()
         return [
             ("original", "Original log", f"{n_orig} worlds in {ORIGINAL_WORLDS}" if n_orig
@@ -607,6 +666,9 @@ class Project:
             ("realistic", "Generated realistic data",
              f"{n_real} worlds in {REALISTIC_WORLDS}" if n_real else "not generated yet",
              "" if n_real else "Generate it first: Data > Generate realistic data."),
+            ("simulated", "Simulator runs",
+             f"{n_sim} worlds in {SIMULATED_WORLDS}" if n_sim else "not generated yet",
+             "" if n_sim else "Generate it first: Data > Run the simulator."),
             ("demo", "Demo data (toy)", "numbers mean nothing; rewritten at every run", ""),
         ]
 
@@ -620,14 +682,14 @@ class Project:
 def apply_data(values: Dict[str, object], ident: str, folder: str = "") -> None:
     """Set the two data settings from a data choice."""
     values["demo"] = ident == "demo"
-    values["worlds_dir"] = {"original": ORIGINAL_WORLDS, "realistic": REALISTIC_WORLDS,
-                            "demo": ORIGINAL_WORLDS}.get(ident, folder or ORIGINAL_WORLDS)
+    values["worlds_dir"] = dict(SOURCE_WORLDS, demo=ORIGINAL_WORLDS).get(
+        ident, folder or ORIGINAL_WORLDS)
 
 
 def data_of(values: Dict[str, object]) -> str:
     if values["demo"]:
         return "demo"
-    return {ORIGINAL_WORLDS: "original", REALISTIC_WORLDS: "realistic"}.get(
+    return {folder: ident for ident, folder in SOURCE_WORLDS.items()}.get(
         str(values["worlds_dir"]), "folder")
 
 
@@ -1003,7 +1065,7 @@ def choose_worlds(ui: PlainUI, project: Project, title: str, current: str = "",
             return None
         return "folder", folder
     ident = choices[answer][0]
-    return ident, {"original": ORIGINAL_WORLDS, "realistic": REALISTIC_WORLDS}.get(ident, "")
+    return ident, SOURCE_WORLDS.get(ident, "")
 
 
 def describe_config(data: dict) -> str:
@@ -1022,8 +1084,8 @@ def data_label(project: Project, values: Dict[str, object]) -> str:
     if ident == "demo":
         return "demo data (toy)"
     count = project.count_worlds(str(values["worlds_dir"]))
-    name = {"original": "original log", "realistic": "generated realistic data"}.get(
-        ident, str(values["worlds_dir"]))
+    name = {"original": "original log", "realistic": "generated realistic data",
+            "simulated": "simulator runs"}.get(ident, str(values["worlds_dir"]))
     return f"{name}, {count} worlds" if count else f"{name}: NOT FOUND"
 
 
@@ -1240,6 +1302,117 @@ def screen_generate(ui: PlainUI, project: Project, runner: Runner) -> None:
             options["output_dir"] = ui.ask("Output folder", str(options["output_dir"]))
 
 
+def _assignments(text: str) -> Tuple[str, ...]:
+    """``KEY=VALUE`` texts separated by spaces (quote a value that has spaces)."""
+    try:
+        parts = shlex.split(text)
+    except ValueError as exc:
+        raise ValueError(str(exc)) from None
+    for part in parts:
+        key, sep, _ = part.partition("=")
+        if not sep or not key.strip():
+            raise ValueError(f"{part!r} is not KEY=VALUE")
+        if key.strip() in ("seed", "simulation_duration"):
+            raise ValueError(f"set {key.strip()} with its own entry")
+    return tuple(parts)
+
+
+def screen_simulate(ui: PlainUI, project: Project, runner: Runner) -> None:
+    problem = project.simulator_problem()
+    if problem and not runner.dry_run:
+        ui.message(ui.style.warn("\n  " + problem))
+        ui.pause()
+        return
+    missing = project.missing_simulator_packages()
+    if missing and not runner.dry_run:
+        ui.message(ui.style.warn("\n  The simulator needs: " + ", ".join(missing) + "."))
+        if not ui.confirm("Install them now with pip?", True):
+            return
+        if runner.run([PY, "-m", "pip", "install", *missing]) != 0:
+            return
+    options = dict(SIMULATOR_DEFAULTS)
+    own = "from SIMULATOR/config.json5"
+
+    def shown(key, unit=""):
+        value = options[key]
+        return own if value is None else (f"{value:g}" if isinstance(value, float)
+                                          else str(value)) + unit
+
+    cursor = 0
+    while True:
+        command = simulator_command(options)
+        seconds = options["duration"] or 300
+        worlds = int(options["runs"] * seconds // 10)
+        items = [
+            Item("Run now", f"about {worlds} worlds; about {options['runs'] * 20} s",
+                 detail="Run the simulator once per run with the settings below, then split "
+                        "the logs into worlds. The files in the output folder are replaced."),
+            Item("Independent runs", f"{options['runs']}",
+                 detail="Run K uses seed + K. All runs replay the same saved orbits, so they "
+                        "differ only in what the seed draws (requests, CPU speeds, bandwidths)."),
+            Item("Random seed", str(options["seed"]),
+                 detail="The same seed and settings give exactly the same log."),
+            Item("Seconds per run", shown("duration", " s") if options["duration"] else
+                 own + " (300 s)",
+                 detail="A multiple of 10, at most 328: the saved topology covers 330 s."),
+            Item("Mean seconds between requests", shown("arrival_mean"),
+                 detail="0.5 is 2 requests per second (the configuration's value); "
+                        "0.1 is 10, the thesis setting."),
+            Item("Battery per satellite [J]", shown("energy_budget"),
+                 detail="initial_energy of the configuration."),
+            Item("Scheduler of the simulated system", shown("mode"),
+                 detail="How the simulated system itself assigns requests while the log is "
+                        "recorded: OrbitAware, DTS-base, DTS-APopt or ILP."),
+            Item("Other settings", " ".join(options["sets"]) or "none",
+                 detail="Any setting of SIMULATOR/config.json5 as KEY=VALUE, separated by "
+                        "spaces; dots reach into groups, e.g. C_sen.max=5e9."),
+            Item("Output folder", str(options["output_dir"]),
+                 detail="Where trace.csv, the worlds, report.json and runs/ are written. Use "
+                        "one folder per setting you want to compare."),
+            Item("Back", detail="Return to the Data menu without running."),
+        ]
+        footer = "Command:  " + display(command)
+        if options["output_dir"] == "data/simulated" and project.count_worlds(SIMULATED_WORLDS):
+            footer += "\nThis replaces the simulator data that is there now."
+        answer = ui.select("Run the simulator", items,
+                           "New runs of the simulator in SIMULATOR/ (provenance not verified: "
+                           "see docs/onboarding/simulated-data.html).\nA data source of its own: "
+                           "never pool its results with other data.", footer, cursor)
+        if answer is None or answer == len(items) - 1:
+            return
+        cursor = answer
+        if answer == 0:
+            runner.run(command)
+        elif answer == 1:
+            options["runs"] = ui.ask("Independent runs", str(options["runs"]),
+                                     lambda t: _number(t, int, 1))
+        elif answer == 2:
+            options["seed"] = ui.ask("Random seed", str(options["seed"]),
+                                     lambda t: _number(t, int, 0))
+        elif answer == 3:
+            options["duration"] = ui.ask("Seconds per run (a multiple of 10, at most 328)",
+                                         f"{options['duration'] or 300:g}",
+                                         lambda t: _number(t, float, 10.0))
+        elif answer == 4:
+            options["arrival_mean"] = ui.ask("Mean seconds between requests",
+                                             f"{options['arrival_mean'] or 0.5:g}",
+                                             lambda t: _number(t, float, 0.001))
+        elif answer == 5:
+            options["energy_budget"] = ui.ask("Battery per satellite in joules",
+                                              f"{options['energy_budget'] or 100000:g}",
+                                              lambda t: _number(t, float, 1.0))
+        elif answer == 6:
+            picked = ui.select("Scheduler of the simulated system",
+                               [Item(own)] + [Item(m) for m in SIMULATOR_MODES])
+            if picked is not None:
+                options["mode"] = None if picked == 0 else SIMULATOR_MODES[picked - 1]
+        elif answer == 7:
+            options["sets"] = ui.ask("Settings as KEY=VALUE", " ".join(options["sets"]),
+                                     _assignments)
+        elif answer == 8:
+            options["output_dir"] = ui.ask("Output folder", str(options["output_dir"]))
+
+
 def _number(text: str, kind, minimum):
     try:
         value = kind(text)
@@ -1271,6 +1444,14 @@ def show_data_status(ui: PlainUI, project: Project) -> None:
                   f"  success rate {mean.get('success_rate', 0):.3f} (published 0.757), "
                   f"rejections due to energy {mean.get('energy_share_of_rejections', 0):.3f} "
                   "(published 0.61)"]
+    sim = project.simulator_report()
+    if sim:
+        lines += ["", s.bold("Simulator runs (data/simulated/report.json)"), "",
+                  f"  {sim.get('runs')} runs, {sim.get('worlds')} worlds, {sim.get('rows')} rows; "
+                  f"seeds {(sim.get('seeds') or ['?'])[0]}..{(sim.get('seeds') or ['?'])[-1]}, "
+                  f"mode {sim.get('mode')}",
+                  f"  topology from {sim.get('topology', {}).get('t0_utc')} (the same in every run)",
+                  f"  success rate of the simulated system {sim.get('mean_success_rate', 0):.3f}"]
     for line in lines:
         ui.message(line)
     ui.pause()
@@ -1286,10 +1467,12 @@ def screen_data(ui: PlainUI, project: Project, runner: Runner) -> None:
             Item("Split the original log into worlds", "data/example.csv -> data/worlds",
                  "" if log else "data/example.csv is not on this machine."),
             Item("Write the demo data", "toy data in data/demo, for trying the program"),
+            Item("Run the simulator", "new runs of SIMULATOR/ with any seed and settings",
+                 project.simulator_problem()),
             Item("Back"),
         ]
         answer = ui.select("Data", items)
-        if answer is None or answer == 4:
+        if answer is None or answer == 5:
             return
         if answer == 0:
             screen_generate(ui, project, runner)
@@ -1304,6 +1487,8 @@ def screen_data(ui: PlainUI, project: Project, runner: Runner) -> None:
             runner.run(command)
         elif answer == 3:
             runner.run([PY, "-m", "data_processing.demo_data"])
+        elif answer == 4:
+            screen_simulate(ui, project, runner)
 
 
 def screen_build(ui: PlainUI, project: Project, runner: Runner) -> None:
@@ -1422,6 +1607,7 @@ def screen_docs(ui: PlainUI, project: Project, runner: Runner) -> None:
         elif answer == 1:
             for line in ("", "  Onboarding guide   docs/onboarding/index.html (start here)",
                          "  Realistic data     docs/onboarding/realistic-data.html",
+                         "  Simulator data     docs/onboarding/simulated-data.html",
                          "  Readme             readme.md",
                          "  Data pipeline      data_processing/DATA_PIPELINE.md",
                          "  Thesis             thesis/main.tex, thesis/literature_notes.md",
@@ -1469,16 +1655,19 @@ def status_header(project: Project) -> str:
     build = (module["build_type"] + ("" if module["optimized"] else " (slow!)")
              if module["built"] else "NOT BUILT")
     n_orig, n_real = project.count_worlds(ORIGINAL_WORLDS), project.count_worlds(REALISTIC_WORLDS)
+    n_sim = project.count_worlds(SIMULATED_WORLDS)
     return (f"C++ module: {build}   |   original data: "
             f"{str(n_orig) + ' worlds' if n_orig else 'missing'}   |   generated data: "
-            f"{str(n_real) + ' worlds' if n_real else 'none'}")
+            f"{str(n_real) + ' worlds' if n_real else 'none'}"
+            + (f"   |   simulator runs: {n_sim} worlds" if n_sim else ""))
 
 
 def screen_main(ui: PlainUI, project: Project, runner: Runner) -> None:
     screens = [
         ("Train a scheduling formula", "choose data and settings, then run main.py",
          screen_train),
-        ("Data", "generate realistic data, split the log, see what is here", screen_data),
+        ("Data", "generate realistic data, run the simulator, split the log, see what is here",
+         screen_data),
         ("Build the C++ module", "needed once, and after every C++ change", screen_build),
         ("Run the tests", "all of them or one file", screen_tests),
         ("Thesis experiments", "baselines, comparisons with several seeds, reports",

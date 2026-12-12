@@ -19,6 +19,20 @@
 <h1>Changelog</h1>
 <p class="lede">One dated entry per change to this guide, newest first. Say which pages changed and which code change made them necessary.</p>
 
+<h2>2026-12-12: simulator runs in the menu and the app</h2>
+<ul>
+  <li><strong>Pages changed:</strong> <a href="simulated-data.html#use">simulated-data.html</a> (where to run it from), <a href="app.html">app.html</a> (the Data page), <a href="qa.html">qa.html</a> (the app now lists all four kinds of data), <a href="running.html#menu">running.html</a> (the Data entry of the menu).</li>
+  <li><strong>Code change:</strong> <code>menu.py</code> has a fourth data source ("Simulator runs", <code>SOURCE_WORLDS</code>), a builder <code>simulator_command</code> and a screen Data &gt; Run the simulator; results on it go to <code>results_*_simulated</code>. The app (<code>app/server.py</code>, <code>app/analysis.py</code>, <code>app/static/app.js</code>) offers the same data everywhere, labels its results, and has a job kind <code>simulate</code> with its own checks. Tests in <code>tests/test_menu.py</code> and <code>tests/test_app.py</code>. No change to the algorithm.</li>
+  <li><strong>References:</strong> none.</li>
+</ul>
+
+<h2>2026-12-12: data from the simulator in SIMULATOR/</h2>
+<ul>
+  <li><strong>Pages changed:</strong> new <a href="simulated-data.html">simulated-data.html</a> (in the sidebar after "Realistic data"); <a href="realistic-data.html#which">realistic-data.html</a> (the table of data sources has a fourth row); <a href="running.html">running.html</a> (how to get the data, <code>./run simulated</code>, the new test file); <a href="where-to-start.html">where-to-start.html</a> ("…I want more data"); <a href="architecture.html">architecture.html</a> (three rows); <a href="qa.html">qa.html</a> (fourth kind of data); <a href="app.html">app.html</a> (what a held-out run means for this data).</li>
+  <li><strong>Code change:</strong> a simulator was added as <code>SIMULATOR/</code> (its README calls it SECMotionModel; whether it is the exact code behind the original log is not verified, see <a href="simulated-data.html#provenance">provenance</a>) (its code is tracked; its 80 MB topology files and its <code>result/</code> folder are gitignored). New package <code>data_processing/simulator_runs</code> runs it once per run with a temporary configuration and writes <code>data/simulated/</code> in the layout of the realistic data, so <code>main.py --worlds-dir</code>, <code>formula_test.py</code> and the experiment scripts read it unchanged. New <code>runConfigurations/simulated.json</code>, <code>tests/test_simulator_runs.py</code>. No change to the scheduler, the algorithm or any default.</li>
+  <li><strong>References:</strong> none (no algorithm change).</li>
+</ul>
+
 <h2>2026-12-12: the first confirmatory rerun repeated with new random seeds</h2>
 <ul>
   <li><strong>Pages changed:</strong> <a href="realistic-data.html#split">realistic-data.html</a> (a new bullet with the result).</li>

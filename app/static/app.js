@@ -116,7 +116,10 @@
   };
   function statusPill(s) { var p = STATUS[s] || ["muted", s]; return h("span", { "class": "pill " + p[0], text: p[1] }); }
 
-  var DATA_LABEL = { original: "Original log", realistic: "Generated (realistic)", demo: "Demo (toy)", unknown: "Unknown" };
+  var DATA_LABEL = { original: "Original log", realistic: "Generated (realistic)", simulated: "Simulator runs", demo: "Demo (toy)", unknown: "Unknown" };
+  // Worlds folder of each data source with a fixed one (menu.SOURCE_WORLDS).
+  var SOURCE_WORLDS = { original: "data/worlds", realistic: "data/realistic/worlds", simulated: "data/simulated/worlds" };
+  var SIMULATED_NOTE = "Runs of the simulator in SIMULATOR/: report these numbers as results on simulator runs, never mixed with results on the original log or on realistic data. All its runs replay one saved topology.";
   function dataLabel(d) { return DATA_LABEL[d] || (d && d.indexOf("folder:") === 0 ? d.slice(7) : String(d)); }
 
   // The raw metrics of a training run (metrics_tracker.GenerationMetrics).
@@ -149,14 +152,16 @@
     var m = S.module;
     var real = S.data.filter(function (d) { return d.id === "realistic"; })[0];
     var orig = S.data.filter(function (d) { return d.id === "original"; })[0];
-    var hasOrig = orig && !orig.reason, hasReal = real && real.worlds;
+    var sim = S.data.filter(function (d) { return d.id === "simulated"; })[0];
+    var hasOrig = orig && !orig.reason, hasReal = real && real.worlds, hasSim = sim && sim.worlds;
     function line(tone, label, value) {
       return h("div", { "class": "stat-row" }, h("span", { "class": "dot " + tone }), h("span", { text: label }), h("b", { text: value }));
     }
     append(box,
       line(m.built ? (m.optimized ? "ok" : "warn") : "bad", "C++ module", m.built ? (m.optimized ? "built" : "DEBUG (slow)") : "not built"),
       line(hasOrig ? "ok" : "", "Original data", hasOrig ? orig.worlds + " worlds" : "missing"),
-      line(hasReal ? "ok" : "", "Generated data", hasReal ? real.worlds + " worlds" : "none"));
+      line(hasReal ? "ok" : "", "Generated data", hasReal ? real.worlds + " worlds" : "none"),
+      line(hasSim ? "ok" : "", "Simulator runs", hasSim ? sim.worlds + " worlds" : "none"));
   }
   function pollJobs() {
     api.get("jobs").then(function (jobs) {
@@ -296,7 +301,7 @@
       if (!m.built) append(alerts, callout("warn", "The C++ module is not built", h("p", null, "Nothing can be trained until it is. Build it on ", h("a", { href: "#/data", text: "Data, build & tests" }), ". Detail: ", h("code", { text: m.error || "?" }))));
       else if (!m.optimized) append(alerts, callout("warn", "Debug build loaded", "The module is unoptimised and many times slower. Rebuild it (optimised) before any experiment."));
       var usable = s.data.filter(function (d) { return !d.reason && d.id !== "demo"; });
-      if (!usable.length) append(alerts, callout("warn", "No real data", h("p", null, "Neither the original log nor generated worlds are here. Generate realistic data on ", h("a", { href: "#/data", text: "Data, build & tests" }), ", or train on demo data to try the program.")));
+      if (!usable.length) append(alerts, callout("warn", "No real data", h("p", null, "Neither the original log nor generated or simulator worlds are here. Generate realistic data or run the simulator on ", h("a", { href: "#/data", text: "Data, build & tests" }), ", or train on demo data to try the program.")));
       append(status, h("div", { "class": "kpis" },
         kpi("C++ module", m.built ? (m.optimized ? "Ready" : "Debug") : "Not built", m.built ? (m.build_type + " build") : "", m.built ? (m.optimized ? "ok" : "warn") : "bad"),
         s.data.filter(function (d) { return d.id !== "demo"; }).map(function (d) { return kpi(d.label, d.worlds ? d.worlds + " worlds" : "–", d.hint, d.worlds ? "ok" : ""); }),
@@ -356,11 +361,12 @@
 
   function applyData(values, ident, folder) {
     values.demo = ident === "demo";
-    values.worlds_dir = { original: "data/worlds", realistic: "data/realistic/worlds", demo: "data/worlds" }[ident] || folder || "data/worlds";
+    values.worlds_dir = ident === "demo" ? "data/worlds" : SOURCE_WORLDS[ident] || folder || "data/worlds";
   }
   function dataOf(values) {
     if (values.demo) return "demo";
-    return { "data/worlds": "original", "data/realistic/worlds": "realistic" }[values.worlds_dir] || "folder";
+    for (var k in SOURCE_WORLDS) if (SOURCE_WORLDS[k] === values.worlds_dir) return k;
+    return "folder";
   }
 
   function buildConfigurator(root, s) {
@@ -395,6 +401,7 @@
     append(dataPanel, cards);
     if (values.demo) append(dataPanel, callout("warn", "Demo data", "Toy data written to data/demo: the pipeline is real, the numbers mean nothing. Never report them."));
     if (current === "realistic") append(dataPanel, h("p", { "class": "small muted", text: "Generated data from real Starlink orbits: label every result as generated and keep it apart from results on the original log." }));
+    if (current === "simulated") append(dataPanel, h("p", { "class": "small muted", text: SIMULATED_NOTE }));
     append(main, dataPanel);
 
     // ── 3. settings ────────────────────────────────────────────────────────
@@ -900,6 +907,7 @@
           h("a", { "class": "btn", href: "/" + d.path, download: "" }, icon("download"), "JSON")]));
       if (d.settings.demo) append(v, callout("warn", "Demo data", "These numbers show that the pipeline works, nothing more."));
       else if (d.settings.worlds_dir === "data/realistic/worlds") append(v, callout("", null, "Generated data: report these numbers as results on generated worlds, never mixed with results on the original log."));
+      else if (d.settings.worlds_dir === "data/simulated/worlds") append(v, callout("", null, SIMULATED_NOTE + " A held-out run there is new traffic over the same satellites and orbits."));
       if (relCount("trained")) append(v, callout("warn", "In-sample", relCount("trained") + " of " + rel.length + " of these worlds were used in training: on them the run's formulas were selected, so they say nothing about other worlds."));
       if (relCount("same_run")) append(v, callout("warn", "Same simulation run", relCount("same_run") + " of " + rel.length + " world(s) were not trained on but come from the simulation run the training used: neighbouring time windows, correlated with the training worlds. A weak test of how the formulas do elsewhere."));
       if (relCount("other_run")) append(v, callout("", "Held-out simulation runs", relCount("other_run") + " of " + rel.length + " world(s) come from simulation runs the training never touched (run " + W.runs.filter(function (r, i) { return rel[i] === "other_run"; }).filter(function (r, i, a) { return a.indexOf(r) === i; }).join(", ") + "). On generated data these are other runs of the same generated scenario (one generator seed), not independent data."));
@@ -1181,7 +1189,7 @@
 
   function buildLaunch(root, s) {
     var worlds = h("select", null, s.data.filter(function (d) { return d.id !== "demo"; }).map(function (d) {
-      return h("option", { value: d.id === "original" ? "data/worlds" : "data/realistic/worlds", text: d.label + " (" + (d.worlds || 0) + " worlds)", disabled: (d.worlds || 0) <= 20, selected: d.id === s.best_data });
+      return h("option", { value: SOURCE_WORLDS[d.id] || "data/worlds", text: d.label + " (" + (d.worlds || 0) + " worlds)", disabled: (d.worlds || 0) <= 20, selected: d.id === s.best_data });
     }));
     var kind = h("select", { onchange: show },
       h("option", { value: "baselines", text: "Hand-written baselines and the energy ceiling (a second)" }),
@@ -1252,10 +1260,11 @@
   PAGES.experiment = function (v, r) {
     var path = r.params.path;
     api.get("experiments/summary?path=" + encodeURIComponent(path)).then(function (d) {
-      var realistic = path.indexOf("realistic") >= 0;
-      append(v, pageHead((d.kind === "study" ? "Full study" : "Ablation") + " · " + (realistic ? "generated data" : "original data"), path.split("/").slice(-2).join("/"), null,
+      var realistic = path.indexOf("realistic") >= 0, simulated = path.indexOf("simulated") >= 0;
+      append(v, pageHead((d.kind === "study" ? "Full study" : "Ablation") + " · " + (realistic ? "generated data" : simulated ? "simulator runs" : "original data"), path.split("/").slice(-2).join("/"), null,
         h("a", { "class": "btn", href: "#/experiments", text: "All results" })));
       if (realistic) append(v, callout("", null, "Generated data: report these numbers as results on generated worlds, never mixed with results on the original log."));
+      if (simulated) append(v, callout("", null, SIMULATED_NOTE));
       if (d.kind === "ablation") renderAblation(v, d, path); else renderStudy(v, d);
     }).catch(failed(v));
   };
@@ -1461,7 +1470,10 @@
         h("button", { "class": "btn", type: "button", text: "Write the demo data", onclick: function () { run({ kind: "demo_data" }); } }),
         h("button", { "class": "btn", type: "button", text: "Split the original log into worlds", disabled: !s.has_original_log, title: s.has_original_log ? "" : "data/example.csv is not on this machine",
           onclick: function () { run({ kind: "split" }); } })));
+      var srep = s.simulator_report;
+      if (srep) append(body, h("p", { "class": "small" }, "Simulator runs: " + srep.runs + " runs, " + srep.worlds + " worlds, seeds " + (srep.seeds || ["?"])[0] + "–" + (srep.seeds || ["?"]).slice(-1)[0] + ", mode " + srep.mode + ", topology from " + ((srep.topology || {}).t0_utc || "?") + " (the same in every run). Success rate of the simulated system " + fmt(srep.mean_success_rate, 3) + "."));
       append(body, h("h3", { text: "Generate realistic data" }), generator(s, run));
+      append(body, h("h3", { text: "Run the simulator in SIMULATOR/" }), simulator(s, run));
     }).catch(failed(body));
   };
 
@@ -1501,6 +1513,51 @@
       h("div", { "class": "field-label", style: "margin-top:14px", text: "Command the app will run" }), withCopy(cmd), btn);
     [src].concat(Object.keys(f).map(function (k) { return f[k]; })).forEach(function (e) { e.addEventListener("input", preview); e.addEventListener("change", preview); });
     preview();
+    return panel;
+  }
+
+  function simulator(s, run) {
+    var d = s.simulator_defaults;
+    var num = function (v, min, step, w, ph) { return h("input", { type: "number", value: v == null ? "" : v, min: min, step: step, placeholder: ph || "", style: "width:" + w + "px" }); };
+    var f = {
+      runs: num(d.runs, 1, 1, 90), seed: num(d.seed, 0, 1, 110),
+      duration: num(d.duration, 10, 10, 110, "300"), arrival_mean: num(d.arrival_mean, 0.001, 0.05, 110, "0.5"),
+      energy_budget: num(d.energy_budget, 1, 1000, 120, "100000"),
+      mode: h("select", null, h("option", { value: "", text: "From SIMULATOR/config.json5 (OrbitAware)" }), s.simulator_modes.map(function (m) { return h("option", { value: m, text: m }); })),
+      sets: h("input", { type: "text", "class": "mono", value: (d.sets || []).join(" "), placeholder: "KEY=VALUE KEY=VALUE, e.g. C_sen.max=5e9", style: "max-width:360px" }),
+      output_dir: h("input", { type: "text", "class": "mono", value: d.output_dir, style: "max-width:260px" })
+    };
+    var cmd = h("div", { "class": "cmd", text: "…" }), btn = h("button", { "class": "btn btn-primary", type: "button" }, icon("play"), "Run the simulator");
+    function body() {
+      var b = { kind: "simulate", options: {} };
+      ["runs", "seed"].forEach(function (k) { b.options[k] = parseInt(f[k].value, 10); });
+      ["duration", "arrival_mean", "energy_budget"].forEach(function (k) { var t = f[k].value.trim(); b.options[k] = t === "" ? null : parseFloat(t); });
+      b.options.mode = f.mode.value || null;
+      b.options.sets = f.sets.value.trim() ? f.sets.value.trim().split(/\s+/) : [];
+      b.options.output_dir = f.output_dir.value.trim();
+      return b;
+    }
+    var ready = !s.simulator_problem && !(s.simulator_missing_packages || []).length, seq = 0;
+    // Only the answer to the latest request is shown: quick edits send several.
+    function preview() { var my = ++seq; api.post("preview", body()).then(function (p) { if (my !== seq) return; cmd.textContent = p.command; btn.disabled = false; }).catch(function (e) { if (my !== seq) return; cmd.textContent = e.message; btn.disabled = true; }); }
+    btn.addEventListener("click", function () {
+      var b = body(), replacing = b.options.output_dir === "data/simulated" && s.data.some(function (x) { return x.id === "simulated" && x.worlds; });
+      run(b, replacing ? "This replaces the simulator data in data/simulated. Continue?" : null);
+    });
+    var lab = function (t, e, hint) { return h("div", { "class": "row", style: "margin:8px 0" }, h("label", { "class": "field-label", style: "min-width:200px", text: t }), e, hint ? h("span", { "class": "small muted", text: hint }) : null); };
+    var missing = s.simulator_missing_packages || [];
+    var panel = h("div", { "class": "panel" },
+      h("p", { "class": "small muted" }, "New runs of the simulator code in SIMULATOR/, with any seed and settings (about 20 s per run). All runs replay one saved topology, so they differ only in what the seed draws. Its provenance is not verified: see ", h("a", { href: "#/guide/simulated-data.html", text: "Simulator data" }), ". A data source of its own: never pool it with other data."),
+      lab("Independent runs", f.runs, "run K uses seed + K; 30 worlds per 300 s run"), lab("Random seed", f.seed, "same seed and settings give the same log"),
+      lab("Seconds per run", f.duration, "empty: the configuration's (300); a multiple of 10, at most 328"),
+      lab("Mean seconds between requests", f.arrival_mean, "empty: the configuration's (0.5 = 2 per second); 0.1 = 10 per second"),
+      lab("Battery per satellite (J)", f.energy_budget, "empty: the configuration's (100000)"),
+      lab("Scheduler of the simulated system", f.mode), lab("Other settings", f.sets, "any setting of SIMULATOR/config.json5"), lab("Output folder", f.output_dir),
+      s.simulator_problem ? callout("warn", null, s.simulator_problem) : null,
+      missing.length ? callout("warn", null, "The simulator needs these packages: pip install " + missing.join(" ") + " (in the Python the app runs with).") : null,
+      h("div", { "class": "field-label", style: "margin-top:14px", text: "Command the app will run" }), withCopy(cmd), btn);
+    Object.keys(f).forEach(function (k) { f[k].addEventListener("input", preview); f[k].addEventListener("change", preview); });
+    if (ready) preview(); else { cmd.textContent = s.simulator_problem || "Install the packages first."; btn.disabled = true; }
     return panel;
   }
 

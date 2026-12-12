@@ -151,8 +151,7 @@ class App:
             "module": p.module(refresh=refresh),
             "python": self.jobs.python,
             "data": [{"id": i, "label": l, "hint": h, "reason": r,
-                      "worlds": p.count_worlds({"original": menu.ORIGINAL_WORLDS,
-                                                "realistic": menu.REALISTIC_WORLDS}.get(i, ""))
+                      "worlds": p.count_worlds(menu.SOURCE_WORLDS.get(i, ""))
                       if i != "demo" else 0}
                      for i, l, h, r in p.data_choices()],
             "best_data": p.best_data(),
@@ -161,6 +160,12 @@ class App:
             "orbit_files": [{"path": f, "satellites": p.count_satellites(f)}
                             for f in p.orbit_files()],
             "realistic_report": p.realistic_report(),
+            "simulator_report": p.simulator_report(),
+            "simulator_problem": p.simulator_problem(),
+            "simulator_missing_packages": p.missing_simulator_packages(),
+            "simulator_defaults": dict(menu.SIMULATOR_DEFAULTS,
+                                       sets=list(menu.SIMULATOR_DEFAULTS["sets"])),
+            "simulator_modes": list(menu.SIMULATOR_MODES),
             "configs": [{"name": n, "describe": menu.describe_config(d)} for n, d in configs.items()],
             "settings": [{"key": s.key, "label": s.label, "kind": s.kind, "default": s.default,
                           "flag": s.flag, "help": s.help, "group": s.group,
@@ -253,6 +258,45 @@ class App:
             options["log_batch"] = bool(given.get("log_batch", False))
             command = menu.generator_command(source, orbit, options)
             return "generate", "Generate realistic data", command, {"options": options}
+        if kind == "simulate":
+            given = body.get("options", {})
+            options = dict(menu.SIMULATOR_DEFAULTS)
+            options["runs"] = _int(given, "runs", options["runs"], 1)
+            options["seed"] = _int(given, "seed", options["seed"], 0)
+            for key, low in (("duration", 10.0), ("arrival_mean", 0.001), ("energy_budget", 1.0)):
+                value = given.get(key)
+                if value is None or value == "":
+                    continue                    # the value of SIMULATOR/config.json5
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or value < low:
+                    raise BadRequest(f"{key}: a number of at least {low:g} is needed")
+                options[key] = float(value)
+            if options["duration"] is not None and (
+                    options["duration"] > 328 or options["duration"] % 10):
+                raise BadRequest("duration: a multiple of 10 seconds, at most 328")
+            mode = given.get("mode") or None
+            if mode is not None and mode not in menu.SIMULATOR_MODES:
+                raise BadRequest("mode must be one of " + ", ".join(menu.SIMULATOR_MODES))
+            options["mode"] = mode
+            sets = given.get("sets") or []
+            if isinstance(sets, str):
+                sets = [sets]
+            try:
+                options["sets"] = menu._assignments(" ".join(menu.shlex.quote(str(x))
+                                                             for x in sets))
+            except ValueError as exc:
+                raise BadRequest(f"settings: {exc}") from None
+            options["output_dir"] = relative_path(given.get("output_dir", options["output_dir"]),
+                                                  "output folder")
+            options["log_batch"] = bool(given.get("log_batch", False))
+            problem = p.simulator_problem()
+            if problem:
+                raise BadRequest(problem)
+            missing = p.missing_simulator_packages()
+            if missing:
+                raise BadRequest("the simulator needs these packages: " + " ".join(missing)
+                                 + f" (pip install {' '.join(missing)})")
+            command = menu.simulator_command(options)
+            return "generate", "Run the simulator", command, {"options": options}
         if kind == "demo_data":
             return "data", "Write the demo data", [menu.PY, "-m", "data_processing.demo_data"], {}
         if kind == "split":
@@ -367,7 +411,8 @@ class App:
         return {"kind": kind, "title": title, "command": menu.display(command), "info": info}
 
     def start(self, body: dict) -> dict:
-        prefix = {"train": "run", "generate": "gen", "formula_test": "ftest"}.get(
+        prefix = {"train": "run", "generate": "gen", "simulate": "sim",
+                  "formula_test": "ftest"}.get(
             body.get("kind"), str(body.get("kind")))
         ident = self.jobs.new_id(re.sub(r"[^a-z_]", "", prefix) or "job")
         kind, title, command, info = self.build(body, ident)

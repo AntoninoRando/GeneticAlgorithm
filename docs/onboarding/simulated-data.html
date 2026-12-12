@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulator Data</title>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script defer src="assets/site.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" onload="onboardingRenderMath()"></script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+
+<div class="eyebrow">The code</div>
+<h1>Data from the simulator in <code>SIMULATOR/</code></h1>
+<p class="lede">The folder <a href="../../SIMULATOR/"><code>SIMULATOR/</code></a> holds a simulator of the same family as the one that produced the original task log (see <a href="#provenance">where it comes from</a>): a discrete-event simulation of satellites over Rome that receive requests, run them or pass them on, and log every request. <a href="../../data_processing/simulator_runs/"><code>data_processing/simulator_runs</code></a> runs it as many times as you like, with any settings, and turns its logs into worlds the GP can train and be tested on.</p>
+
+<h2 id="provenance">Where the code comes from</h2>
+<p>Where the code comes from, as far as the folder tells: its <code>README.md</code> names the project <em>SECMotionModel</em> (a BSc thesis of Vincenzo Salvatore on the motion of LEO satellites, repository <code>casalicchio/SECMotionModel</code>) and refers to the LCB simulator of D. Magliarisi; it ships a GPL-3.0 licence. Its result file has the same 27 columns as the original log, and its <code>config.json5</code> nearly matches this repository's (two keys differ: it adds <code>load_saved_configuration</code> and lacks <code>corridor_angle</code>). The public COSMOS repository of Magliarisi has no licence file, so this folder is probably a related repository or fork. <strong>Whether this exact code produced <code>data/example.csv</code> is not recorded</strong>: ask your supervisor before you call its runs "the original simulator".</p>
+
+<h2 id="which">Where this fits</h2>
+<p>A <em>world</em> is a 10-second window of a task log: the jobs that arrived in it and the satellites that could run them (see <a href="data.html">the data pipeline</a>). There are now four sources of worlds:</p>
+<div class="table-wrap"><table>
+<tr><th>Data</th><th>Folder</th><th>What it is</th><th>Use it for</th></tr>
+<tr><td>Original log</td><td><code>data/worlds/</code></td><td>One run of the simulator, from your supervisor</td><td>The results in the thesis</td></tr>
+<tr><td><strong>Simulator runs</strong></td><td><code>data/simulated/</code></td><td>New runs of the simulator code in <code>SIMULATOR/</code>, with seeds and settings you choose</td><td>More data in the original format, from simulator code: other seeds, loads, batteries, modes</td></tr>
+<tr><td>Realistic</td><td><code>data/realistic/</code></td><td>This project's re-implementation of the simulator, on fresh orbits (<a href="realistic-data.html">Realistic data</a>)</td><td>Experiments over many different satellite geometries</td></tr>
+<tr><td>Demo</td><td><code>data/demo/</code></td><td>A toy with the right columns</td><td>Showing that the program runs</td></tr>
+</table></div>
+<div class="callout warn"><span class="callout-title">Four sources, never pooled</span>
+<p>Results on <code>data/simulated/</code> are results on <em>new simulator runs</em>, not on the original log and not on the realistic data. Say which source a number comes from, and never put two sources in the same table or statistical test.</p></div>
+
+<h2 id="use">How to use it</h2>
+<pre>pip install simpy json5 skyfield pulp requests             <span class="c"># once: what the simulator imports</span>
+python3 -m data_processing.simulator_runs                  <span class="c"># 5 runs of 300 s, seeds 2026..2030: 150 worlds</span>
+./run simulated --no-start-prompt                          <span class="c"># train on data/simulated/worlds</span>
+python3 formula_test.py --log metrics/X_formulas.jsonl     <span class="c"># score a run's formulas on worlds it never saw</span></pre>
+<p>The same command is behind <strong>Data &gt; Run the simulator</strong> in <code>./menu.py</code> and the form "Run the simulator in SIMULATOR/" on the app's <em>Data, build &amp; tests</em> page; both show it before they run it. Afterwards the worlds are offered as "Simulator runs" wherever you pick data (training, experiments), and results on them are labelled as such; experiments on them write to their own folders (<code>results_ablation_simulated</code>, …).</p>
+<p>One run of 300 simulated seconds takes about 18 s, so the default takes about a minute and a half. The command prints, for every run, how many requests the <em>simulated</em> system completed and rejected.</p>
+<div class="table-wrap"><table>
+<tr><th>Option</th><th>Default</th><th>Meaning</th></tr>
+<tr><td><code>--runs</code></td><td class="num">5</td><td>Independent runs. Each gives 30 worlds of 10 s.</td></tr>
+<tr><td><code>--seed</code></td><td class="num">2026</td><td>Run <em>k</em> uses seed + <em>k</em>. Same seed and settings: the same log, byte for byte (a test checks it).</td></tr>
+<tr><td><code>--duration</code></td><td class="num">300</td><td>Simulated seconds per run, a multiple of 10, at most 328 (<a href="#limits">why</a>).</td></tr>
+<tr><td><code>--arrival-mean</code></td><td class="num">0.5</td><td>Mean seconds between two requests (<code>arrival_time_exponential</code>): 0.5 is 2 requests per second, 0.1 is 10.</td></tr>
+<tr><td><code>--energy-budget</code></td><td class="num">100000</td><td>Battery of every satellite in joules (<code>initial_energy</code>).</td></tr>
+<tr><td><code>--mode</code></td><td>OrbitAware</td><td>The scheduler of the simulated system: <code>OrbitAware</code>, <code>DTS-base</code>, <code>DTS-APopt</code> or <code>ILP</code>, the four combinations the simulator accepts.</td></tr>
+<tr><td><code>--set KEY=VALUE</code></td><td></td><td>Any other setting of <a href="../../SIMULATOR/config.json5"><code>SIMULATOR/config.json5</code></a>; dots reach into groups. Repeatable. Example: <code>--set C_sen.max=5e9 --set CPU_timeout.gen.mean=0.1</code>.</td></tr>
+<tr><td><code>--config</code></td><td>SIMULATOR/config.json5</td><td>Another base configuration.</td></tr>
+<tr><td><code>--output-dir</code></td><td>data/simulated</td><td>Where to write. Use one folder per setting you want to compare, e.g. <code>data/simulated-80kJ</code>, then <code>--worlds-dir data/simulated-80kJ/worlds</code>.</td></tr>
+<tr><td><code>--log-batch</code></td><td>off</td><td>Keep the rows of background batch requests (in the runs made so far the simulator wrote none).</td></tr>
+</table></div>
+<p>The files in <code>data/simulated/</code>:</p>
+<ul>
+  <li><code>trace.csv</code>: the logs of all runs one after the other, with the simulator's 27 columns. Run <em>k</em>'s times are shifted by <em>k</em> × 300 s and its Task IDs renumbered, so the file reads like one long log.</li>
+  <li><code>worlds/</code>: the log cut into 10-second windows by the usual splitter.</li>
+  <li><code>report.json</code>: the settings, the saved topology used (name, SHA-256, start time), and the statistics of every run. Keep it with any result you report. It also tells the tools which world belongs to which run (below).</li>
+  <li><code>runs/run_<em>k</em>/</code>: the full configuration run <em>k</em> used (<code>config.json</code>), the simulator's own result file (<code>results.csv</code>) and everything it printed (<code>simulator.log</code>).</li>
+</ul>
+
+<h2 id="how">How it works</h2>
+<p>The simulator reads its settings and seeds its random generators the moment it starts, from the file named by the environment variable <code>SIM_CONFIG</code>. So every run is its own process:</p>
+<ol>
+  <li>Read <code>SIMULATOR/config.json5</code>, apply <code>--mode</code> and every <code>--set</code>, then set <code>seed</code> and <code>simulation_duration</code>. The file itself is never changed.</li>
+  <li>Write that configuration to <code>runs/run_<em>k</em>/config.json</code> and run <code>python main.py</code> inside <code>SIMULATOR/</code> with <code>SIM_CONFIG</code> pointing at it.</li>
+  <li>The simulator writes its result under <code>SIMULATOR/result/…</code> (ignored by git) and prints "Simulation results saved to: <em>path</em>". That file is copied.</li>
+  <li>After the last run, the logs are merged into <code>trace.csv</code> and split into worlds, exactly as for the realistic data.</li>
+</ol>
+<p>Because <code>report.json</code> records the number of runs, the window length and the run length, <a href="../../thesis/experiments/world_split.py"><code>world_split.world_runs</code></a> knows that worlds 0–29 are run 0, 30–59 run 1, and so on. This is what lets <a href="app.html"><code>formula_test.py</code></a> score formulas on <em>runs the training never touched</em>, and the experiment scripts build <a href="realistic-data.html#split">folds over runs</a>.</p>
+<p>Where to look in the code: <a href="../../data_processing/simulator_runs/generate.py"><code>generate.py</code></a> (<code>build_config</code>, <code>run_simulator</code>, <code>merge_runs</code>, <code>generate_trace</code>), and the tests in <a href="../../tests/test_simulator_runs.py"><code>tests/test_simulator_runs.py</code></a>. Most tests use a ten-line fake simulator, so they run anywhere; the class <code>RealSimulator</code> runs the real one for 20 simulated seconds and is skipped when its packages or topology files are missing.</p>
+
+<h2 id="limits">What you can and cannot change</h2>
+<ul>
+  <li><strong>Every setting, yes.</strong> Seed, request rate, battery, CPU frequency range (<code>C_sen</code>), bandwidth, image sizes, deadlines, the simulated scheduler.</li>
+  <li><strong>The orbits, no.</strong> The simulator does not compute orbits while it runs: it replays a <em>saved topology</em>, a list of 165 snapshots 2 s apart (from 2026-11-02 17:20:13 UTC over Rome) of which satellites are overhead, how high, how long until they set, and who their neighbours are. It lives in <code>SIMULATOR/data/configurations_AP_optimal.json</code> and <code>…_base.json</code>. A run can last at most 328 s, and <strong>all runs see the same satellites in the same places</strong>. They differ only in what the seed draws: the requests, each satellite's CPU frequency, the link bandwidths, the background load. Worlds of two runs are therefore more alike than two runs of the realistic data, whose runs are 10 minutes apart in orbit. A held-out run here tests a formula on new traffic, not on a new sky.</li>
+  <li><strong>The topology files are not in git</strong> (80 MB each). Copy them into <code>SIMULATOR/data/</code> from the simulator's distribution; the generator stops with a message naming them if they are missing. Making a new topology needs the simulator's <code>Build_Configurations</code> mode and a fresh download of orbital elements; that is not automated.</li>
+  <li><strong>No real units.</strong> The simulator writes no <code>visibility.csv</code>, <code>positions.csv</code> or <code>entry_points.csv</code>, so <code>--real-units</code>, <code>--online-decoder</code>'s deadlines and <code>--dome-satellites</code> do not work on this data. Use the default loader.</li>
+</ul>
+
+<h2 id="first-look">What the default data looks like</h2>
+<p>One generation with the default settings (seeds 2026–2030, 2 requests per second, 100 kJ), measured on 2026-12-12. These describe the data; they are not an experiment, and nothing was tested.</p>
+<div class="table-wrap"><table>
+<tr><th>Measure</th><th>Value</th></tr>
+<tr><td>Rows, worlds</td><td class="num">2813 rows, 150 worlds (about 19 jobs each)</td></tr>
+<tr><td>Success rate of the simulated system (OrbitAware), per run</td><td class="num">0.919 – 0.937</td></tr>
+<tr><td>Completion ratio of four hand-written rules under the project's decoder (<code>run_experiments.py --baselines-only</code>)</td><td class="num">0.715 – 0.744</td></tr>
+<tr><td>Energy ceiling on the completion ratio for any rule</td><td class="num">0.846</td></tr>
+</table></div>
+<p>The two success rates measure different things: the first is how the simulator's own scheduler did over the whole run; the second is how a rule does when the <a href="decoder.html">decoder</a> replays one 10-second world with the loader's battery model. The default request rate is 2 per second, the value in <code>SIMULATOR/config.json5</code>; the realistic data and the thesis setting use 10 (<code>--arrival-mean 0.1</code>).</p>
+
+</main>
+</div>
+</body>
+</html>

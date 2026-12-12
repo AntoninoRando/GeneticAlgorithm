@@ -19,11 +19,12 @@
 <h1>Realistic data without the original log</h1>
 <p class="lede">The original task log is not in the repository and you may not be able to get it. <a href="../../data_processing/realistic_trace/"><code>data_processing/realistic_trace</code></a> writes a log with the same 27 columns by re-running the published simulation model on real Starlink orbits. This page says how to use it, what it models, where every number comes from, and what it is not.</p>
 
-<h2 id="which">Three kinds of data</h2>
+<h2 id="which">Four kinds of data</h2>
 <div class="table-wrap"><table>
 <tr><th>Data</th><th>Folder</th><th>What it is</th><th>Use it for</th></tr>
 <tr><td>Original log</td><td><code>data/worlds/</code></td><td>Output of the simulator of Magliarisi et al., from your supervisor</td><td>The results in the thesis</td></tr>
 <tr><td><strong>Realistic</strong></td><td><code>data/realistic/</code></td><td>Output of this project's re-implementation of that simulator, on real orbits</td><td>Training and experiments when the original is out of reach. Always labelled as generated</td></tr>
+<tr><td>Simulator runs</td><td><code>data/simulated/</code></td><td>New runs of the simulator code in <code>SIMULATOR/</code> (provenance not verified), all on one saved topology (<a href="simulated-data.html">Simulator data</a>)</td><td>More data in the original format, with seeds and settings you choose. Labelled as such</td></tr>
 <tr><td>Demo</td><td><code>data/demo/</code></td><td>A toy with the right columns (<a href="data.html#demo">demo mode</a>)</td><td>Showing that the program runs. Never for results</td></tr>
 </table></div>
 <div class="callout warn"><span class="callout-title">Generated is not original</span>

@@ -174,6 +174,47 @@ class Commands(unittest.TestCase):
             menu.generator_command("walker", "", options)[3:])
         self.assertEqual((parsed.walker, parsed.runs, parsed.rate), (True, 2, 4.0))
 
+    def test_simulator_command(self):
+        module = ["python3", "-m", "data_processing.simulator_runs"]
+        self.assertEqual(menu.simulator_command(dict(menu.SIMULATOR_DEFAULTS)), module)
+        options = dict(menu.SIMULATOR_DEFAULTS, runs=3, seed=7, duration=200.0, mode="ILP",
+                       arrival_mean=0.1, energy_budget=80000.0, output_dir="data/sim-x",
+                       sets=("C_sen.max=5e9", "deadline=8"), log_batch=True)
+        self.assertEqual(menu.simulator_command(options), module + [
+            "--runs", "3", "--seed", "7", "--duration", "200", "--mode", "ILP",
+            "--arrival-mean", "0.1", "--energy-budget", "80000", "--output-dir", "data/sim-x",
+            "--set", "C_sen.max=5e9", "--set", "deadline=8", "--log-batch"])
+        self.assertEqual(menu._assignments("a=1 'b.c=x y'"), ("a=1", "b.c=x y"))
+        for bad in ("a", "seed=3", "=1"):
+            with self.assertRaises(ValueError):
+                menu._assignments(bad)
+
+    def test_simulator_defaults_match_the_generator(self):
+        from data_processing.simulator_runs import generate
+        parser = generate._build_parser()
+        parsed = parser.parse_args([])
+        self.assertEqual(menu.SIMULATOR_DEFAULTS, {
+            "runs": parsed.runs, "seed": parsed.seed, "duration": parsed.duration,
+            "mode": parsed.mode, "arrival_mean": parsed.arrival_mean,
+            "energy_budget": parsed.energy_budget, "output_dir": parsed.output_dir,
+            "log_batch": parsed.log_batch, "sets": tuple(parsed.assignments)})
+        self.assertEqual(menu.SIMULATOR_PACKAGES, generate.REQUIRED_PACKAGES)
+        self.assertEqual(set(menu.SIMULATOR_MODES), set(generate.MODES))
+        # The options the menu can produce are accepted by the generator's parser.
+        options = dict(menu.SIMULATOR_DEFAULTS, runs=2, duration=100.0, mode="DTS-base",
+                       sets=("C_sen.max=5e9",))
+        parsed = parser.parse_args(menu.simulator_command(options)[3:])
+        self.assertEqual((parsed.runs, parsed.duration, parsed.mode, parsed.assignments),
+                         (2, 100.0, "DTS-base", ["C_sen.max=5e9"]))
+
+    def test_simulated_data_is_its_own_source(self):
+        values = dict(self.project.base_values(None))
+        menu.apply_data(values, "simulated")
+        self.assertEqual((values["worlds_dir"], values["demo"]), ("data/simulated/worlds", False))
+        self.assertEqual(menu.data_of(values), "simulated")
+        self.assertEqual(menu.results_folder("ablation", "data/simulated/worlds"),
+                         "thesis/experiments/results_ablation_simulated")
+
     def test_experiment_commands_keep_generated_results_apart(self):
         self.assertEqual(menu.results_folder("ablation", "data/worlds"),
                          "thesis/experiments/results_ablation")
@@ -237,6 +278,24 @@ class ProjectOnDisk(unittest.TestCase):
         self.assertIn("150 worlds", {c[0]: c for c in self.project.data_choices()}["realistic"][2])
         (self.root / "data/example.csv").write_text("a\n")
         self.assertEqual(self.project.best_data(), "original")
+
+    def test_simulator_data_and_readiness(self):
+        choices = {c[0]: c for c in self.project.data_choices()}
+        self.assertIn("Run the simulator", choices["simulated"][3])
+        folder = self.root / "data/simulated/worlds"
+        folder.mkdir(parents=True)
+        (folder / "manifest.json").write_text(json.dumps({"num_worlds": 60}))
+        self.assertEqual(self.project.best_data(), "simulated")
+        self.assertIn("60 worlds", {c[0]: c for c in self.project.data_choices()}["simulated"][2])
+        self.assertIn("SIMULATOR/main.py", self.project.simulator_problem())
+        (self.root / "SIMULATOR/data").mkdir(parents=True)
+        (self.root / "SIMULATOR/main.py").write_text("")
+        self.assertIn("configurations_AP", self.project.simulator_problem())
+        (self.root / "SIMULATOR/data/configurations_AP_optimal.json").write_text("{}")
+        self.assertEqual(self.project.simulator_problem(), "")
+        self.assertIsNone(self.project.simulator_report())
+        (self.root / "data/simulated/report.json").write_text('{"runs": 2}')
+        self.assertEqual(self.project.simulator_report(), {"runs": 2})
 
     def test_orbit_files(self):
         self.assertEqual(self.project.orbit_files(), [])
@@ -433,6 +492,38 @@ class PlainSessions(unittest.TestCase):
                                     "--walker", "--runs", "2"]])
         self.assertIn("about 60 worlds", text)
         self.assertIn("NOT Starlink", text)
+
+
+class SimulatorSession(unittest.TestCase):
+    """Data > Run the simulator, in dry-run mode."""
+
+    session = PlainSessions.session
+
+    def test_run_the_simulator(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "SIMULATOR/data").mkdir(parents=True)
+            (root / "SIMULATOR/main.py").write_text("")
+            (root / "SIMULATOR/data/configurations_AP_optimal.json").write_text("{}")
+            project = menu.Project(root)
+            project.missing_simulator_packages = lambda: []
+            history, text = self.session([
+                2, 5,                                       # Data > Run the simulator
+                2, 3,                                       # runs: 3
+                7, 3,                                       # mode: DTS-base
+                8, "C_sen.max=5e9",                         # other settings
+                1, "", "b", "b", "q"], project)
+        self.assertEqual(history, [["python3", "-m", "data_processing.simulator_runs",
+                                    "--runs", "3", "--mode", "DTS-base",
+                                    "--set", "C_sen.max=5e9"]])
+        self.assertIn("about 90 worlds", text)
+        self.assertIn("provenance not verified", text)
+
+    def test_unavailable_without_the_simulator(self):
+        with tempfile.TemporaryDirectory() as folder:
+            history, text = self.session([2, 5, "b", "q"], menu.Project(Path(folder)))
+        self.assertEqual(history, [])
+        self.assertIn("Not available: SIMULATOR/main.py is not on this machine.", text)
 
 
 @unittest.skipIf(os.name == "nt", "the arrow-key interface needs a Unix terminal")

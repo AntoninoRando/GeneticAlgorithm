@@ -36,14 +36,15 @@
 
 <p>A <strong>task log</strong> is a CSV file with one row per request (a <em>task</em> or <em>job</em>) that users on the ground sent to the satellites. Each row gives the task type, how long it ran, how long its data took to transfer, its data size, its number of routing hops, the queue length, and the satellite (the <em>server</em>) that ran it, with that satellite's remaining battery.</p>
 
-<h3>Three kinds of data</h3>
+<h3>Four kinds of data</h3>
 <div class="table-wrap"><table>
 <tr><th>Data</th><th>Folder</th><th>Where it comes from</th><th>Use it for</th></tr>
 <tr><td><strong>Original log</strong></td><td><code>data/example.csv</code> → <code>data/worlds/</code></td><td>One run of the simulator of Magliarisi et al. (its code is public as COSMOS, <a href="references.html#cosmos2025">cosmos2025</a>). Its settings are in <a href="../../config.json5"><code>config.json5</code></a>. The file is not in git: ask your supervisor.</td><td>The results in the thesis</td></tr>
 <tr><td><strong>Generated ("realistic")</strong></td><td><code>data/realistic/</code></td><td>This project's re-implementation of that simulator (<a href="../../data_processing/realistic_trace/"><code>data_processing/realistic_trace</code></a>), run on real Starlink orbits downloaded from CelesTrak. By default 5 independent runs of 30 worlds each, so 150 worlds.</td><td>Training and experiments when the original is out of reach. Always label results as generated, and never put them in a table with results on the original.</td></tr>
+<tr><td><strong>Simulator runs</strong></td><td><code>data/simulated/</code></td><td>New runs of the simulator code in <a href="../../SIMULATOR/"><code>SIMULATOR/</code></a> (README: SECMotionModel; whether it is the exact code behind the original log is <a href="simulated-data.html#provenance">not verified</a>), with seeds and settings you choose (<a href="../../data_processing/simulator_runs/"><code>data_processing/simulator_runs</code></a>). All runs replay one saved topology, so they share the same satellites and orbits.</td><td>More data in the original format. Label it as such, and never pool it with the other sources.</td></tr>
 <tr><td><strong>Demo</strong></td><td><code>data/demo/</code></td><td>A toy generator (<a href="../../data_processing/demo_data.py"><code>demo_data.py</code></a>) with the right columns and made-up satellites</td><td>Showing that the program runs. Never for results</td></tr>
 </table></div>
-<p>The <em>Data, build &amp; tests</em> page of the app shows which of the three are on your machine, with buttons to generate or split them.</p>
+<p>The <em>Data, build &amp; tests</em> page of the app shows which of the four are on your machine, with buttons to generate realistic data, run the simulator (<a href="simulated-data.html">Simulator data</a>), split the original log or write the demo data.</p>
 
 <h3>From a log to the worlds the GP sees</h3>
 <ol>
