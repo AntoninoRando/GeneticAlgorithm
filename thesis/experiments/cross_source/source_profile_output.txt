@@ -1,0 +1,26 @@
+module optimized=True build_type=unknown
+
+== original (data/worlds)
+   not on this machine
+
+== realistic (data/realistic/worlds)
+   worlds 150; tasks per world median 99.0 (range 75-126); satellites named per world median 10.0; rejected 4212/14977 = 0.281; worlds above 100 rows: 67
+   AUC completed vs rejected of logged 'Execution time' (first 100 rows): median 0.660 over 150 worlds with both kinds of task
+   AUC completed vs rejected of logged 'Remaining_energy [J]' (first 100 rows): median 0.992 over 150 worlds with both kinds of task
+   hand-written rules, mean C on 20 evenly spaced worlds (seed 1000 + index), highest first:
+     0.2599  Shortest job first
+     0.2594  Shortest execution first
+     0.2145  Most energy left
+     0.2057  Least-loaded satellite
+     0.1931  FCFS (first-fit)
+
+== simulated (data/simulated/worlds)
+   worlds 150; tasks per world median 19.0 (range 7-29); satellites named per world median 9.0; rejected 197/2813 = 0.070; worlds above 100 rows: 0
+   AUC completed vs rejected of logged 'Execution time' (first 100 rows): median 0.785 over 106 worlds with both kinds of task
+   AUC completed vs rejected of logged 'Remaining_energy [J]' (first 100 rows): median 0.941 over 106 worlds with both kinds of task
+   hand-written rules, mean C on 20 evenly spaced worlds (seed 1000 + index), highest first:
+     0.7029  FCFS (first-fit)
+     0.6973  Shortest execution first
+     0.6934  Least-loaded satellite
+     0.6890  Shortest job first
+     0.6798  Most energy left

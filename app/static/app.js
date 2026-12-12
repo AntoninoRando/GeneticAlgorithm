@@ -839,7 +839,7 @@
 
   // How a scored world relates to the training (formula_test.py world_plan).
   function relationLabel(r) {
-    return { trained: "trained on", same_run: "same run, not trained on", other_run: "held-out run" }[r] || r;
+    return { trained: "trained on", same_run: "same run, not trained on", other_run: "held-out run", other_source: "another data source" }[r] || r;
   }
 
   // The form that starts formula_test.py for one run, and its earlier results.
@@ -853,25 +853,38 @@
     var indices = h("input", { type: "text", "class": "mono", placeholder: "e.g. 20-39 or 3,5,8", hidden: true, "aria-label": "World file indices" });
     var count = h("input", { type: "number", min: 1, value: 20, style: "width:6em", "aria-label": "How many unseen worlds" });
     var baselines = h("input", { type: "checkbox" });
+    // Another data source (formula_test.py --target-worlds-dir): only the fixed
+    // sources other than the run's own.
+    var target = h("select", { "aria-label": "Data source of the worlds" }, [["", "the run's own data (" + dataLabel(run.data) + ")"]].concat(
+      Object.keys(SOURCE_WORLDS).filter(function (k) { return k !== run.data; }).map(function (k) { return [k, "another source: " + dataLabel(k)]; })
+    ).map(function (o) { return h("option", { value: o[0], text: o[1] }); }));
     var typed = h("textarea", { rows: 3, "class": "mono", placeholder: "Own formulas, one per line, e.g.  (-job.arrivalTime)  or  MAX(sat.remainingEnergy, 0.5) /? job.executionTime", style: "width:100%" });
     var cmd = h("div", { "class": "cmd", text: "…" }), msg = h("div");
     var start = h("button", { "class": "btn btn-primary", type: "button" }, icon("play"), "Start the test");
     function body() {
-      return { kind: "formula_test", run: run.name, which: which.value, baselines: baselines.checked,
+      return { kind: "formula_test", run: run.name, which: which.value, baselines: baselines.checked || !!target.value,
         worlds: worlds.value === "chosen" ? indices.value.trim() : worlds.value, count: +count.value || 20,
+        target: target.value || null,
         formulas: typed.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean) };
     }
     function preview() {
+      // On another source "visited" means nothing and the hand-written rules are the reference.
+      var visited = worlds.querySelector('option[value="visited"]');
+      visited.disabled = !!target.value;
+      if (target.value && worlds.value === "visited") worlds.value = "unseen";
+      baselines.disabled = !!target.value; if (target.value) baselines.checked = true;
       indices.hidden = worlds.value !== "chosen"; count.disabled = worlds.value !== "unseen";
       api.post("preview", body()).then(function (p) { cmd.textContent = "$ " + p.command; clear(msg); start.disabled = false; })
         .catch(function (e) { cmd.textContent = "…"; clear(msg); append(msg, callout("warn", null, e.message)); start.disabled = true; });
     }
-    [which, worlds, indices, count, baselines, typed].forEach(function (e) { e.addEventListener("input", preview); e.addEventListener("change", preview); });
+    [which, target, worlds, indices, count, baselines, typed].forEach(function (e) { e.addEventListener("input", preview); e.addEventListener("change", preview); });
     start.addEventListener("click", function () {
       api.post("jobs", body()).then(function (j) { go("#/job/" + j.id); }).catch(function (e) { toast(e.message, true); });
     });
     append(box, h("div", { "class": "form-rows" },
       h("div", { "class": "row" }, h("label", { "class": "field-label", text: "Formulas of the run" }), which),
+      h("div", { "class": "row" }, h("label", { "class": "field-label", text: "Data" }), target,
+        h("span", { "class": "small muted", text: "another source keeps every setting of the run and scores the hand-written rules on the same worlds as the reference" })),
       h("div", { "class": "row" }, h("label", { "class": "field-label", text: "Worlds" }), worlds, indices, h("span", { "class": "small muted", text: "how many" }), count),
       h("div", { "class": "row" }, h("label", { "class": "check" }, baselines, "Also the hand-written rules (FCFS, shortest job first, …)")),
       h("div", { "class": "row" }, typed)), msg, withCopy(cmd), h("div", { "class": "toolbar" }, start));
@@ -882,7 +895,7 @@
       tests.forEach(function (t) {
         append(tbody, h("tr", { onclick: function () { go("#/ftest?path=" + encodeURIComponent(t.path)); } },
           h("td", null, when(t.modified)), h("td", { "class": "num", text: t.formulas }), h("td", { "class": "num", text: t.worlds }),
-          h("td", null, t.mode + (t.relations && t.relations.length ? " (" + t.relations.map(relationLabel).join(", ") + ")" : t.in_sample ? " (in-sample)" : ""))));
+          h("td", null, (t.target ? dataLabel(t.target) + ": " : "") + t.mode + (t.relations && t.relations.length ? " (" + t.relations.map(relationLabel).join(", ") + ")" : t.in_sample ? " (in-sample)" : ""))));
       });
       append(box, h("h4", { text: "Earlier tests of this run" }), h("div", { "class": "table-wrap" }, h("table", { "class": "clickable" },
         h("thead", null, h("tr", null, h("th", { text: "When" }), h("th", { "class": "num", text: "Formulas" }), h("th", { "class": "num", text: "Worlds" }), h("th", { text: "Which worlds" }))), tbody)));
@@ -905,15 +918,24 @@
         "Each formula drives the decoder on each world; the numbers are its raw metrics there. Worlds: " + W.indices.slice(0, 20).join(", ") + (W.indices.length > 20 ? ", …" : "") + ".",
         [d.run ? h("a", { "class": "btn", href: "#/run?name=" + encodeURIComponent(d.run) }, icon("chart"), "Run " + prefix) : null,
           h("a", { "class": "btn", href: "/" + d.path, download: "" }, icon("download"), "JSON")]));
-      if (d.settings.demo) append(v, callout("warn", "Demo data", "These numbers show that the pipeline works, nothing more."));
-      else if (d.settings.worlds_dir === "data/realistic/worlds") append(v, callout("", null, "Generated data: report these numbers as results on generated worlds, never mixed with results on the original log."));
-      else if (d.settings.worlds_dir === "data/simulated/worlds") append(v, callout("", null, SIMULATED_NOTE + " A held-out run there is new traffic over the same satellites and orbits."));
+      var srcKey = function (dir) { var x = String(dir || "").replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, ""); for (var k in SOURCE_WORLDS) if (SOURCE_WORLDS[k] === x) return k; return x ? "folder:" + x : "unknown"; };
+      if (d.cross_source) append(v, callout("warn", "Another data source",
+        h("p", null, "Trained on " + (d.settings.demo ? "demo data" : dataLabel(srcKey(d.settings.worlds_dir))) + ", scored on " + dataLabel(srcKey(d.settings.target_worlds_dir)) +
+          " (" + d.settings.target_worlds_dir + ") with every other setting of the run. Report these numbers apart from results on either source and never pool them. The sources differ in load (jobs per world, share rejected), so a C here mixes the formula with the source; the table against the hand-written rules on the same worlds removes what makes a world hard for every rule, not the source itself (the rules' own performance moves with the source too). Inputs that are logged outcomes (job.executionTime, sat.remainingEnergy) are built the same way by both generators but give away the outcome to a different degree on each source, and only generated data has been audited, so comparisons with rules that read them are confounded here. Why this test, and what it cannot show: ",
+          h("a", { href: "/docs/onboarding/app.html#cross-source", text: "the guide" }), ".")));
+      if (d.same_generator) append(v, callout("warn", "Same generator", "The worlds come from the same generator as the run's data: another data set of that source, not another source."));
+      // On another source the note of the TARGET source applies to these worlds.
+      var noteDir = d.cross_source ? srcKey(d.settings.target_worlds_dir) : (d.settings.demo ? "demo" : srcKey(d.settings.worlds_dir));
+      if (noteDir === "demo") append(v, callout("warn", "Demo data", "These numbers show that the pipeline works, nothing more."));
+      else if (noteDir === "realistic") append(v, callout("", null, "Generated data: report these numbers as results on generated worlds, never mixed with results on the original log."));
+      else if (noteDir === "simulated") append(v, callout("", null, SIMULATED_NOTE + " A held-out run there is new traffic over the same satellites and orbits."));
       if (relCount("trained")) append(v, callout("warn", "In-sample", relCount("trained") + " of " + rel.length + " of these worlds were used in training: on them the run's formulas were selected, so they say nothing about other worlds."));
       if (relCount("same_run")) append(v, callout("warn", "Same simulation run", relCount("same_run") + " of " + rel.length + " world(s) were not trained on but come from the simulation run the training used: neighbouring time windows, correlated with the training worlds. A weak test of how the formulas do elsewhere."));
       if (relCount("other_run")) append(v, callout("", "Held-out simulation runs", relCount("other_run") + " of " + rel.length + " world(s) come from simulation runs the training never touched (run " + W.runs.filter(function (r, i) { return rel[i] === "other_run"; }).filter(function (r, i, a) { return a.indexOf(r) === i; }).join(", ") + "). On generated data these are other runs of the same generated scenario (one generator seed), not independent data."));
       var ck = d.check;
       var ckTail = ck ? (ck.not_comparable ? "; " + ck.not_comparable + " not comparable (a logged value was not finite)" : "") + (ck.skipped ? "; " + ck.skipped + " skipped (world not in the log)" : "") : "";
       if (!ck) append(v, callout("warn", "No self-check", "This result was written before formula_test.py checked itself against the log. Run the test again to have it."));
+      else if (ck.ran === false) append(v, callout("warn", "Self-check not run", "It needs the run's own worlds: " + ck.reason + ". Nothing confirms that this decoder is the one of training; the scores on these worlds are computed all the same."));
       else if (ck.checked && ck.valid !== false && ck.same === ck.checked) append(v, callout("", "Self-check against the run",
         ck.same + " of " + ck.checked + " logged measurement(s) recomputed within " + ck.tolerance + " (relative, absolute below 1) on their rebuilt world (slot 0)" + ckTail + ": the rebuilt training worlds and the decoder are those of the run. Worlds the run never saw cannot be checked this way."));
       else if (ck.checked) append(v, callout("warn", "Self-check failed: results invalid",
@@ -937,6 +959,23 @@
         h("th", { text: "Id" }), h("th", { text: "Which" }), h("th", { "class": "num", text: "Size" }),
         MS.map(function (m) { return h("th", { "class": "num", text: m.short + (m.short === "C" ? "" : " (" + m.unit + ")") }); }), h("th", { text: "Formula" }))), tbody)),
         h("div", { "class": "table-note", text: "Mean ± standard deviation over the worlds; for R and E, over the worlds where the formula scheduled at least one job (a ° marks a formula that scheduled nothing on some world). R and E are over the jobs each formula scheduled, so a low R with a low C is not a good result. F: a formula of the run (same id as on the run page), T: typed by hand, B: a hand-written rule." }));
+
+      // Each formula minus each hand-written rule, world by world (formula_test.py compare_with_baselines).
+      var comps = (d.comparisons || []).filter(function (c) { return c.C && c.C.n; });
+      if (comps.length) {
+        var cbody = h("tbody");
+        var signed = function (x, f) { return x == null ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + f(Math.abs(x)); };
+        comps.forEach(function (c) {
+          var b = d.formulas.filter(function (f) { return f.id === c.baseline; })[0] || {};
+          append(cbody, h("tr", null, h("td", { "class": "mono", text: c.formula }), h("td", null, c.baseline + " · " + c.baseline_label + (b.excluded_inputs && b.excluded_inputs.length ? " ⚠" : "")),
+            MS.map(function (m) { var s = c[m.short]; return h("td", { "class": "num", title: s.n ? "median " + signed(s.median, m.f) + " over " + s.n + " world(s)" : null,
+              text: s.n ? signed(s.mean, m.f) + "  (" + s.better + "/" + s.worse + "/" + s.ties + ")" : "–" }); })));
+        });
+        append(v, h("h2", { text: d.cross_source ? "Against the hand-written rules, on the same worlds" : "Against the hand-written rules" }),
+          h("div", { "class": "table-wrap" }, h("table", null, h("thead", null, h("tr", null, h("th", { text: "Formula" }), h("th", { text: "minus rule" }),
+            MS.map(function (m) { return h("th", { "class": "num", text: m.short + " difference" }); }))), cbody)),
+          h("div", { "class": "table-note", text: "Mean over the worlds of (formula − rule) on the same world, then the worlds where the formula did better / worse / the same (higher C, lower R and E; hover for the median, which is often 0 when a world has few jobs: with 19 jobs C moves in steps of about 0.05). R and E only over the worlds where both scheduled a job, and in each world's own time and energy units (the loader rescales per world), so their means mix units. Descriptive: the worlds are not independent (neighbouring windows of one simulation), and the formulas come from one training run. ⚠: the rule uses an input the run's GP could not draw." + (relCount("trained") ? " Some of these worlds were used in training: there the run's formulas were selected, so their differences are in-sample." : "") }));
+      }
 
       var metricSel = h("select", { "aria-label": "Metric" }, MS.map(function (m, i) { return h("option", { value: i, text: m.label }); }));
       var stripBox = h("div");

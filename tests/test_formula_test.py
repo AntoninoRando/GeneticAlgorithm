@@ -175,6 +175,129 @@ class FormulaTest(unittest.TestCase):
             self.assertFalse(out["check"]["valid"], change.__name__)
             self.assertLess(out["check"]["same"], out["check"]["checked"], change.__name__)
 
+    def target_dir(self, files=4, name="target", identical=False) -> Path:
+        """Another "data source": a few demo worlds, each without its last row
+        (so no file equals one of the run's), or identical copies."""
+        folder = self.tmp / name / "worlds"
+        if not folder.is_dir():
+            folder.mkdir(parents=True)
+            own = sorted((Path(self.main.DEMO_DIR) / "worlds").glob("world_*.csv"))
+            for path in own[-files:]:
+                if identical:
+                    shutil.copy(path, folder / path.name)
+                else:
+                    lines = path.read_bytes().splitlines(keepends=True)
+                    (folder / path.name).write_bytes(b"".join(lines[:-1]))
+        return folder
+
+    def test_another_data_source(self):
+        target = self.target_dir()
+        out = self.score("--target-worlds-dir", str(target), "--count", "3",
+                         "--formula", "(-job.arrivalTime)", "--schedules", "0")
+        self.assertTrue(out["cross_source"])
+        self.assertEqual(out["settings"]["target_worlds_dir"], str(target))
+        w = out["worlds"]
+        self.assertEqual((w["mode"], set(w["relation"]), any(w["in_sample"])),
+                         ("unseen", {"other_source"}, False))
+        self.assertEqual(w["indices"], [0, 2, 3])           # 3 of 4 files, spread evenly
+        self.assertEqual(w["seeds"], [1000 + i for i in w["indices"]])
+        self.assertTrue(all(Path(f).parent == target for f in w["files"]))
+        # the hand-written rules come without --baselines, and the self-check
+        # still runs on the run's own worlds
+        self.assertTrue(any(f["origin"] == "baseline" for f in out["formulas"]))
+        self.assertTrue(out["check"]["ran"])
+        self.assertGreater(out["check"]["checked"], 0)
+        self.assertEqual(out["check"]["same"], out["check"]["checked"])
+        self.assertIsNotNone(out["provenance"]["training_data_sha256"])
+        self.assertNotEqual(out["provenance"]["data_sha256"],
+                            out["provenance"]["training_data_sha256"])
+        # every formula of the run and the typed one against every baseline; the
+        # typed FCFS against the FCFS baseline ties on every world
+        n_base = sum(f["origin"] == "baseline" for f in out["formulas"])
+        n_other = len(out["formulas"]) - n_base
+        self.assertEqual(len(out["comparisons"]), n_base * n_other)
+        typed = [f["id"] for f in out["formulas"] if f["origin"] == "typed"][0]
+        fcfs = [f["id"] for f in out["formulas"] if f["label"].startswith("FCFS")][0]
+        [same] = [c for c in out["comparisons"] if (c["formula"], c["baseline"]) == (typed, fcfs)]
+        self.assertEqual((same["C"]["n"], same["C"]["ties"], same["C"]["mean"]), (3, 3, 0.0))
+        # file indices name the target's files
+        out = self.score("--target-worlds-dir", str(target), "--worlds", "3")
+        self.assertEqual(out["worlds"]["files"], [str(sorted(target.glob("world_*.csv"))[3])])
+
+    def test_another_data_source_refusals(self):
+        target = str(self.target_dir())
+        for argv in (["--worlds", "visited"], ["--worlds", "9"]):
+            with self.assertRaises(SystemExit, msg=argv):
+                self.score("--target-worlds-dir", target, *argv)
+        with self.assertRaises(SystemExit) as caught:           # the run's own data
+            self.score("--target-worlds-dir", str(Path(self.main.DEMO_DIR) / "worlds"))
+        self.assertIn("own data", str(caught.exception))
+        with self.assertRaises(SystemExit) as caught:           # empty folder
+            self.score("--target-worlds-dir", str(self.tmp / "nothing"))
+        self.assertIn("No worlds", str(caught.exception))
+        with self.assertRaises(SystemExit) as caught:           # copies of the run's worlds
+            self.score("--target-worlds-dir", str(self.target_dir(name="copies", identical=True)))
+        self.assertIn("identical", str(caught.exception))
+        # own worlds that are here but are not the run's: stop, as without a target
+        other = self.target_dir(name="other_own", files=2)
+        wrong = self.tampered(lambda r: dict(r, demo=False, worlds_dir=str(other))
+                              if r.get("type") == "run" else r)
+        with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+            self.ft.main_cli(["--log", str(wrong), "--target-worlds-dir", target])
+        # real units with the run's own worlds absent: cannot be checked, so refused
+        gone = self.tampered(lambda r: dict(r, demo=False, real_units=True,
+                                            worlds_dir=str(self.tmp / "gone"))
+                             if r.get("type") == "run" else r)
+        with self.assertRaises(SystemExit) as caught, contextlib.redirect_stdout(io.StringIO()):
+            self.ft.main_cli(["--log", str(gone), "--target-worlds-dir", target])
+        self.assertIn("not on this machine", str(caught.exception))
+        # a setting the target cannot rebuild (real units need visibility.csv)
+        real = self.tampered(lambda r: dict(r, real_units=True) if r.get("type") == "run" else r)
+        with self.assertRaises(SystemExit) as caught, contextlib.redirect_stdout(io.StringIO()):
+            self.ft.main_cli(["--log", str(real), "--target-worlds-dir", target])
+        self.assertIn("another data source", str(caught.exception))
+        own = str(Path(self.main.DEMO_DIR) / "worlds")      # the same run, not on demo data
+        real = self.tampered(lambda r: dict(r, real_units=True, demo=False, worlds_dir=own)
+                             if r.get("type") == "run" else r)
+        with self.assertRaises(SystemExit) as caught, contextlib.redirect_stdout(io.StringIO()):
+            self.ft.main_cli(["--log", str(real), "--target-worlds-dir", target])
+        self.assertIn("another data source", str(caught.exception))
+
+    def test_without_the_run_s_own_worlds_the_self_check_is_not_run(self):
+        # the run's data is not on this machine: scored all the same, marked unchecked
+        gone = self.tampered(lambda r: dict(r, demo=False, worlds_dir=str(self.tmp / "gone"))
+                             if r.get("type") == "run" else r)
+        out_path = self.tmp / "unchecked.json"
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = self.ft.main_cli(["--log", str(gone), "--target-worlds-dir",
+                                       str(self.target_dir()), "--count", "2",
+                                       "--out", str(out_path)])
+        out = json.loads(out_path.read_text(encoding="utf-8"))
+        self.assertEqual(status, 0)
+        self.assertEqual((out["check"]["ran"], out["check"]["valid"]), (False, None))
+        self.assertIn("not on this machine", out["check"]["reason"])
+        self.assertTrue(any("Self-check not run" in w for w in out["warnings"]))
+        self.assertIsNone(out["provenance"]["training_data_sha256"])
+        self.assertEqual(len(out["formulas"][0]["per_world"]), 2)
+
+    def test_the_default_folder_absent_is_not_the_example_file(self):
+        # data/worlds absent (as on a machine without the original log): the
+        # fallback data/example.csv must not stand in for it unless it exists
+        root = Path(self.ft.ROOT)
+        if (root / "data" / "worlds").is_dir() or (root / "data" / "example.csv").is_file():
+            self.skipTest("the original data is on this machine")
+        log = self.tampered(lambda r: dict(r, demo=False, worlds_dir="data/worlds")
+                            if r.get("type") == "run" else r)
+        out_path = self.tmp / "absent.json"
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = self.ft.main_cli(["--log", str(log), "--target-worlds-dir",
+                                       str(self.target_dir()), "--count", "2",
+                                       "--out", str(out_path)])
+        out = json.loads(out_path.read_text(encoding="utf-8"))
+        self.assertEqual((status, out["check"]["ran"]), (0, False))
+        self.assertIn("not on this machine", out["check"]["reason"])
+        self.assertIsNone(out["provenance"]["training_data_sha256"])
+
     def test_r_and_e_leave_out_worlds_with_nothing_scheduled(self):
         per = [{"C": 0.5, "R": 10.0, "E": 4.0}, {"C": 0.0, "R": 0.0, "E": 0.0}]
         s = self.ft.summarize(per)
@@ -235,6 +358,56 @@ class WorldPlan(unittest.TestCase):
         self.assertTrue(all(plan["in_sample"]))
         plan = self.ft.world_plan(self.log, "4-6", 0, 12, self.runs)
         self.assertEqual(plan["relation"], ["same_run", "trained", "same_run"])
+
+    def test_another_source_spreads_over_all_its_runs(self):
+        plan = self.ft.target_plan("unseen", 3, 12, self.runs)
+        self.assertEqual(plan["indices"], [2, 6, 10])         # one per run, mid-run
+        self.assertEqual(plan["seeds"], [1002, 1006, 1010])
+        self.assertEqual(plan["relation"], ["other_source"] * 3)
+        self.assertEqual(plan["runs"], [0, 1, 2])
+        self.assertEqual(self.ft.target_plan("1,11", 0, 12, None)["indices"], [1, 11])
+        self.assertIn("fewer", self.ft.target_plan("unseen", 20, 12, None)["note"])
+        with self.assertRaises(ValueError):
+            self.ft.target_plan("visited", 3, 12, self.runs)
+
+
+class SameGenerator(unittest.TestCase):
+    """Two folders whose report.json names the same generator are flagged."""
+
+    def test_report_what_decides(self):
+        import formula_test
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        for name, what in (("a", "generator X"), ("b", "generator X"), ("c", "generator Y")):
+            (tmp / name / "worlds").mkdir(parents=True)
+            (tmp / name / "report.json").write_text(json.dumps({"what": what}), encoding="utf-8")
+        header = {"worlds_dir": str(tmp / "a" / "worlds")}
+        self.assertEqual(formula_test.same_generator(header, str(tmp / "b" / "worlds")), "generator X")
+        self.assertIsNone(formula_test.same_generator(header, str(tmp / "c" / "worlds")))
+        self.assertIsNone(formula_test.same_generator(dict(header, demo=True), str(tmp / "b" / "worlds")))
+        self.assertIsNone(formula_test.same_generator(header, str(tmp / "none" / "worlds")))
+
+
+class CompareWithBaselines(unittest.TestCase):
+    """compare_with_baselines: world by world, R and E only where both scheduled."""
+
+    def test_differences_and_counts(self):
+        import formula_test
+        w = lambda c, r, e: {"C": c, "R": r, "E": e}
+        results = [
+            {"id": "F1", "origin": "run", "per_world": [w(0.5, 10, 4), w(0.2, 9, 3), w(0.0, 0, 0)]},
+            {"id": "B1", "origin": "baseline", "label": "FCFS",
+             "per_world": [w(0.4, 12, 4), w(0.3, 8, 3), w(0.1, 5, 1)]}]
+        [row] = formula_test.compare_with_baselines(results)
+        self.assertEqual((row["formula"], row["baseline"], row["baseline_label"]), ("F1", "B1", "FCFS"))
+        c = row["C"]
+        self.assertEqual((c["n"], c["better"], c["worse"], c["ties"]), (3, 1, 2, 0))
+        self.assertAlmostEqual(c["mean"], (0.1 - 0.1 - 0.1) / 3)
+        self.assertAlmostEqual(c["median"], -0.1)
+        r = row["R"]                       # world 3 left out: F1 scheduled nothing
+        self.assertEqual((r["n"], r["better"], r["worse"]), (2, 1, 1))
+        self.assertEqual((row["E"]["n"], row["E"]["ties"]), (2, 2))
+        self.assertEqual(formula_test.compare_with_baselines(results[1:]), [])
 
 
 class ExcludedInputsFallback(unittest.TestCase):

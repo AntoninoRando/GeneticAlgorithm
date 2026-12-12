@@ -31,6 +31,7 @@
 <dt id="completion-ratio">Completion ratio \(C\)</dt><dd>Share of the snapshot's jobs that the schedule places. Maximised.</dd>
 <dt id="convergence">Convergence threshold</dt><dd>Number of generations without a new best fitness after which <code>main.py</code> switches to the next world (default 10).</dd>
 <dt id="crossover">Crossover</dt><dd>Making offspring by swapping randomly chosen subtrees between two parents.</dd>
+<dt id="data-source">Data source</dt><dd>One of the folders of worlds the project knows: the original log (<code>data/worlds</code>), generated data (<code>data/realistic/worlds</code>), simulator runs (<code>data/simulated/worlds</code>), plus demo data. Results on different sources are never mixed. A formula can be <em>tested</em> on a source other than the one it was trained on. <span class="see"><a href="app.html#cross-source">Testing on another data source</a></span></dd>
 <dt id="decoder">Decoder (greedy)</dt><dd>The fixed procedure that turns a tree into a schedule by repeatedly committing the feasible (job, satellite) pair with the highest score. <span class="see"><a href="decoder.html">Decoder &amp; fitness</a></span></dd>
 <dt id="depth">Depth</dt><dd>Longest root-to-leaf path in a tree, counted in edges. A single terminal has depth 0.</dd>
 <dt id="diversity">Diversity (structural)</dt><dd>Share of distinct trees in the population: 1.0 means all different, \(1/N\) means all clones.</dd>

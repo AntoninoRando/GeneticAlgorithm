@@ -19,6 +19,14 @@
 <h1>Changelog</h1>
 <p class="lede">One dated entry per change to this guide, newest first. Say which pages changed and which code change made them necessary.</p>
 
+<h2>2026-12-12: testing formulas on another data source</h2>
+<ul>
+  <li><strong>Pages changed:</strong> <a href="app.html#cross-source">app.html</a> (new section "On another data source", the <em>Data</em> field of the form, the fourth world label), <a href="glossary.html#data-source">glossary.html</a> (Data source), <a href="architecture.html">architecture.html</a> (<code>formula_test.py</code>), <a href="references.html#mei2016reusability">references.html</a> (Mei &amp; Zhang 2016).</li>
+  <li><strong>Code change:</strong> <code>formula_test.py --target-worlds-dir</code> scores a run's formulas on the worlds of another data source with the run's settings (refused when that source cannot rebuild them), always with the hand-written rules, and reports each formula minus each rule world by world (<code>compare_with_baselines</code>, output version 3). The self-check runs on the run's own worlds, or is marked "not run" when they are absent. <code>menu.formula_test_command</code>, the app's form (<em>Data</em>) and results page follow. Decision record: <code>thesis/literature_notes.md</code> section 24; maths: <code>thesis/chapters/method.tex</code>, "Testing on another data source".</li>
+  <li><strong>After the referee review (same day):</strong> the text no longer calls cross-scenario testing established practice; it says the difference to a hand-written rule removes what makes a world hard for every rule but not the source, cites Branke §IV-F for its robustness finding, and warns that <code>data/simulated</code> has not been audited for leakage. The tool also refuses targets with files identical to the training data and real-units runs whose own worlds are absent, and flags a target from the same generator. Source profile, with how strongly logged outcomes give the result away on each source: <code>thesis/experiments/cross_source/</code>. A second review corrected the claim that the two generators write those outcomes differently (they write them the same way; how much they give away differs).</li>
+  <li><strong>References:</strong> <code>mei2016reusability</code> added (abstract read); <code>branke2016automated</code> and <code>nguyen2017gpsurvey</code> now cited for sections read for this change (III-B, III-E, IV-B, IV-F; 3.8, 4.1, 5.3).</li>
+</ul>
+
 <h2>2026-12-12: simulator runs in the menu and the app</h2>
 <ul>
   <li><strong>Pages changed:</strong> <a href="simulated-data.html#use">simulated-data.html</a> (where to run it from), <a href="app.html">app.html</a> (the Data page), <a href="qa.html">qa.html</a> (the app now lists all four kinds of data), <a href="running.html#menu">running.html</a> (the Data entry of the menu).</li>

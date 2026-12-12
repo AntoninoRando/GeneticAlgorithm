@@ -467,6 +467,31 @@ class Formulas(unittest.TestCase):
                 self.app.build(dict({"kind": "formula_test", "run": "metrics/r_metrics.csv"}, **body),
                                "ftest_1")
 
+    def test_another_data_source_is_a_fixed_source_with_baselines(self):
+        # formula_test.py --target-worlds-dir: only one of menu.SOURCE_WORLDS,
+        # never the run's own, never "visited"; the hand-written rules come too
+        world = self.tmp / "data" / "simulated" / "worlds"
+        world.mkdir(parents=True)
+        (world / "world_000.csv").write_text("x\n", encoding="utf-8")
+        kind, title, command, info = self.app.build(
+            {"kind": "formula_test", "run": "metrics/r_metrics.csv", "target": "simulated",
+             "count": 5}, "ftest_1")
+        self.assertEqual(command, ["python3", "formula_test.py", "--log", "metrics/r_formulas.jsonl",
+                                   "--baselines", "--count", "5",
+                                   "--target-worlds-dir", "data/simulated/worlds",
+                                   "--run", "metrics/r_metrics.csv",
+                                   "--out", "metrics/formula_tests/ftest_1.json"])
+        self.assertEqual((info["data"], info["target"]), ("realistic", "simulated"))
+        self.assertIn("another source", title)
+        for body, words in (({"target": "realistic"}, "own data"),
+                            ({"target": "simulated", "worlds": "visited"}, "visited"),
+                            ({"target": "data/simulated/worlds"}, "must be one of"),
+                            ({"target": "original"}, "no worlds")):
+            with self.assertRaises(Exception, msg=body) as caught:
+                self.app.build(dict({"kind": "formula_test", "run": "metrics/r_metrics.csv"},
+                                    **body), "ftest_1")
+            self.assertIn(words, str(caught.exception))
+
     def test_a_run_still_training_is_not_tested(self):
         self.assertTrue(self.app.run("metrics/r_metrics.csv")["formulas"]["complete"])
         running = mock.Mock(info={"metrics_csv": "metrics/r_metrics.csv"})
@@ -485,8 +510,20 @@ class Formulas(unittest.TestCase):
         (folder / "ftest_2.json").write_text(json.dumps({"run": "metrics/other_metrics.csv"}),
                                              encoding="utf-8")
         [t] = self.app.run("metrics/r_metrics.csv")["formula_tests"]
-        self.assertEqual((t["path"], t["formulas"], t["worlds"], t["in_sample"]),
-                         ("metrics/formula_tests/ftest_1.json", 2, 2, False))
+        self.assertEqual((t["path"], t["formulas"], t["worlds"], t["in_sample"], t["target"]),
+                         ("metrics/formula_tests/ftest_1.json", 2, 2, False, None))
+        # a test on another data source is labelled with it
+        (folder / "ftest_3.json").write_text(json.dumps({
+            "run": "metrics/r_metrics.csv", "formulas": [{}], "cross_source": True,
+            "settings": {"worlds_dir": "data/realistic/worlds",
+                         "target_worlds_dir": "data/simulated/worlds"},
+            "worlds": {"mode": "unseen", "indices": [0], "in_sample": [False],
+                       "relation": ["other_source"]}}), encoding="utf-8")
+        targets = {t["path"]: t["target"] for t in self.app.run("metrics/r_metrics.csv")["formula_tests"]}
+        self.assertEqual(targets["metrics/formula_tests/ftest_3.json"], "simulated")
+        from app import analysis
+        for folder in ("./data/simulated/worlds/", "data\\simulated\\worlds"):
+            self.assertEqual(analysis.data_source({"worlds_dir": folder}), "simulated", folder)
         self.assertEqual(self.app.formula_test("metrics/formula_tests/ftest_1.json")["worlds"]["mode"],
                          "unseen")
         for bad in ("metrics/r_metrics.csv", "metrics/formula_tests/../r_metrics.csv"):

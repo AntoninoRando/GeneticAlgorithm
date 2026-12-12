@@ -389,15 +389,35 @@ class App:
             if not WORLDS_SPEC.match(worlds):
                 raise BadRequest("worlds: unseen, visited, or file indices such as 20-39 or 3,5,8")
             count = _int(body, "count", menu.FORMULA_TEST_COUNT, 1)
+            source = analysis.data_source({"worlds_dir": header.get("worlds_dir", ""),
+                                           "demo": header.get("demo")})
+            # Another data source: only one of the fixed sources, never a typed
+            # folder (formula_test.py --target-worlds-dir; literature_notes.md
+            # section 24).
+            target = str(body.get("target") or "")
+            target_dir = None
+            if target:
+                if target not in menu.SOURCE_WORLDS:
+                    raise BadRequest("target must be one of " + ", ".join(menu.SOURCE_WORLDS))
+                if target == source:
+                    raise BadRequest("the target is the run's own data: test on its worlds "
+                                     "without a target")
+                if worlds == "visited":
+                    raise BadRequest("'visited' means the run's training worlds: on another "
+                                     "data source pick unseen worlds or file indices")
+                target_dir = menu.SOURCE_WORLDS[target]
+                if not self.project.count_worlds(target_dir):
+                    raise BadRequest(f"no worlds in {target_dir}: get that data on the Data page")
+                baselines = True
             out = f"{FORMULA_TESTS}/{ident or '<job id>'}.json"
             log_rel = log.relative_to(self.root).as_posix()
             command = menu.formula_test_command(log_rel, which, texts, baselines, worlds, count,
-                                                run_csv, out)
-            source = analysis.data_source({"worlds_dir": header.get("worlds_dir", ""),
-                                           "demo": header.get("demo")})
+                                                run_csv, out, target_dir)
             prefix = Path(run_csv).name[:-len("_metrics.csv")]
-            return "formula_test", f"Test formulas of {prefix} on {worlds} worlds", command, \
-                {"run": run_csv, "out": out, "data": source}
+            title = (f"Test formulas of {prefix} on {worlds} {target} worlds (another source)"
+                     if target else f"Test formulas of {prefix} on {worlds} worlds")
+            return "formula_test", title, command, \
+                {"run": run_csv, "out": out, "data": source, "target": target or None}
         if kind == "report":
             folder = relative_path(body.get("folder", "thesis/experiments/results"), "folder")
             if not (self.root / folder / "results.json").is_file():

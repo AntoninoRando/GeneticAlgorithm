@@ -475,9 +475,11 @@ FORMULA_TEST_COUNT = 20          # default --count of formula_test.py
 def formula_test_command(log: str, which: str = "champions", formulas: Sequence[str] = (),
                          baselines: bool = False, worlds: str = "unseen",
                          count: int = FORMULA_TEST_COUNT, run: str = "",
-                         out: Optional[str] = None) -> List[str]:
+                         out: Optional[str] = None,
+                         target_worlds_dir: Optional[str] = None) -> List[str]:
     """``formula_test.py`` command: score formulas of a run (its formula log)
-    on worlds, see the docstring of formula_test.py."""
+    on worlds, see the docstring of formula_test.py.  ``target_worlds_dir``:
+    the worlds of another data source (formula_test.py --target-worlds-dir)."""
     command = [PY, "formula_test.py", "--log", log]
     if which != "champions":
         command += ["--which", which]
@@ -489,6 +491,8 @@ def formula_test_command(log: str, which: str = "champions", formulas: Sequence[
         command += ["--worlds", worlds]
     if count != FORMULA_TEST_COUNT:
         command += ["--count", str(count)]
+    if target_worlds_dir:
+        command += ["--target-worlds-dir", target_worlds_dir]
     if run:
         command += ["--run", run]
     if out:

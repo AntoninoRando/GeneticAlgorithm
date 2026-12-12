@@ -207,7 +207,12 @@ def formula_test_summary(result: Dict[str, object]) -> Dict[str, object]:
             "in_sample": any(worlds.get("in_sample") or []),
             "relations": sorted(set(worlds.get("relation") or [])),
             "log_complete": result.get("log_complete"),
-            "check": result.get("check")}
+            "check": result.get("check"),
+            # another data source (formula_test.py --target-worlds-dir): never
+            # shown or summed with tests on the run's own data
+            "target": (data_source({"worlds_dir": (result.get("settings") or {})
+                                    .get("target_worlds_dir")})
+                       if result.get("cross_source") else None)}
 
 
 def final_line(log_text: str) -> Optional[Dict[str, float]]:
@@ -228,7 +233,9 @@ def data_source(values: Optional[dict], prefix: str = "") -> str:
     if values:
         if values.get("demo"):
             return "demo"
-        folder = str(values.get("worlds_dir", "data/worlds")).rstrip("/")
+        folder = str(values.get("worlds_dir", "data/worlds")).replace("\\", "/").rstrip("/")
+        if folder.startswith("./"):
+            folder = folder[2:]
         return {"data/worlds": "original", "data/realistic/worlds": "realistic",
                 "data/simulated/worlds": "simulated"}.get(folder, "folder:" + folder)
     lowered = prefix.lower()

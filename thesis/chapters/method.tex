@@ -926,3 +926,118 @@ a \emph{heuristic choice} of this work (\texttt{thesis/literature\_notes.md}, Se
 Seeds with the same fold share their test set (and, within one configuration, their training
 set), and the runs differ in difficulty, so comparisons between configurations take the test run
 as a block.
+
+\subsection{Testing on another data source}
+\label{sec:cross-source}
+The project has three data sources: the original log, the generated data of
+Section~\ref{sec:exp-generated} and the runs of a second simulator (\texttt{data/simulated}). Let
+$\mathcal{D}$ be the source a rule $\phi$ was trained on and $\mathcal{D}' \ne \mathcal{D}$ another
+one, with worlds $W' = (w'_0, \dots, w'_{N'-1})$ in the order of its files. The cross-source test
+(\texttt{formula\_test.py --target-worlds-dir}) scores $\phi$ on $n'$ worlds $S' \subseteq W'$
+(default $n' = 20$) taken evenly over the whole list,
+$S' = \{w'_{\lfloor (i + 1/2) N'/n' \rfloor} : 0 \le i < n'\}$ (the rule $\mathrm{pick}$ of
+Section~\ref{sec:split} applied to $W'$ rather than to one run), or on chosen indices; world $w'_i$
+is built with seed $1000 + i$. Every other setting of the training run is kept: the decoder and its
+options, the inputs the run could draw, the row limit and, with real units, the loader of
+Section~\ref{sec:real-units}. The test is refused when $\mathcal{D}'$ cannot supply what a setting
+needs (real units without \texttt{visibility.csv}, the per-pair delay without positions), when the
+run is in real units and its own worlds are not available to check them, and when $\mathcal{D}'$
+holds a world file identical to one of $\mathcal{D}$ (byte for byte; a near-copy, or any overlap
+when the run's own worlds are absent, is not detected). Let $C(\phi, w)$, $R(\phi, w)$ and
+$\mathcal{E}(\phi, w)$ be the completion ratio, mean response time and energy the decoder reports
+for $\phi$ on $w$. For a hand-written rule $\bar\phi$ scored on the same worlds (the four baselines
+of Chapter~\ref{ch:exp}, Section ``Setup'', and shortest execution first, $-e_j$; under the online
+decoder its own five rules),
+\begin{equation}
+  \Gamma^{C}_{\phi\bar\phi}(w) = C(\phi, w) - C(\bar\phi, w), \qquad w \in S',
+  \label{eq:cross-gap}
+\end{equation}
+and $\Gamma^{R}_{\phi\bar\phi}$, $\Gamma^{\mathcal{E}}_{\phi\bar\phi}$ likewise, over the worlds
+where both rules scheduled at least one task (elsewhere the decoder reports $0$). The test reports
+the mean of $\Gamma_{\phi\bar\phi}$ over $S'$, its median, and the number of worlds with
+$\Gamma^{C}_{\phi\bar\phi} > 0$, $<0$ and $=0$ (for $R$ and $\mathcal{E}$, lower is better).
+$R$ and $\mathcal{E}$ are in the units of each world (the loader rescales time per world by
+$k_w$), so their means over worlds mix units; only $\Gamma^{C}$ is unit-free. With few tasks per
+world $C$ moves in coarse steps (about $0.05$ with 19 tasks), so the median of $\Gamma^{C}$ is
+often $0$ and the mean and the counts carry the information.
+
+\paragraph{What the difference removes, and what it does not.} The sources differ in load: a world
+of \texttt{data/realistic} holds a median of 99 tasks and one of \texttt{data/simulated} 19, with
+a median of 10 and 9 satellites named in its rows, and 28\% and 7\% of their logged tasks were
+rejected by each simulator's own policy (\texttt{thesis/experiments/cross\_source/}). A mean of
+$C(\phi, \cdot)$ over $S'$ therefore mixes the rule with the source. Let
+$\mu^{\mathcal{D}'}_{\phi} = \mathbb{E}_{w \sim \mathcal{D}'}[C(\phi, w)]$. The mean of
+$\Gamma^{C}_{\phi\bar\phi}$ over $S'$ is exactly the difference of the two rules' mean $C$ on
+$S'$; since $S'$ is a fixed, evenly spaced choice of correlated worlds rather than a random draw,
+it describes $\mu^{\mathcal{D}'}_{\phi} - \mu^{\mathcal{D}'}_{\bar\phi}$ on these worlds rather
+than estimating it. Pairing the
+two rules on the same worlds changes no expectation: it only removes from the comparison the
+variation of $C$ from world to world that the two rules share, so the counts of better and worse
+worlds and the spread of $\Gamma$ are sharper than a comparison on different worlds. It does
+\emph{not} remove the source. Whether $\phi$ keeps its standing when
+the source changes is
+\[
+  \bigl(\mu^{\mathcal{D}'}_{\phi} - \mu^{\mathcal{D}'}_{\bar\phi}\bigr) -
+  \bigl(\mu^{\mathcal{D}}_{\phi} - \mu^{\mathcal{D}}_{\bar\phi}\bigr),
+\]
+which also holds the shift of the reference rule $\bar\phi$ itself, and the hand-written rules do
+shift relative to each other: with the default loader, the mean $C$ of FCFS minus that of shortest
+execution first is $-0.066$ on 20 evenly spaced worlds of \texttt{data/realistic} and $+0.006$ on
+20 of \texttt{data/simulated}, where the five rules lie within $0.023$ of each other
+(\texttt{thesis/experiments/cross\_source/source\_profile\_output.txt}; one draw of worlds, no
+test). The test therefore
+describes $\phi$ against the hand-written rules on $\mathcal{D}'$; how much worse a transferred
+rule is than one trained on $\mathcal{D}'$ itself needs a rule trained on $\mathcal{D}'$ scored on
+the same worlds, which this tool does not provide.
+
+\paragraph{Literature.} Robustness, the test performance of a rule in unseen scenarios, is one of
+the evaluation criteria of GP hyper-heuristics for scheduling, and how to measure it is open
+\citep{nguyen2017gpsurvey}. Few studies have examined it; those reviewed by
+\citet{branke2016automated} found evolved dispatching rules reasonably robust to changes in the
+number of machines, processing times, arrival pattern, utilisation and due dates, while other work
+they review reports relative performance falling as test instances deviate from training ones.
+\citet{mei2016reusability} describe their study as the first systematic one, and report (abstract
+only read) that for makespan in the job shop the reusability of evolved rules depends on the
+numbers of jobs and machines, in particular their ratio. Our tasks per satellite named in a world's
+rows (about 10 on \texttt{data/realistic}, 2 on \texttt{data/simulated}, a count that itself
+depends on the logged outcome) are only an analogy to that ratio, drawn by us; the job shop with
+makespan is another problem than single-stage assignment on satellites. Comparing with the
+benchmark rules on the same instances follows the suggestion of \citet{branke2016automated} to find
+where evolved rules become worse than benchmark rules. The form \eqref{eq:cross-gap} and the refusal
+rules are a \emph{heuristic choice} of this work (\texttt{thesis/literature\_notes.md},
+Section~24).
+
+\paragraph{Inputs on another source.} The decoder only uses the order of the scores. The default
+loader rescales the task's execution time, transfer time, image size and queue share, and most
+satellite attributes, to fixed ranges per world (\texttt{data\_factory.py}). Normalising attributes
+of different scales improved two hyper-heuristics for dispatching rules in a study reported by
+\citet[Sec.~III-B]{branke2016automated}; that normalisation is not necessarily this per-world one,
+and the study did not test rules across data sources.
+Not everything is rescaled: arrival times are relative whole seconds within a 10~s window, the hop
+count is a raw count, the payload and link delay are scaled by $k_w$, \texttt{sat.linkRate} and
+\texttt{sat.operationalUntil} are drawn at random, and state inputs such as
+\texttt{sat.completedTasks} grow with the load, so they take other ranges on a source with five
+times fewer tasks. And the same rescaled range can mean different things: the logged values come
+from each simulator's own rows. Both generators log a rejected task's execution time as its CPU
+demand and its satellite's remaining energy as the battery at the end of the run
+(\texttt{data\_processing/realistic\_trace/simulator.py}, \texttt{SIMULATOR/main.py}), but how
+much these logged outcomes, which every rule may read (Section~\ref{sec:legitimate-inputs}), tell
+rejected from completed tasks can differ. For the logged execution time, the median over worlds of
+the AUC of completed against rejected tasks (the direction of the audit; $0.5$ would mean no
+information) on the first 100 rows is $0.785$ on \texttt{data/simulated} (106 worlds with both
+kinds of task) and $0.660$ on \texttt{data/realistic}
+(\texttt{thesis/experiments/cross\_source/source\_profile\_output.txt}). The remaining energy is
+not compared here: the audit judged it per satellite, where on \texttt{data/realistic} its mark is
+already total and it was kept as the decoder's own energy budget. The leakage audit covers \texttt{data/realistic} only, so comparisons on
+\texttt{data/simulated} with rules that read these inputs (shortest execution first, most energy
+left) are not known to be fair. The map from (rule, world) to
+$(C, R, \mathcal{E})$ is the same deterministic decoder on every source.
+
+\paragraph{What the test can support.} The worlds of one run are correlated
+(Section~\ref{sec:split}), so the $n'$ differences are not independent units, and the rule comes
+from one training run: the test is descriptive. A claim that rules trained on $\mathcal{D}$ carry
+over to $\mathcal{D}'$ would need independent GP runs as units, rules trained on $\mathcal{D}$ and
+on $\mathcal{D}'$ scored on the same held-out worlds of $\mathcal{D}'$, a smallest effect of
+interest, a power estimate and a correction for the several ordered pairs of sources, all fixed in
+a plan before the runs; none has been run. Any advantage found would hold for these sources and
+this loader only \citep{wolpert1997nfl}.
