@@ -68,10 +68,14 @@ from the same generator as the run's data is flagged.  The self-check runs on
 the run's own worlds; when they are not on this machine it is not run, and
 the result says so.  The inputs come from the target's own logged rows:
 logged outcomes such as job.executionTime are built the same way by both
-generators, but how much they give away differs between sources (stored in
-thesis/experiments/cross_source/), and the leakage audit covers data/realistic
-only.  Only byte-identical files are caught as overlap, and only when the
-run's own worlds are on this machine.  Results on
+generators.  The leakage audit covers data/realistic (literature_notes.md
+section 20) and data/simulated as generated on 2026-12-12 (section 25,
+thesis/experiments/leak_audit_simulated/), not the original log or other
+folders: on both, job.executionTime carries a small mark and
+sat.remainingEnergy marks the satellites the logged run only failed at, and
+the latter is also the decoder's energy budget for every rule.  Only
+byte-identical files are caught as overlap, and only when the run's own
+worlds are on this machine.  Results on
 two sources are never pooled.
 
 Scoring many formulas on the same unseen worlds and then reporting the one
@@ -605,13 +609,21 @@ def run(args) -> dict:
             raise SystemExit(f"{target_dir} holds {len(shared)} world file(s) identical to the "
                              f"run's own data (e.g. {shared[0]}): not another data source.")
         generator = same_generator(header, target_dir)
-        warnings.append("Inputs that are logged outcomes (job.executionTime, sat.remainingEnergy, "
-                        "...) are built the same way by both generators, but they separate rejected "
-                        "from completed tasks to a different degree on each source "
-                        "(thesis/experiments/cross_source/); the leakage audit (literature_notes.md "
-                        "sections 12 and 20) covers data/realistic only. Comparisons with rules that read them "
-                        "(shortest execution first, most energy left) are confounded on another "
-                        "source (section 24).")
+        if header.get("real_units"):
+            warnings.append("Real units: the battery comes from the battery timeline and the CPU "
+                            "demand from logged CPU energy (literature_notes.md section 22, "
+                            "audited on data/realistic only); the satellite set and the access "
+                            "points still come from the logged run.")
+        else:
+            warnings.append("Two inputs every rule may read are built from logged outcomes: "
+                            "job.executionTime (a small mark) and sat.remainingEnergy (a marker of the "
+                            "satellites the logged run only failed at, and also the decoder's energy "
+                            "budget for every rule). Comparisons with rules that read them (shortest "
+                            "execution first, most energy left), and every comparison through the "
+                            "energy budget and the logged transfer time in the duration, are "
+                            "conditional on these marks. Audited on data/realistic and on "
+                            "data/simulated as generated on 2026-12-12 (literature_notes.md sections "
+                            "20 and 25); other folders, the original log included, are not.")
         if generator:
             warnings.append(f"{target_dir} comes from the same generator as the run's data "
                             f"({generator}): another data set of the same source, not another "

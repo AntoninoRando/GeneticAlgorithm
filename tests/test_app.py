@@ -43,6 +43,22 @@ ROWS = [
 ]
 
 
+class FrontEndSyntax(unittest.TestCase):
+    """The app's scripts must parse: one syntax error stops the whole front end
+    (a quote inside a string did, 2026-12-12).  Needs Node; skipped without it,
+    as in the WSL environment of this machine, so it guards only where Node is
+    installed (e.g. CI on ubuntu-latest)."""
+
+    def test_static_scripts_parse(self):
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("needs node")
+        for script in sorted((ROOT / "app" / "static").glob("*.js")):
+            result = subprocess.run([node, "--check", str(script)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, f"{script.name}: {result.stderr}")
+
+
 class Analysis(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())

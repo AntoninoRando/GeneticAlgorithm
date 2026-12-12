@@ -19,6 +19,14 @@
 <h1>Changelog</h1>
 <p class="lede">One dated entry per change to this guide, newest first. Say which pages changed and which code change made them necessary.</p>
 
+<h2>2026-12-12: leakage audit of the simulator worlds</h2>
+<ul>
+  <li><strong>Pages changed:</strong> <a href="app.html#cross-source">app.html</a> (the caveat "Leakage on simulator worlds" now gives the audit's answer per input and per hand-written rule), <a href="simulated-data.html#limits">simulated-data.html</a> ("Leakage: audited"), <a href="gp-basics.html#leak">gp-basics.html</a> (one sentence on the simulator worlds), <a href="results.html">results.html</a> and <a href="realistic-data.html#baselines">realistic-data.html</a> (the same caveat on "most energy left" under the default loader on generated data).</li>
+  <li><strong>Code change:</strong> none to the algorithm or any default. New script <code>thesis/experiments/leak_audit_simulated/leak_audit.py</code> (with its output and README) audits every input of the default loader on <code>data/simulated</code>, as section 20 did on <code>data/realistic</code>. The warning that <code>formula_test.py</code> prints on every cross-source test, its docstring and the app's "Another data source" callout now state the result instead of "not audited". Decision record: <code>thesis/literature_notes.md</code> section 25 (options for the battery mark, not decided); section 24 and <code>thesis/chapters/method.tex</code> ("Inputs on another source") updated.</li>
+  <li><strong>Result in one line:</strong> on simulator worlds, as on generated ones, the execution time carries a small mark (171 of 2813 loaded values differ from the CPU demand) and the battery marks the satellites the logged run only failed at; the battery is also the decoder's energy budget, so comparisons with "shortest execution first", "most energy left" and every comparison through the budget are conditional on these marks. After the referee review: one standard for both inputs and both sources, a generic warning, and a test that the app's scripts parse (<code>tests/test_app.py</code>, needs Node).</li>
+  <li><strong>References:</strong> none added; the criterion is that of <code>kaufman2011leakage</code>, as in sections 12 to 22.</li>
+</ul>
+
 <h2>2026-12-12: testing formulas on another data source</h2>
 <ul>
   <li><strong>Pages changed:</strong> <a href="app.html#cross-source">app.html</a> (new section "On another data source", the <em>Data</em> field of the form, the fourth world label), <a href="glossary.html#data-source">glossary.html</a> (Data source), <a href="architecture.html">architecture.html</a> (<code>formula_test.py</code>), <a href="references.html#mei2016reusability">references.html</a> (Mei &amp; Zhang 2016).</li>

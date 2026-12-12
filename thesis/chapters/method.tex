@@ -1026,11 +1026,31 @@ rejected from completed tasks can differ. For the logged execution time, the med
 the AUC of completed against rejected tasks (the direction of the audit; $0.5$ would mean no
 information) on the first 100 rows is $0.785$ on \texttt{data/simulated} (106 worlds with both
 kinds of task) and $0.660$ on \texttt{data/realistic}
-(\texttt{thesis/experiments/cross\_source/source\_profile\_output.txt}). The remaining energy is
-not compared here: the audit judged it per satellite, where on \texttt{data/realistic} its mark is
-already total and it was kept as the decoder's own energy budget. The leakage audit covers \texttt{data/realistic} only, so comparisons on
-\texttt{data/simulated} with rules that read these inputs (shortest execution first, most energy
-left) are not known to be fair. The map from (rule, world) to
+(\texttt{thesis/experiments/cross\_source/source\_profile\_output.txt}). That difference is
+mostly not leakage. The audit of every input on \texttt{data/simulated} as generated, with the
+criterion of Section~\ref{sec:legitimate-inputs} (\texttt{thesis/literature\_notes.md}
+section~25, \texttt{thesis/experiments/leak\_audit\_simulated/}), rebuilds the CPU demand
+$\kappa_j$ of every row exactly (the $\kappa_j$ of Section~\ref{sec:real-units}, here in seconds) and finds that $\kappa_j$ itself, known on arrival, has a per-world
+median AUC of $0.776$. The simulator gives a task the deadline $(1+\gamma)(\kappa_j +
+z_j/b^{\mathrm{nom}})$, $z_j$ the payload, with $\gamma = 0.1$ as in Section~\ref{sec:real-units} and $b^{\mathrm{nom}}$ the nominal link rate, and
+admits a neighbour only if the waits, $\kappa_j$, the payload's link time counted twice and the
+latency fit in it: the shortest tasks have too little slack to reach a neighbour, and most rejected
+CPU-and-data tasks (88 of 103) cannot pass whatever their demand, because of their payload. The
+default decoder has no such rule. The outcome part of the logged value (queue waits and downlink,
+a median $1.3\%$ of it on completed rows) changes the loaded execution time of 171 of 2813 tasks.
+The remaining energy is a marker there as on \texttt{data/realistic}: satellites named only by
+rejected rows, access points at which the logged run found no server, get the end-of-run battery
+and rank below most others in 89 of 96 worlds (per-world median AUC $1.000$; none detected once
+the battery is rebuilt from earlier completions, among the satellites that have one). Both inputs are therefore not legitimate
+by construction on either generated source, and the battery is also the decoder's energy budget
+for every rule: comparisons with rules that read them (shortest execution first, most energy
+left), and every comparison through the budget and through the logged transfer time in the
+duration, are conditional on these marks. For the five hand-written rules, in mean $C$ on the 150
+worlds of \texttt{data/simulated}, writing the demand in place of the logged execution time moves
+none by more than $0.0033$, and rebuilding the battery moves every rule by $0.021$ to $0.033$ and
+the gaps between rules by up to $0.011$, without singling out the rule that reads it; evolved
+rules were not scored on the rewritten worlds. Shortest job first reads the excluded transfer
+time, which leaks strongly there. The original log (absent on this machine) has not been audited. The map from (rule, world) to
 $(C, R, \mathcal{E})$ is the same deterministic decoder on every source.
 
 \paragraph{What the test can support.} The worlds of one run are correlated

@@ -1,0 +1,110 @@
+leak_audit.py at commit 4326521 (plus uncommitted changes, if any); module optimized=True; default loader (main.load_world, real units off), first 100 rows, satellite seed = world index
+
+   data fingerprint data/simulated/worlds: sha256 of world files f346e506f8e1e202
+
+== simulated (/mnt/c/Users/anton/Documents/Projects/GeneticAlgorithm/data/simulated/worlds)
+   150 worlds, first 100 rows each: 2813 tasks (2616 completed, 197 rejected; statuses {'Completed': 2616, 'Rejected': 197}); 1379 satellites (1281 with a completed row, 98 without); worlds with both kinds of task 106, of satellite 96
+   input                     pooled AUC   per world: median [Q1, Q3]   worlds   worlds AUC>0.5 / =0.5 / <0.5
+   job.arrivalTime           0.507        0.500 [0.330, 0.702]        106      51/5/50
+   job.ram                   0.396        0.362 [0.236, 0.537]        106      31/5/70
+   job.disk                  0.394        0.330 [0.033, 0.674]        106      33/4/69
+   job.imageSize             0.308        0.197 [0.025, 0.465]        106      21/4/81
+   job.executionTime         0.701        0.768 [0.576, 0.906]        106      85/1/20
+   job.transferTime          0.817        0.944 [0.594, 1.000]        106      106/0/0
+   job.numberOfHops          0.952        0.970 [0.932, 1.000]        106      106/0/0
+   pair.transferEstimate     0.290        0.197 [0.025, 0.465]        106      21/4/81
+   (logged Execution time)   0.755        0.785 [0.595, 1.000]        106      87/0/19
+   sat.elevationAngle        0.000        0.000 [0.000, 0.000]         96      0/0/96
+   sat.latency               0.978        1.000 [1.000, 1.000]         96      96/0/0
+   sat.bandwidth             0.081        0.000 [0.000, 0.000]         96      3/0/93
+   sat.cpuCapacity           0.238        0.155 [0.000, 0.375]         96      11/4/81
+   sat.networkCapacity       0.079        0.000 [0.000, 0.000]         96      5/1/90
+   sat.remainingEnergy       0.876        1.000 [0.825, 1.000]         96      89/0/7
+   sat.loadRatio             0.500        0.500 [0.500, 0.500]         96      0/96/0
+   sat.completedTasks        0.500        0.500 [0.500, 0.500]         96      0/96/0
+   sat.cpuBusyUntil          0.500        0.500 [0.500, 0.500]         96      0/96/0
+   sat.networkBusyUntil      0.500        0.500 [0.500, 0.500]         96      0/96/0
+   sat.energyReserved        0.500        0.500 [0.500, 0.500]         96      0/96/0
+   markers on the loaded values:
+     job.ram at its type's midpoint (3.5, 8, 12): 197/197 rejected, 161/2616 completed
+     job.transferTime at the bottom of its range (1): 197/197 rejected, 959/2616 completed
+     job.numberOfHops = 1: 197/197 rejected, 252/2616 completed
+     sat.elevationAngle = 45.0: 98/98 satellites without a completed row, 0/1281 with one
+     satellite inputs with one value in every world: sat.loadRatio = 0, sat.completedTasks = 0, sat.cpuBusyUntil = 0, sat.networkBusyUntil = 0, sat.energyReserved = 0
+     rows with status 'In Queue': 0
+   construction checks (SIMULATOR/simulation.py TaskAssignment, SIMULATOR/main.py log writer):
+     run 0: Energy_CPU / rebuilt demand on 501 completed rows: min 6363.68, max 6363.68 (relative spread 1.49e-11)
+     run 1: Energy_CPU / rebuilt demand on 531 completed rows: min 5013.88, max 5013.88 (relative spread 9.00e-12)
+     run 2: Energy_CPU / rebuilt demand on 514 completed rows: min 289.572, max 289.572 (relative spread 1.10e-11)
+     run 3: Energy_CPU / rebuilt demand on 538 completed rows: min 5681.57, max 5681.57 (relative spread 9.97e-12)
+     run 4: Energy_CPU / rebuilt demand on 532 completed rows: min 2587.38, max 2587.38 (relative spread 1.01e-11)
+     completed rows, logged execution time minus demand (queue wait + downlink/NET): median 0.001566 s [Q1 0.0008695, Q3 0.002326]; as a share of the logged value median 0.013 [0.003, 0.042]
+     demand median: completed 0.1411 s, rejected 0.008603 s; logged execution time median: completed 0.1445 s, rejected 0.008603 s
+     AUC of the rebuilt demand (known on arrival): pooled 0.752, per world median 0.776 [0.578, 1.000] over 106 worlds
+     rejected rows whose server also has completed rows in the run (audited rows): 197 of 197; of these, battery <= every battery the server logs on its completed rows: 197
+     logged battery median: completed rows 96880.1 J, rejected rows 90823.4 J
+     mean logged battery per satellite and world (what sat.remainingEnergy rescales): median 96239.2 J with a completed row, 90642.8 J without
+   counterfactuals (no GP run; values only):
+     (E) Execution time := CPU demand: job.executionTime changes for 171 of 2813 jobs; AUC pooled 0.696, per world median 0.755 [0.568, 0.900] over 106 worlds
+     CPU_Intensive: 982 completed, 5 rejected; within-type pooled AUC of the demand 0.999, of the logged image size 0.375; median demand 0.337 s completed, 0.0007261 s rejected
+     CPU_and_Data_Intensive: 612 completed, 103 rejected; within-type pooled AUC of the demand 0.748, of the logged image size 0.066; median demand 0.3774 s completed, 0.1586 s rejected
+     Generic_Service: 1022 completed, 89 rejected; within-type pooled AUC of the demand 0.996, of the logged image size 0.510; median demand 0.0358 s completed, 0.002317 s rejected
+     slack 0.1 (d_cpu + size/2150) of the simulator's deadline: median 14.2 ms completed, 1.69 ms rejected; AUC 0.676
+     CPU_Intensive: best-case margin of the filter < 0 for 0/5 rejected, 0/982 completed; median 0.0696 ms rejected, 33.7 ms completed
+     CPU_and_Data_Intensive: best-case margin of the filter < 0 for 88/103 rejected, 0/612 completed; median -17.8 ms rejected, 32.6 ms completed
+     Generic_Service: best-case margin of the filter < 0 for 1/89 rejected, 0/1022 completed; median 0.225 ms rejected, 3.57 ms completed
+     (B) battery at the window's start, rebuilt from earlier completions (492 satellites with none get the initial 100000 J): AUC with vs without a completed row pooled 0.466, per world median 0.333 [0.167, 0.750] over 96 worlds; median 99424.5 J with, 99629.7 J without
+       fall-back (no earlier completion) for 45 of the satellites without a completed row and 447 of those with one; worlds with exactly one satellite without a completed row: 94 of 96
+       satellites with an earlier completion only: AUC pooled 0.560 (834 with, 53 without), per world median 0.500 [0.000, 0.908] over 51 worlds
+   hand-written rules, mean C over 150 worlds (O as logged; E execution time := demand; B battery := window start; T every transfer time := 0, the rejected-row value, so every job loads the same transfer time; EBT all three):
+     rule                        O        E        B        T        EBT      B-O (worlds +/0/-)
+     FCFS (first-fit)            0.7439  0.7406  0.7188  0.6407  0.6058  -0.0251 (30/58/62)
+     Shortest job first          0.7338  0.7338  0.7045  0.6486  0.6086  -0.0293 (32/51/67)
+     Least-loaded satellite      0.7365  0.7349  0.7098  0.6410  0.6053  -0.0268 (32/50/68)
+     Most energy left            0.7148  0.7124  0.6935  0.6337  0.6056  -0.0214 (29/58/63)
+     Shortest execution first    0.7405  0.7402  0.7079  0.6486  0.6086  -0.0327 (28/51/71)
+     mean R / mean E over the worlds (R averages the scheduled tasks only):
+     rule                                      O                E                B                T              EBT
+     FCFS (first-fit)             20.00 /  142.9   19.99 /  142.3   19.65 /  135.5   20.55 /  143.1   20.09 /  133.4
+     Shortest job first           17.95 /  128.1   17.96 /  128.3   17.78 /  119.1   18.10 /  131.3   17.64 /  120.4
+     Least-loaded satellite       18.15 /  136.4   18.15 /  136.4   17.98 /  130.4   19.75 /  140.0   19.51 /  131.5
+     Most energy left             17.68 /  128.4   17.68 /  128.3   17.61 /  122.3   19.41 /  135.6   19.12 /  127.7
+     Shortest execution first     18.27 /  130.8   18.26 /  131.0   17.99 /  120.5   18.10 /  131.3   17.64 /  120.4
+     order O : FCFS (first-fit) > Shortest execution first > Least-loaded satellite > Shortest job first > Most energy left
+     order E : FCFS (first-fit) > Shortest execution first > Least-loaded satellite > Shortest job first > Most energy left
+     order B : FCFS (first-fit) > Least-loaded satellite > Shortest execution first > Shortest job first > Most energy left
+     order T : Shortest job first > Shortest execution first > Least-loaded satellite > FCFS (first-fit) > Most energy left
+     order EBT: Shortest job first > Shortest execution first > FCFS (first-fit) > Most energy left > Least-loaded satellite
+
+   data fingerprint data/realistic/worlds: sha256 of world files 7e7596abe9abe673
+
+== realistic, reference only (never pooled) (/mnt/c/Users/anton/Documents/Projects/GeneticAlgorithm/data/realistic/worlds)
+   150 worlds, first 100 rows each: 14359 tasks (10326 completed, 4033 rejected; statuses {'Completed': 10326, 'Rejected': 4033}); 1484 satellites (1194 with a completed row, 290 without); worlds with both kinds of task 150, of satellite 137
+   input                     pooled AUC   per world: median [Q1, Q3]   worlds   worlds AUC>0.5 / =0.5 / <0.5
+   job.arrivalTime           0.492        0.468 [0.408, 0.563]        150      61/0/89
+   job.ram                   0.364        0.360 [0.283, 0.455]        150      18/0/132
+   job.disk                  0.458        0.430 [0.325, 0.532]        150      52/0/98
+   job.imageSize             0.439        0.406 [0.315, 0.470]        150      25/0/125
+   job.executionTime         0.555        0.634 [0.487, 0.739]        150      106/0/44
+   job.transferTime          0.645        0.550 [0.524, 0.907]        150      150/0/0
+   job.numberOfHops          0.813        0.816 [0.728, 0.891]        150      139/11/0
+   pair.transferEstimate     0.449        0.406 [0.315, 0.470]        150      25/0/125
+   (logged Execution time)   0.577        0.660 [0.512, 0.783]        150      114/0/36
+   sat.elevationAngle        0.000        0.000 [0.000, 0.000]        137      0/0/137
+   sat.latency               0.993        1.000 [1.000, 1.000]        137      137/0/0
+   sat.bandwidth             0.035        0.000 [0.000, 0.000]        137      1/0/136
+   sat.cpuCapacity           0.337        0.250 [0.071, 0.458]        137      24/7/106
+   sat.networkCapacity       0.054        0.000 [0.000, 0.000]        137      0/0/137
+   sat.remainingEnergy       0.855        1.000 [0.733, 1.000]        137      118/6/13
+   sat.loadRatio             0.500        0.500 [0.500, 0.500]        137      0/137/0
+   sat.completedTasks        0.500        0.500 [0.500, 0.500]        137      0/137/0
+   sat.cpuBusyUntil          0.500        0.500 [0.500, 0.500]        137      0/137/0
+   sat.networkBusyUntil      0.500        0.500 [0.500, 0.500]        137      0/137/0
+   sat.energyReserved        0.500        0.500 [0.500, 0.500]        137      0/137/0
+   markers on the loaded values:
+     job.ram at its type's midpoint (3.5, 8, 12): 4033/4033 rejected, 2592/10326 completed
+     job.transferTime at the bottom of its range (1): 4033/4033 rejected, 7340/10326 completed
+     job.numberOfHops = 1: 4033/4033 rejected, 3862/10326 completed
+     sat.elevationAngle = 45.0: 290/290 satellites without a completed row, 0/1194 with one
+     satellite inputs with one value in every world: sat.loadRatio = 0, sat.completedTasks = 0, sat.cpuBusyUntil = 0, sat.networkBusyUntil = 0, sat.energyReserved = 0
+     rows with status 'In Queue': 0
