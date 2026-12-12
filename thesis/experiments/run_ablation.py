@@ -147,6 +147,24 @@ CONFIGS = {
                                            "sat.networkCapacity", "sat.cpuCapacity",
                                            "sat.loadRatio", "job.executionTime",
                                            "sat.remainingEnergy")),
+    # noprofile trained with the fixed-bound fitness (added 2026-12-11,
+    # results_fixed_confirm/README.md, literature_notes.md section 23; heuristic
+    # choice either way): option (b), the default weights, and option (c),
+    # without the energy term, as chosen for the online decoder (section 19).
+    # Neither is monotone in C (method.tex, eq:ffix-c).  Fixed bounds for time
+    # and energy in this setting: [icdcs_sc]; [marler2004survey] surveys
+    # weighted-sum methods (metadata only, the passage was not checked).
+    "noprofile_fixed": dict(dropTerminals=("job.numberOfHops", "job.transferTime", "job.ram",
+                                           "sat.elevationAngle", "sat.latency", "sat.bandwidth",
+                                           "sat.networkCapacity", "sat.cpuCapacity",
+                                           "sat.loadRatio"),
+                            fixedBounds=True),
+    "noprofile_fixed_noenergy": dict(dropTerminals=("job.numberOfHops", "job.transferTime",
+                                                    "job.ram", "sat.elevationAngle",
+                                                    "sat.latency", "sat.bandwidth",
+                                                    "sat.networkCapacity", "sat.cpuCapacity",
+                                                    "sat.loadRatio"),
+                                     fixedBounds=True, weights=(0.60, 0.25, 0.0)),
     # The estimated transfer model (added 2026-12-11): main.py's
     # --estimated-transfer with its default inputs.  It changes the decoder, so
     # C here and C of the logged-model configurations are not the same quantity.
@@ -229,6 +247,11 @@ def train_one(args):
     drop = opts.pop("dropTerminals", ())
     estimated = opts.pop("estimatedTransfer", False)
     online = opts.pop("onlineDecoder", False)
+    # Opt-in, set by a driver (results_fixed_confirm/run_fixed.py): {label:
+    # weights} of fixed-bound filters to try on the final population (below).
+    picks = opts.pop("counterfactualPicks", None)
+    if picks is not None and k != 1:
+        raise ValueError("counterfactualPicks needs worldsPerEval = 1")
     if not estimated:
         # The estimate exists only for the estimated model.  Being the last
         # registry entry, leaving it out keeps every earlier run reproducible.
@@ -298,11 +321,18 @@ def train_one(args):
     if online:
         other.onlineDecoder = True
     C2, R2, E2 = rx.mean_metrics(other, P[i], _TEST)
+    seconds = time.time() - t0            # before the opt-in picks below, so it stays comparable
+    if picks is not None:
+        extra["counterfactual"] = _counterfactual_picks(
+            P, i, top, fe, _TRAIN, _TEST, picks,
+            last=_TRAIN[((GENS - 1) // SWITCH) % len(_TRAIN)],
+            evaluator_options=dict(trackBusyUntil=track, earliestFreeTieBreak=tiebreak,
+                                   estimatedTransfer=estimated, onlineDecoder=online))
     return dict(config=name, seed=seed, split=split["split"], fold=split["fold"],
                 train_runs=split["train_runs"], n_test=len(_TEST), C=C, R=R, E=E,
                 size=P[i].tree.size(),
                 excluded=len(excluded), diversity=ga.structuralDiversity(),
-                tree=rx.tostr(P[i].tree), seconds=time.time() - t0,
+                tree=rx.tostr(P[i].tree), seconds=seconds,
                 estimated=estimated, online=online, real_units=rx.real_units_on(),
                 fixed_bounds=bool(fixed), weights=list(weights) if weights else [0.60, 0.25, 0.15],
                 link_delay_s=os.environ.get(rx.LINK_DELAY_ENV),      # None: per pair if the data has geometry
@@ -310,6 +340,52 @@ def train_one(args):
                 # which satellites a real-units world has (literature_notes.md section 22)
                 satellites=(os.environ.get(rx.SATELLITES_ENV) or "named") if rx.real_units_on() else None,
                 C_other=C2, R_other=R2, E_other=E2, **extra)
+
+
+def _counterfactual_picks(P, i, top, fe, train, test, picks, last, evaluator_options):
+    """Which rule other final selections return from the SAME final population
+    (results_fixed_confirm/README.md, "Was it the evolution or the final filter?").
+
+    Every pick uses the run's own last step, the best mean training completion
+    (then response; ties by index), over a different candidate set:
+      whole           all individuals, no top-K filter;
+      fixed_<label>   the top-K by the fixed-bound fitness with <label>'s
+                      weights on the LAST training world (what a fixed-bound
+                      run's filter computes at its last generation).
+    Extra fields only, computed after everything the row already holds: the
+    fixed-bound evaluations overwrite the individuals' .fitness, which nothing
+    reads afterwards.  The trees are also stored losslessly (formula_io JSON),
+    so that results_fixed_confirm/score_rules.py can rebuild them; the row's
+    "tree" prints a constant as "c".
+    """
+    import formula_io                                              # noqa: E402
+    names = [t.name for t in rx.REG]
+    train_m = [rx.mean_metrics(fe, P[j], train) for j in range(len(P))]
+
+    def pick(cands):
+        return min((-train_m[j][0], train_m[j][1], j) for j in cands)[2]
+
+    def scored(j):
+        c, r, e = rx.mean_metrics(fe, P[j], test)
+        return dict(C=c, R=r, E=e, C_train=train_m[j][0], index=j, tree=rx.tostr(P[j].tree),
+                    tree_json=formula_io.from_node(P[j].tree, names))
+
+    # The run's own pick, recomputed the same way: a check of this function.
+    if pick(top) != i:
+        raise AssertionError("counterfactual pick of the run's own top-K differs from its pick")
+    # top_k: the candidate set of each pick, so that a fixed-bound arm's filter by its
+    # own weights can be checked to be its own filter as a set, not only by the pick.
+    out = dict(selected=dict(scored(i), top_k=sorted(top)), whole=scored(pick(range(len(P)))))
+    for label, w in picks.items():
+        f2 = FitnessEvaluator(rx.REG)
+        for key, value in evaluator_options.items():
+            setattr(f2, key, value)
+        f2.fixedBounds = True
+        f2.weightJobs, f2.weightTime, f2.weightEnergy = w
+        f2.evaluate(P, last)
+        top2 = sorted(range(len(P)), key=lambda j: -P[j].fitness)[:rx.TOP_K]
+        out["fixed_" + label] = dict(scored(pick(top2)), weights=list(w), top_k=sorted(top2))
+    return out
 
 
 def mann_whitney_p(a, b):

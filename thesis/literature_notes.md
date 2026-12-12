@@ -1135,3 +1135,50 @@ Same order of the rules on both sets (best minus worst 0.0203 and 0.0197); media
 **Third review (2026-12-11).** A review of the corrections confirmed every number above against regenerated outputs and an independent recomputation from the CSV files, and that "named" instances are unchanged by the run-aware readers. It found: a sentence in the thesis and the guide that equated the emptied arm with the named set instead of the control (corrected); stored outputs that did not say which satellite set they were computed on (each now begins with command, commit, data fingerprint and set; the scripts about the default set pin it); a reader that took the sample in force at the first arrival as a multiple of 2 s where the geometry reads it from the file (now read from the file; no effect on this data, whose runs start on even seconds); 20 requests in service at the end of a run that the texts did not count; that the emptied arm cannot fail (now called a check; an arm that refills only the drained satellites was added); and that the paper has a second condition (paragraph above). A world whose window crosses the start of a run, and files in which two runs start at the same time, are now refused.
 
 **Status.** Audit done: inputs kept; satellite set "dome" available as an opt-in (heuristic choice), default unchanged. **Not covered:** the original log (`data/worlds` is absent); a GP run on the dome set; option (c); the cause of the elevation association; intervals for the AUCs; the access-point choice, taken as given; decoder figures for rules other than "most energy left"; a search for a rule that exploits a leak.
+
+## 23. Which fitness for the default decoder: population-relative or fixed-bound (2026-12-11)
+
+**Question.** With the default inputs (`noprofile`) and the batch decoder, should the GP be trained with the population-relative fitness (the default) or with the fixed-bound fitness (`--fixed-bounds`, opt-in since 2026-11-14)? If fixed-bound, with or without the energy term?
+
+**Options considered.**
+- (a) **Keep the population-relative fitness**: 0.60 C − 0.25 R̂ − 0.15 Ê, with min–max over the population (`method.tex`). It is a weighted sum. That a weighted sum reaches only the convex part of a Pareto front is cited to `das1997weighted` (section 7: metadata checked, **not re-read**, cited only for that standard result). Its two weaknesses (R over scheduled tasks only; min–max stretching) are this work's own observation (`method.tex`, Section "Fixed-bound fitness"), not from a paper.
+- (b) **Fixed-bound fitness, same weights** (0.60, 0.25, 0.15). Sources:
+  - dividing each objective by fixed bounds of its range: `marler2004survey`, **metadata only** (section 8). That this is "the standard transformation" is this work's statement, recalled and not read, so the paper is cited only for its subject until the passage is checked;
+  - fixed bounds for time and energy in this setting: `icdcs_sc`, read through `magliarisi2026thesis` ch. 6;
+  - the charge on unscheduled tasks: the problem class of scheduling with rejection, `shabtay2013rejection`, **metadata only**;
+  - the bounds themselves: derived here (`method.tex`, Proposition 1).
+
+  **Property, corrected 2026-12-12 after the second plan review:** f_fix is not monotone in C (`method.tex` eq:ffix-c: the coefficient of C lies in [w_C, w_C + w_R], and the energy term subtracts). A first version of this note said that the energy term "rewards leaving long tasks unscheduled", from the change in f_fix when one task is added as the last task of a satellite. That comparison never occurs: the batch decoder commits while any feasible pair is left, so its schedules are maximal and differ in which tasks they hold, not by one task. Measured instead on decoder schedules of random initial populations on `data/realistic` (`results_fixed_confirm/energy_term.py`, 5 seeds, 15 worlds, exploratory): with the default weights f_fix orders a median 2.6% of the pairs of rules with different C against C (max 18%); without the energy term 0.3% (max 12%). On those random initial populations the two rank rules almost alike (Spearman median 0.97, min 0.70; top-20 overlap median 19, min 12 of 20). This says nothing about evolved populations: arms that share an initial population diverge as soon as their fitnesses rank one generation differently (plan, "Pairing").
+- (c) **Fixed-bound without the energy term** (0.60, 0.25, 0), as chosen for the online decoder (section 19). It orders fewer pairs of rules against C than (b) (above), but it is not monotone in C either. The cost: energy is no longer an objective, only a constraint and a reported quantity. That is a modelling change.
+- (d) **Keep (a) for evolution, change only the final selection**: drop the top-20 filter, or filter by f_fix. This is suggested by the probe of section 20, which located the loss of SEF in that filter (post hoc, SEF inserted). It is the cheapest change. The plan measures it descriptively, from the same runs.
+- (e) **C alone.** Under the online decoder most rules tie on it within a world (section 19). Not tested here.
+
+**What supports the choice.** The literature is silent on this exact choice, and the evidence is this work's own:
+- None of the GP hyper-heuristic papers read optimises a weighted sum of C, response time and energy.
+- `magliarisi2026thesis` §6.3.2 warns against weighting non-homogeneous metrics (section 19).
+- The one earlier training run with (b): `results_ablation_realistic`, 2026-11-20, section 11. It used the full (leaking) terminal set, the `first20` split and 10 seeds. Test C was higher than (a) in 10 of 10 seeds, by a mean of +0.0154 (sd 0.0058).
+- The exploratory probes of section 20.
+- The maths above.
+
+**Scope of the criterion.** The criterion is "does the fitness reward a schedule for leaving a task out?". It was applied to every term of every option:
+- the time term of (b) and (c): no reward for an unscheduled task (Property 2 of `method.tex`), but a schedule with more tasks and a much larger mean response can still score lower (eq:ffix-c);
+- the energy term of (b): it can rank a maximal schedule with fewer tasks above one with more, if the latter spends more energy (eq:ffix-c; measured above);
+- the cost terms of (a): R̂ is a mean over scheduled tasks (weakness (i)) and Ê is a sum over them, so both can reward it;
+- C: never rewards it.
+
+**Experiment.** Plan with its code, not run: `thesis/experiments/results_fixed_confirm/README.md`. Arm P is (a); the fixed-bound arms are (b) and (c) (the user's choice, below). It uses the 20 confirmatory datasets, folds over runs and 5 seeds per dataset. The primary analysis is the exact signed-rank test on test C over 20 dataset blocks, with the decision table fixed in the plan. (d) is measured descriptively from the same runs.
+
+**Reading.** None yet.
+
+**Decision.** Arms (2026-12-11, the user's): train (a), (b) and (c), 5 seeds per dataset. Revised 2026-12-12 by the user after the energy argument was withdrawn, to keep a single test with its full power (the initial-population similarity of (b) and (c) is not evidence that the trained arms are equivalent): one primary test, (b) against (a); (c) against (a) and (b) against (c) descriptive; the test is on C only and cannot by itself justify a new default (R on common tasks and E are reported for that decision). The default fitness is unchanged.
+
+**Status.** Either way, a heuristic choice: there is no direct support in the GP scheduling literature read.
+
+**Validity caveat (2026-12-12, review of draft 4).** `job.executionTime` and `sat.remainingEnergy` stay readable and still carry the original run's outcome (section 20). The rule the plan expects a C-heavier fitness to let through, shortest execution first, reads `job.executionTime`. A C win of (b) therefore cannot separate the fitness from a better use of that leak; the plan reports the winners' C split by whether they read it, descriptively.
+
+**Not covered.**
+- The weights themselves.
+- A lexicographic fitness (`magliarisi2026thesis` §6.3.2, mentioned in `fitness_evaluator.h`).
+- (e).
+- Checking the `marler2004survey` passage.
+- Any of this on `data/worlds`, under the online decoder, or with real units.

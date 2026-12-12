@@ -468,7 +468,9 @@ $\mathcal{C}$. On the tasks both rules schedule, $-e_j$ has the lower mean respo
 time in all 20 seeds. It schedules more and shorter tasks, and its higher $\bar{R}$ comes from the
 extra tasks, which finish late. This fits the cause of weakness~(i) of Section~\ref{sec:fixed}, a
 mean over scheduled tasks only, though not its stated example. The fixed-bound fitness, close to
-monotone in $\mathcal{C}$ here, ranks $-e_j$ 1st to 5th in the population. Only in the 7 seeds where
+monotone in $\mathcal{C}$ here, ranks $-e_j$ 1st to 5th in the population by its mean over the
+20 training worlds (post hoc, with $-e_j$ inserted; not the one-world filter a fixed-bound run
+uses). Only in the 7 seeds where
 a rule behaving like $-e_j$ was already in the final population can the search itself be cleared.
 Whether training with the fixed-bound fitness on the \texttt{noprofile} inputs does better is not
 shown; the existing configuration \texttt{fixed} uses the full terminal set, including the leaking
@@ -848,11 +850,15 @@ tables, and most energy left stays ahead of fastest link in each draw.
         (Section~\ref{sec:depthaware}) and contributes to the loss of diversity. The depth-aware
         operators have not been evaluated (configurations \texttt{depth*} of \texttt{run\_ablation.py}).
   \item All results use the population-relative fitness. The fixed-bound fitness of
-        Section~\ref{sec:fixed}, designed to remove the misalignment discussed above, has not
-        been used for training yet (configurations \texttt{fixed} and \texttt{fixed+clones+worlds3} of
-        \texttt{run\_ablation.py}). A probe of the final populations
+        Section~\ref{sec:fixed}, designed to remove the misalignment discussed above, has been
+        used for training once, on generated data with the full terminal set, leaking inputs
+        included: all 10 of its selected rules read \texttt{job.transferTime} or
+        \texttt{job.numberOfHops} (configuration \texttt{fixed} of \texttt{run\_ablation.py},
+        \texttt{results\_ablation\_realistic}, 10 seeds, one training and one test set): its
+        test completion ratio was higher than the default's in 10 of 10 seeds, evidence at the
+        level of seeds only. It is not monotone in $C$ (Equation~\eqref{eq:ffix-c}). A probe of the final populations
         (Section~\ref{sec:exp-noprofile}) found that the top-20 filter by the population-relative
         fitness keeps out the fixed rule $-e_j$, whose completion ratio is higher than every selected
         rule's, on most choices of the last training world, while the fixed-bound fitness ranks it
-        near the top. A fixed-bound run on the \texttt{noprofile} inputs has not been defined yet.
+        near the top by its mean over the training worlds (post hoc, $-e_j$ inserted). A fixed-bound run on the \texttt{noprofile} inputs is planned (\texttt{results\_fixed\_confirm}), not run.
 \end{itemize}

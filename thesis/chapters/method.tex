@@ -651,9 +651,10 @@ realistic difference in $C$. Moreover $f_i$ depends on the other individuals, so
 its values cannot be compared between generations.
 
 The optional \emph{fixed-bound} fitness replaces the population statistics by
-bounds that depend on the world only. This is the standard normalisation for
-weighted sums, where each objective is divided by the distance between a lower
-and an upper bound of its range \citep{marler2004survey}, and it is how
+bounds that depend on the world only. Dividing each objective by the distance
+between a lower and an upper bound of its range is a common way to make the
+terms of a weighted sum comparable (our statement; \citet{marler2004survey}
+survey weighted-sum and other multi-objective methods), and it is how
 \citet{icdcs_sc} combine time and energy in the same setting (time over the
 largest response, energy over the battery). Tasks that are not scheduled are
 charged a fixed penalty that is added to the time criterion, as in scheduling
@@ -727,10 +728,36 @@ world, and $\tilde{\mathcal{E}}_i=\sum_w\mathcal{E}_{i,w}/\sum_w\mathcal{E}^{\ma
   \item \emph{Range.} By Proposition~1, $\tilde R_i,\tilde{\mathcal{E}}_i\in[0,1]$,
         so $f^{\mathrm{fix}}_i\in[-(w_R+w_E),\,w_C]$. The empty schedule has
         $\tilde R=1$, the worst value, without a special case.
-  \item \emph{No reward for dropping tasks.} A scheduled task costs
+  \item \emph{No reward for dropping tasks in the time term.} A scheduled task costs
         $(c_j-a_j)/R^{\max}\le1$ in \eqref{eq:Rtilde}, an unscheduled one costs
         $1$. Equivalently, for a fixed mean response $R_i$, $\tilde R_i$
-        decreases when $C_i$ grows. This removes weakness~(i).
+        decreases when $C_i$ grows. This removes weakness~(i) \emph{in the time
+        term}. It does not make $f^{\mathrm{fix}}$ monotone in $C$. The batch
+        decoder commits pairs while any feasible pair is left, so every schedule
+        it builds is maximal provided every score is finite (a pair scored NaN
+        or $-\infty$ never beats the initial $-\infty$ of the strict comparison):
+        a task it leaves out fits on no satellite. Two trees therefore differ in
+        which tasks they schedule and where, never by one added task. On one
+        world, by \eqref{eq:Rtilde},
+        \begin{equation}
+          f^{\mathrm{fix}}_i=-w_R+C_i\Bigl(w_C+w_R\bigl(1-R_i/R^{\max}\bigr)\Bigr)
+                             -w_E\,\tilde{\mathcal{E}}_i ,
+          \label{eq:ffix-c}
+        \end{equation}
+        whose coefficient of $C_i$ lies in $[w_C,\,w_C+w_R]$. So a schedule
+        that completes more tasks can still score lower: through a much
+        larger mean response, or, when $w_E>0$, through more energy. With
+        $w_E=0$ a schedule $B$ is certainly preferred to $A$ when
+        $C_B\,w_C>C_A\,(w_C+w_R)$, i.e.\ when it completes more than
+        $(w_C+w_R)/w_C\approx1.42$ times as many tasks. How often each happens
+        on decoder schedules was measured, not derived. On random initial
+        populations on \texttt{data/realistic} (\texttt{results\_fixed\_confirm/energy\_term.py},
+        5 seeds, 15 worlds, exploratory), with the default weights,
+        $f^{\mathrm{fix}}$ orders a median of $2.6\%$ of the pairs of rules
+        with different $C$ against $C$ (at most $18\%$). Without the energy
+        term the median is $0.3\%$ (at most $12\%$). The energy term varies
+        over a population about a fifth as much as the completion term
+        (population standard deviation $0.0039$ against $0.0218$).
   \item \emph{Independence of the population.} $f^{\mathrm{fix}}_i$ is a function
         of tree $i$ and of the worlds only. Hence the order of two individuals
         cannot be changed by a third one. Under the population-relative fitness

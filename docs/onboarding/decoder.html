@@ -185,8 +185,8 @@ $$ f_i^{\text{fix}} \;=\; w_C\, C_i \;-\; w_R\, \tilde R_i \;-\; w_E\, \tilde{\m
 </table></div>
 <p><strong>Now A beats B.</strong> B's jobs are faster, but half of its jobs are missing and each missing job costs a full unit, so its response term (0.700) is worse than A's (0.683). The numbers also stay the same if a fourth individual joins the population, which is not true of the table above.</p>
 <p>How \(R^{\max}\) and \(\mathcal{E}^{\max}\) are computed, why they are valid bounds, and the sources are on the <a href="theory.html#fixed-bounds">theory page</a>. The code is <code>detail::computeWorldBounds</code> in <a href="../../include/scheduler/fitness_evaluator.h"><code>fitness_evaluator.h</code></a>; from Python, <code>FitnessEvaluator.world_bounds(snapshot)</code> returns the pair.</p>
-<div class="callout warn"><span class="callout-title">Off by default, and not yet measured</span>
-<p>All thesis results use the population-relative fitness. The fixed-bound fitness has proven properties (see theory) and unit tests, but nobody has yet run it on the held-out worlds. Do not write that it "works better" until the ablation has been run (<a href="results.html#ablation">results</a>).</p></div>
+<div class="callout warn"><span class="callout-title">Off by default, and measured only once</span>
+<p>All thesis results use the population-relative fitness. The fixed-bound fitness has proven properties (see theory) and unit tests. It was trained once, on generated data with the full input set (leaking inputs included: every one of its ten winning formulas reads one), where it completed more jobs than the default in 10 of 10 seeds. It is not monotone in the number of completed jobs (theory). A confirmatory run on the default inputs is planned, not run. Do not write that it "works better" in general (<a href="results.html#ablation">results</a>).</p></div>
 
 <h2 id="many">6. Several worlds at once</h2>
 <p><code>evaluate_many(population, snapshots)</code> decodes each individual on every world and <strong>pools</strong> the raw sums before normalising:</p>

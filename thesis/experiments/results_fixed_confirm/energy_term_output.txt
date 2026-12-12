@@ -1,0 +1,10 @@
+# 2026-12-12T00:06:55Z commit 95ecf02b0a1f0de5931bec889cd1463b8c6fee48 (uncommitted tree); energy_term.py sha256 3722b175f6126cc9; module 6043327b59c9
+75 (seed, world) pairs: seeds [0, 1, 2, 3, 4], worlds [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140] of data/realistic/worlds; random initial noprofile populations of 100
+                                              min      median   max
+  population sd of 0.60 C                      0.0087   0.0218   0.0385
+  population sd of 0.15 E/Emax                 0.0024   0.0039   0.0068
+  median E/Emax in the population              0.8479   0.8808   0.9409
+  Spearman rho, Fb against Fc                  0.6954   0.9724   0.9997
+  top-20 overlap, Fb and Fc                   12.0000  19.0000  20.0000
+  Fb: share of pairs ordered against C         0.0029   0.0262   0.1784
+  Fc: share of pairs ordered against C         0.0000   0.0029   0.1158

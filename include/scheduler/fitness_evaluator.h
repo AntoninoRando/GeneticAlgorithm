@@ -128,8 +128,9 @@ using namespace std;
 //
 //    Sources.  (1) Normalising each objective by fixed lower/upper bounds
 //    (utopia value and maximum) so that the weights compare like with like is
-//    the standard transformation for weighted sums (Marler & Arora 2004,
-//    marler2004survey), and it is what icdcs_sc does in this very setting
+//    a common transformation for weighted sums (this work's statement;
+//    marler2004survey surveys such methods, the passage was not checked), and
+//    it is what icdcs_sc does in this very setting
 //    (energy over the maximum battery, time over the largest response).
 //    (2) Charging a job that is NOT scheduled a fixed penalty, added to the
 //    time criterion of the scheduled ones, is the objective of "scheduling
@@ -143,9 +144,16 @@ using namespace std;
 //    depends on the other individuals, so it is comparable across generations
 //    and the best fitness cannot decrease under elitism while the worlds stay
 //    the same; and r_j <= Rmax for every schedule the decoder can produce, so
-//    leaving a job unscheduled is never cheaper than scheduling it.
-//    NOT YET MEASURED on the held-out worlds: default stays off until the
-//    ablation (thesis/experiments/run_ablation.py, configs "fixed*") is run.
+//    in the TIME term leaving a job unscheduled is never cheaper than
+//    scheduling it.  The fitness is still not monotone in C: the decoder only
+//    builds maximal schedules, and between two of them the one completing
+//    more jobs can score lower through a much larger mean response or, with
+//    w_energy > 0, more energy (method.tex, eq:ffix-c; measured on
+//    data/realistic in results_fixed_confirm/energy_term.py).
+//    Measured once, on generated data with the full terminal set
+//    (thesis/experiments/results_ablation_realistic, 10 seeds): higher test C
+//    than the default.  Default stays off; a confirmatory run on the default
+//    inputs is planned in thesis/experiments/results_fixed_confirm/README.md.
 //
 //  * Tie-break (opt-in, FitnessEvaluator::earliestFreeTieBreak).  The decoder
 //    is an argmax over (job, satellite) pairs, and a tree that does not look at
