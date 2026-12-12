@@ -403,8 +403,10 @@ to four decimals.
   them the two ends of the window. A request's candidates are still the neighbours of the
   access point the logged run chose.
 - *Provenance.* Each stored output begins with its command, the commit, a fingerprint of the
-  data and the satellite set. The code of this change was not committed when the outputs were
-  written ("+ uncommitted changes"), so they cannot be tied to a commit yet. The scripts about
+  data and the satellite set. The outputs stored here (and `posthoc.txt`, `posthoc_constant.txt`
+  of `results_online_realistic/`) were regenerated on a clean checkout of commit 3b62380 with a
+  module built from it; apart from that line they are identical to those written before the
+  commit. The scripts about
   the default set (`leak_audit.py`, `leak_audit_causes.py`, `diagnostic.py`, and `headroom.py`
   and `random_search.py` of `results_online_fitness_realistic/`) now set the satellite set to
   "named" themselves, so an exported `GA_SATELLITES` cannot change what they measure.

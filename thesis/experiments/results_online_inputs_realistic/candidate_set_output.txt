@@ -1,5 +1,5 @@
 python3 thesis/experiments/results_online_inputs_realistic/candidate_set.py
-Code: commit 34bd557 + uncommitted changes. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff. Satellites of a world: named and dome, each labelled below; link-rate seed of world i: 1000 + i.
+Code: commit 3b62380. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff. Satellites of a world: named and dome, each labelled below; link-rate seed of world i: 1000 + i.
 GENERATED data, real units, online decoder, estimated transfer; 150 worlds from 5 runs, 14359 jobs. Two problems, not two methods.
 
 == 1. The instances ==

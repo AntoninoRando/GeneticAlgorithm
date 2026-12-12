@@ -1,5 +1,5 @@
 python3 thesis/experiments/results_online_inputs_realistic/leak_audit_causes.py
-Code: commit 34bd557 + uncommitted changes. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff. Satellites of a world: named.
+Code: commit 3b62380. Data fingerprint (sha256 of manifest.json and report.json): b068570453ff2aff. Satellites of a world: named.
 GENERATED data, real units, online decoder; 150 worlds, 14359 jobs. Decoder figures: rule 'Most energy left'.
 
 == 1. Jobs by logged outcome: values, and what the decoder does with them ==
