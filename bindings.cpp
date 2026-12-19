@@ -165,6 +165,26 @@ seed : int, optional
     Any value ``>= 0`` makes the evolution fully deterministic and
     reproducible, independent of the number of OpenMP threads.
              )doc")
+        .def(py::init([](const std::vector<std::string>& terminals, long long seed) {
+                 return new SchedulerGP(namedTerminals(terminals), seed);
+             }),
+             py::kw_only(), py::arg("terminals"), py::arg("seed") = -1,
+             R"doc(
+Initialize the GP solver on terminals known by name only.
+
+For a problem whose fitness is measured outside this module: read each
+``getPopulation()[i].tree`` (``formula_io.from_node(tree, terminals)``), score
+it, write ``getPopulation()[i].fitness`` (higher is better), then call
+:py:meth:`solveNextGeneration`.  :py:class:`FitnessEvaluator` cannot score
+these trees.
+
+Parameters
+----------
+terminals : list[str]
+    The terminal names; ``terminalIndex`` is the position in this list.
+seed : int, optional
+    As in the other constructor.
+             )doc")
            .def("initialize", &SchedulerGP::initialize,
                py::arg("populationSize") = 200,
                py::arg("crossoverRate") = 0.80,

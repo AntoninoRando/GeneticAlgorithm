@@ -19,6 +19,13 @@
 <h1>Changelog</h1>
 <p class="lede">One dated entry per change to this guide, newest first. Say which pages changed and which code change made them necessary.</p>
 
+<h2>2026-12-19: evolving formulas for another problem</h2>
+<ul>
+  <li><strong>Pages changed:</strong> <a href="where-to-start.html#other-problem">where-to-start.html</a> (new entry), <a href="architecture.html">architecture.html</a> (<code>registry.h</code>, <code>scheduler_gp.h</code>, two new rows).</li>
+  <li><strong>Code change:</strong> <code>SchedulerGP</code> has a second constructor that takes the terminals by name (<code>namedTerminals</code> in <code>registry.h</code>), and the new <code>breeder.py</code> lends the evolution to a program that scores the formulas itself. The operators, their defaults and the scheduling constructor are unchanged: <code>tests/test_named_terminals.py</code> checks that both constructors make the same random draws.</li>
+  <li><strong>References:</strong> none (no algorithm change).</li>
+</ul>
+
 <h2>2026-12-12: leakage audit of the simulator worlds</h2>
 <ul>
   <li><strong>Pages changed:</strong> <a href="app.html#cross-source">app.html</a> (the caveat "Leakage on simulator worlds" now gives the audit's answer per input and per hand-written rule), <a href="simulated-data.html#limits">simulated-data.html</a> ("Leakage: audited"), <a href="gp-basics.html#leak">gp-basics.html</a> (one sentence on the simulator worlds), <a href="results.html">results.html</a> and <a href="realistic-data.html#baselines">realistic-data.html</a> (the same caveat on "most energy left" under the default loader on generated data).</li>

@@ -138,6 +138,14 @@
   <li>No build step: save and reload <a href="visualization.html">the page</a>. Run <code>Viz3D.selfTest()</code> in the console after touching part 1, and update the table "What is real and what is simplified" if the picture shows something new.</li>
 </ol>
 
+<h3 id="other-problem">…I want to evolve formulas for another problem</h3>
+<p>The evolution never looks at what a <em>terminal</em> (an input of the formula) means: it only needs to know how many there are, and one <em>fitness</em> (a score, higher is better) per formula. So it can breed formulas for anything another program can score, a game player for example.</p>
+<ol>
+  <li>From Python: <code>gp = SchedulerGP(terminals=["a", "b"], seed=1)</code>, then <code>gp.initialize(...)</code>. Each generation, read every tree of <code>gp.getPopulation()</code> with <code>formula_io.from_node(tree, names)</code>, score it, write <code>individual.fitness</code>, and call <code>gp.solveNextGeneration()</code>.</li>
+  <li>From any other program: start <code>python3 breeder.py</code> and exchange lines of JSON with it. Its docstring shows the three messages.</li>
+  <li><code>FitnessEvaluator</code> cannot score these trees: their terminals have no value on a (job, satellite) pair, and asking for one raises an error.</li>
+</ol>
+
 <h3>…I want to add a reference, or check the bibliography</h3>
 <ol>
   <li>Never write a reference from memory. Look the DOI up with <code>python3 scripts/check_bib.py --doi 10.xxxx/yyyy</code>: it asks Crossref (the registry of DOIs) and prints authors, title, venue and year, ready to copy.</li>

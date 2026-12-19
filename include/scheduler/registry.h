@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <vector>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include "types.h"
 
@@ -114,7 +115,22 @@ struct TerminalDef {
 
 
 #pragma region CORE ------------------------------------------------------------
-/// @brief Builds the terminal registry, i.e. a mapping from human-readable 
+/// @brief A registry of terminals known by name only, for a problem whose
+/// fitness is measured outside this library: its trees are bred and printed
+/// here, and evaluated by whoever knows what the names stand for.
+/// @param names The terminal names, in index order.
+/// @return Terminals whose accessor throws: no (job, satellite) pair has them.
+inline vector<TerminalDef> namedTerminals(const vector<string>& names) {
+    vector<TerminalDef> reg;
+    reg.reserve(names.size());
+    for (const string& name : names)
+        reg.push_back({ name, [](const Job&, const Satellite&) -> double {
+            throw std::logic_error("A terminal known by name only cannot be evaluated on a job and a satellite.");
+        } });
+    return reg;
+}
+
+/// @brief Builds the terminal registry, i.e. a mapping from human-readable
 /// names to field accessors. The field accessors are lambdas that take a Job 
 /// and Satellite and return a double.
 /// @return A vector of terminals.

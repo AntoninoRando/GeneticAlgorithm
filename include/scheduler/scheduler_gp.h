@@ -183,13 +183,25 @@ public:
     ///        count or OpenMP scheduling.
     SchedulerGP(const vector<Satellite>& satellites, const vector<Job>& jobs,
                 long long seed = -1)
-        : rng_(seedFrom(seed))
-        , registry_(buildTerminalRegistry())
-        , builder_(registry_, rng_)
-        , ops_(rng_, builder_, /*maxDepth=*/7)
+        : SchedulerGP(buildTerminalRegistry(), seed)
     {
         (void)satellites;
         (void)jobs;
+    }
+
+    /// @param terminals  The terminals the trees are built from, in place of the
+    ///        scheduling registry: evolution reads only how many there are, so
+    ///        any problem can name its own (namedTerminals in registry.h) and
+    ///        write each Individual.fitness itself between two generations.
+    /// @param seed  As above.
+    explicit SchedulerGP(vector<TerminalDef> terminals, long long seed = -1)
+        : rng_(seedFrom(seed))
+        , registry_(std::move(terminals))
+        , builder_(registry_, rng_)
+        , ops_(rng_, builder_, /*maxDepth=*/7)
+    {
+        if (registry_.empty())
+            throw invalid_argument("SchedulerGP needs at least one terminal.");
         ops_.setTerminalCount(static_cast<int>(registry_.size()));
     }
     #pragma endregion ----------------------------------------------------------
